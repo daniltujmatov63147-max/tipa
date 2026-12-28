@@ -15,7 +15,6 @@ import { ArtistFace, ArtistCards, SortMenu, orderFor, ordered, JamendoAccess } f
 import { OnlineVisual } from './online-visual.jsx';
 import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
-import { Night, Poke, Visitor } from './poke.jsx';
 import { Backdrop } from './backdrop.jsx';
 import { applyUpdate, resumeAfterUpdate, watchUpdates } from './update.js';
 import { Lyrics } from './lyrics.jsx';
@@ -143,10 +142,10 @@ function PlayBar({ tracks, title }) {
 
 /* ---------- Слушать ---------- */
 
-// Кнопка поверх персонажа. В плеере на волне и пикселях его нет, там нажимать не на что.
-function Fun({ small }) {
-  const look = S.still ? 'wave' : lookOf(current()), scene = look === 'gramophone' || look === 'cassette';
-  return <>{!scene && <Visitor />}{(scene || !small) && <Poke key={look} look={look} class={look} />}</>;
+// Прозрачная кнопка поверх дьяволёнка: пауза и пуск. Если ничего не выбрано, включает всю музыку.
+function Poke() {
+  const tap = () => { if (current()) player.toggle(); else player.play(library().map((t) => t.id), { title: 'Вся музыка', shuffle: true }); };
+  return <button class={`poke at-${S.still ? 'wave' : lookOf(current())}`} aria-label={S.playing ? 'Дьяволёнок: пауза' : 'Дьяволёнок: играть'} onClick={tap} />;
 }
 
 function Listen() {
@@ -162,7 +161,7 @@ function Listen() {
       <h1 class="sr">Слушать</h1>
       <Backdrop online={online?.track} />
       <section class="hero">
-        {online ? <OnlineVisual p={online} idle={ui.now} /> : <div class="stage"><Night /><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) === 'wave') && <Ghost />}<Fun /></div>}
+        {online ? <OnlineVisual p={online} idle={ui.now} /> : <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) === 'wave') && <Ghost />}<Poke /></div>}
         {online ? <><h2>{online.track.title}</h2><p class="dim">{online.track.artist || 'Сейчас в плеере'}</p></>
           : <><h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p></>}
         <PlayBar tracks={all} title="Вся музыка" />
@@ -626,8 +625,8 @@ function Now() {
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
       {ui.words ? <Lyrics onEdit={() => show({ edit: t.id })} />
-        : <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /><Poke look="wave" /></span>}</div>}
-      <div class="now-scene"><Night /><Wave idle={ui.eq || ui.queue} /><Fun small /></div>
+        : <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /><Poke /></span>}</div>}
+      <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette'].includes(lookOf(current())) && <Poke />}</div>
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
       {S.dj ? <button class="why dj-line" data-nodrag onClick={() => show({ mood: true })}><span>{player.djLine() || 'Диджей выбирает'}</span><i>Выбрать<I.Down size={16} /></i></button>
