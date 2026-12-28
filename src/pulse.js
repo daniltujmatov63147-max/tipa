@@ -130,8 +130,8 @@ const clock = { raw: -1, since: 0, pos: 0 };
 function position(now, dt) {
   const raw = audio.currentTime;
   if (raw !== clock.raw) { clock.raw = raw; clock.since = now; }
-  const want = S.playing ? raw + Math.min(0.5, (now - clock.since) / 1000) : raw;
-  clock.pos += S.playing ? dt : 0;
+  const want = S.playing ? raw + Math.min(0.5, (now - clock.since) / 1000) * audio.playbackRate : raw;
+  clock.pos += S.playing ? dt * audio.playbackRate : 0;
   const off = want - clock.pos;
   clock.pos = Math.abs(off) > 0.12 ? want : clock.pos + off * 0.15;
   return clock.pos;

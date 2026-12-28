@@ -345,6 +345,44 @@ export function seek(sec) {
   positionState();
 }
 
+/* ---------- Игры с дьяволёнком ---------- */
+
+// Граммофон разогнали: музыка быстрее и выше, как у настоящей пластинки.
+export function spin(rate) {
+  const r = Math.round(rate * 50) / 50;
+  if (audio.playbackRate === r) return;
+  audio.preservesPitch = audio.webkitPreservesPitch = false;
+  audio.playbackRate = r;
+  mark(audio.currentTime);
+}
+// Кассету отматывают карандашом: звук молчит, место бежит назад, потом трек играет с нового места.
+let reel = null;
+export function reelStart() {
+  if (!live() || S.loading || swapping) return false;
+  reel = { key: loadedKey, pos: audio.currentTime, at: 0 };
+  swapping = true; // это не пауза пользователя
+  audio.pause();
+  return true;
+}
+export function reelBy(sec) {
+  if (!reel || reel.key !== loadedKey) return;
+  reel.pos = Math.max(0, reel.pos - sec);
+  S.position = reel.pos;
+  if (performance.now() - reel.at < 90) return;
+  reel.at = performance.now();
+  audio.currentTime = reel.pos;
+  tick();
+}
+export function reelEnd() {
+  const r = reel;
+  reel = null;
+  if (!r || r.key !== loadedKey) return;
+  swapping = false;
+  seek(r.pos);
+  tick();
+  if (wanted) audio.play().catch(() => { wanted = false; S.playing = false; emit(); });
+}
+
 // Меняем эквалайзер прямо во время трека: готовим новую версию и продолжаем с того же места.
 let eqToken = 0;
 export const eqChanged = () => refile(eqActive(S.eq));

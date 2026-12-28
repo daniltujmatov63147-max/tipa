@@ -2,11 +2,15 @@ import { useEffect, useRef } from 'preact/hooks';
 import { current, S } from './store.js';
 import { BASS, HIGH, KICK, MID, onPulse } from './pulse.js';
 import { BARS } from './spectrum.js';
+import * as player from './player.js';
+import { isHolding, live } from './act.js';
+import { Imp, poseImp } from './imp.jsx';
 
-/* Сцены старых песен: граммофон, у которого призрак крутит ручку, и кассета с призраком на наклейке.
+/* Сцены старых песен: граммофон, у которого дьяволёнок крутит ручку, и кассета, на которой он сидит.
    Рисунок в SVG, цвет общий с приложением (--h и --k). Каждый кадр меняются только transform и opacity. */
 
 const range = (n) => Array.from({ length: n }, (_, i) => i);
+const CALM = { hold: 0, rage: 0, annoy: 0, sleep: 0, party: 0, jolt: 0 }; // в онлайн-плеере и ленте он просто играет
 const put = (el, v) => el?.setAttribute('transform', v);
 
 // Скорость набирается и гаснет плавно, как у настоящего мотора.
@@ -23,8 +27,8 @@ function useScene(draw, idle, needBars, online) {
     return onPulse((level, dt, band) => {
       if (!ref.current) return;
       m.run += (speed() - m.run) * Math.min(1, dt * 3.5);
-      m.time += dt * m.run;
-      latest.current(part, m, level, dt, band);
+      const a = online ? CALM : live();
+      latest.current(part, m, level, dt, band, a);
     }, needBars, online);
   }, [idle, S.still, online]);
   return ref;
@@ -32,9 +36,9 @@ function useScene(draw, idle, needBars, online) {
 
 /* ---------- Граммофон ---------- */
 
-const NOTES = 11, MOUTH = [104, 84], HUB = [276, 186];
+const NOTES = 11, MOUTH = [104, 84], HUB = [276, 186], IMP = [331, 181, 0.9];
 // Восьмая, две восьмые под ребром и шестнадцатая.
-const NOTE = [
+export const NOTE = [
   'M-4 9a5.200 4 -20 1 0 5.200-3.600V-10c5 1.500 8 4.500 6.500 10 4-6 .5-11-3-14.500-1.500-1.600-3-3-3.500-5h-2.200V3.500A6 6 0 0 0-4 9z',
   'M-10 9a5 3.900 -20 1 0 5-3.500V-9l13-3V4a6 5 0 0 0-3-.4 5 3.900 -20 1 0 5 3.500V-17L-7-13V4.500A6 6 0 0 0-10 9z',
   'M-4 9a5.200 4 -20 1 0 5.200-3.600V-4c4 1 6 3 5.500 7 3-5 0-9-5.500-11v-3c4 1 6 3 5.500 7 3-5.500-.5-9.500-3.500-12-1.300-1.200-2-2.500-2.300-4h-2V3.500A6 6 0 0 0-4 9z',
@@ -48,12 +52,17 @@ const flower = (n, rx, ry) => range(n).map((i) => {
 
 export function Gramophone({ idle, online }) {
   const notes = useRef(range(NOTES).map(() => ({ t: 9 }))), beat = useRef({ was: 0, wait: 0, n: 0 });
-  const ref = useScene((p, m, level, dt) => {
+  // Держат палец: ручка и пластинка разгоняются, и музыка вместе с ними. Отпустили: всё плавно возвращается.
+  useEffect(() => (online ? undefined : () => player.spin(1)), [online]);
+  const ref = useScene((p, m, level, dt, band, mood) => {
+    const go = mood.hold;
+    m.time += dt * Math.max(m.run, go) * (1 + go * 2.8);
+    if (!online) player.spin(1 + go * 0.85);
     const kick = level(KICK), a = m.time * 3.4, x = Math.cos(a) * 8, y = Math.sin(a) * 14;
     put(p.crank[0], `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
     p.arm[0].setAttribute('x2', (HUB[0] + 14 + x).toFixed(2)); p.arm[0].setAttribute('y2', (HUB[1] + y).toFixed(2));
-    // Лапа призрака держит ручку, поэтому он весь ходит за ней по кругу.
-    p.ghost[0].style.transform = `translate(${((x / 393) * 100).toFixed(3)}cqw, ${((y / 393) * 100).toFixed(3)}cqw) rotate(${(Math.sin(a - 0.6) * 3.5).toFixed(2)}deg)`;
+    // Лапа держит ручку, а сам он наклоняется вслед за ней. Во сне лапа соскальзывает.
+    poseImp(p, mood, m, dt, { kick, bass: level(BASS), sly: go, lean: Math.sin(a - 0.6) * 4, left: mood.sleep > 0.4 || mood.rage > 0.4 ? undefined : [(HUB[0] + 18 + x - IMP[0]) / IMP[2], (HUB[1] + y - IMP[1]) / IMP[2]] });
     put(p.disc[0], `rotate(${((m.time * 200) % 360).toFixed(1)})`);
     const wob = Math.sin(m.time * 6.7);
     put(p.head[0], `translate(0 ${(wob * 0.6 * m.run).toFixed(2)})`);
@@ -63,6 +72,7 @@ export function Gramophone({ idle, online }) {
     // Нота вылетает на удар, а в тихих местах просто время от времени.
     const b = beat.current;
     b.wait -= dt;
+    b.wait -= dt * go * 2;
     if (m.run > 0.5 && b.wait < 0 && ((kick > 0.45 && kick > b.was) || b.wait < -0.55)) {
       const free = notes.current.findIndex((n) => n.t >= 1);
       if (free >= 0) {
@@ -117,29 +127,43 @@ export function Gramophone({ idle, online }) {
         <line data-p="arm" x1={HUB[0]} y1={HUB[1]} x2={HUB[0] + 22} y2={HUB[1]} class="arm" />
         <g data-p="crank"><rect x={HUB[0] + 10} y={HUB[1] - 5} width="17" height="10" rx="5" fill="url(#g-metal)" class="rim" /></g>
         {range(NOTES).map((i) => <path key={i} data-p="note" d={NOTE[i % 3]} class="note" style={{ opacity: 0 }} />)}
+        <Imp at={`translate(${IMP[0]} ${IMP[1]}) scale(${IMP[2]})`} />
       </svg>
-      <span class="ghost" data-p="ghost"><img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} /><img class="ghost-body" src="ghost.webp" alt="" draggable={false} /></span>
     </span>
   );
 }
 
 /* ---------- Кассета ---------- */
 
-const SIDE = 7, REELS = [[-54, 0], [54, 1]];
+const SIDE = 7, REELS = [[-54, 0], [54, 1]], REEL_X = 111, SEAT = [165, 39, 0.72];
 
 export function Cassette({ idle, online }) {
   const t = online?.track || current(), tops = useRef(new Float32Array(SIDE));
-  const ref = useScene((p, m, level, dt, band) => {
+  const ref = useScene((p, m, level, dt, band, mood) => {
     const duration = online ? online.audio?.duration : S.duration, pos = online ? online.audio?.currentTime : S.position;
     const kick = level(KICK), done = duration ? Math.min(1, pos / duration) : 0;
+    // Держат палец: дьяволёнок вставляет карандаш в левую катушку и крутит назад, всё быстрее. В начале трека упирается.
+    const go = mood.hold;
+    m.held = isHolding() && !online ? (m.held || 0) + dt : 0;
+    const back = go > 0.55 && m.held && pos > 0 ? Math.min(1, m.held / 2.5) : 0;
+    if (back) player.reelBy(dt * (5 + back * 23));
+    m.back = (m.back || 0) + ((back ? 1.6 + back * 2.4 : 0) - (m.back || 0)) * Math.min(1, dt * 8);
+    m.turn = (m.turn || 0) + dt * m.back * 7;
     // Плёнка перематывается слева направо: полная катушка крутится медленнее.
     [1 - done, done].forEach((full, i) => {
       const r = 15 + 17 * Math.sqrt(full);
       p.tape[i].setAttribute('r', r.toFixed(2));
-      m[i] = ((m[i] || 0) + (dt * m.run * 3600) / r) % 360;
+      m[i] = ((m[i] || 0) + (dt * (m.run * (1 - go) - m.back) * 3600) / r) % 360;
       put(p.reel[i], `rotate(${(-m[i]).toFixed(1)})`);
     });
     ref.current.style.setProperty('--b', kick.toFixed(3));
+    const tilt = 9 + Math.sin(m.turn) * 5 * go, sink = Math.cos(m.turn) * 2 * go, up = (1 - Math.min(1, go * 1.25)) * -74;
+    put(p.pencil[0], `translate(${REEL_X} 105) rotate(${tilt.toFixed(1)}) translate(0 ${(up + sink).toFixed(1)})`);
+    p.pencil[0].style.opacity = Math.min(1, go * 3).toFixed(2);
+    p.facet.forEach((el, i) => { const f = (((m.turn / 6.283 + i / 3) % 1) + 1) % 1; put(el, `translate(${(f * 9 - 4.5).toFixed(2)} 0)`); el.style.opacity = (Math.sin(f * Math.PI) * 0.75).toFixed(2); });
+    const shift = -10 * go, rad = (tilt * Math.PI) / 180, grip = -56 + up + sink;
+    put(p.seat[0], `translate(${SEAT[0] + shift} ${SEAT[1]}) scale(${SEAT[2]})`);
+    poseImp(p, mood, m, dt, { kick, bass: level(BASS), sly: go * 0.75, lean: go * -5, left: go > 0.15 && mood.rage < 0.4 ? [(REEL_X - Math.sin(rad) * grip - SEAT[0] - shift) / SEAT[2], (105 + Math.cos(rad) * grip - SEAT[1]) / SEAT[2]] : undefined });
     const v = tops.current;
     for (let i = 0; i < SIDE; i++) {
       const k = Math.floor((i / SIDE) * BARS), now = Math.max(band(k), band(k + 1), band(k + 2));
@@ -173,8 +197,12 @@ export function Cassette({ idle, online }) {
         <rect x="36" y="137" width="258" height="22" rx="4" class="paper" />
         <path d="M72 206l9-34h168l9 34z" class="f1 rim thin" /><circle data-p="led" cx="165" cy="183" r="3" class="f6" />
         {[[104, 5.500], [130, 4.500], [200, 4.500], [226, 5.500]].map(([x, r]) => <circle key={x} cx={x} cy="194" r={r} class="f0 rim thin" />)}
+        <clipPath id="k-pencil"><rect x="-4.500" y="-84" width="9" height="74" /></clipPath>
+        <g data-p="pencil" opacity="0"><path d="M0 0-4.500-13h9z" fill="#ffe3b8" class="rim thin" /><path d="M0 0-1.800-5h3.600z" class="f0" /><rect x="-4.500" y="-84" width="9" height="71" fill="#ffb63d" class="rim thin" />
+          <g clip-path="url(#k-pencil)">{range(3).map((i) => <rect key={i} data-p="facet" x="-1.300" y="-84" width="2.600" height="71" fill="#c96a10" />)}</g>
+          <rect x="-5" y="-90" width="10" height="7" class="f6 rim thin" /><rect x="-4.500" y="-98" width="9" height="9" rx="3" fill="#ff7fa5" class="rim thin" /></g>
+        <g data-p="seat" transform={`translate(${SEAT[0]} ${SEAT[1]}) scale(${SEAT[2]})`}><Imp /></g>
       </svg>
-      <span class="ghost"><img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} /><img class="ghost-body" src="ghost.webp" alt="" draggable={false} /></span>
       <b class="tape-title">{t ? t.title : 'Hollow Music'}</b>
     </span>
   );
