@@ -72,24 +72,41 @@ function jamendoTrack(row) {
   return track;
 }
 
-export async function searchJamendo(query, signal) {
+async function jamendoList(filters, signal) {
   if (signal?.aborted) throw signal.reason;
-  const id = jamendoId(), search = trimLabel(query).slice(0, 160);
-  if (!id || !search) return [];
+  const id = jamendoId();
+  if (!id) return [];
   const params = new URLSearchParams({
-    client_id: id, format: 'json', search, type: 'single albumtrack', include: 'stats',
-    order: 'relevance', audioformat: 'mp32', audiodlformat: 'mp32', imagesize: '300', limit: '40',
+    client_id: id, format: 'json', ...filters, type: 'single albumtrack', include: 'stats',
+    audioformat: 'mp32', audiodlformat: 'mp32', imagesize: '300', limit: '40',
   });
   const res = await fetch('https://api.jamendo.com/v3.0/tracks/?' + params,
     { signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
   if (!res.ok) throw new Error('Jamendo: ' + res.status);
   const data = await res.json();
+  signal?.throwIfAborted();
   if (data?.headers?.status !== 'success' || !Array.isArray(data.results)) throw new Error('Jamendo');
   const tracks = new Map();
   for (const row of data.results) {
     const t = jamendoTrack(row);
-    if (t && !tracks.has(t.id)) tracks.set(t.id, t);
-    if (tracks.size === 16) break;
+    if (!t || tracks.has(t.id)) continue;
+    if (filters.tags && (!t.duration || row.is_preview || row.preview_only ||
+        preview.test(t.title) || !validJamendo(t))) continue;
+    tracks.set(t.id, t);
+    if (tracks.size === (filters.tags ? 40 : 16)) break;
   }
   return [...tracks.values()];
+}
+
+const preview = /(?:^|[^\p{L}])(?:preview|snippet|excerpt|teaser|отрывок|превью|фрагмент|тизер)(?:$|[^\p{L}])/iu;
+
+export async function searchJamendo(query, signal) {
+  signal?.throwIfAborted();
+  const search = trimLabel(query).slice(0, 160);
+  return search ? jamendoList({ search, order: 'relevance' }, signal) : [];
+}
+
+export async function searchJamendoGenre(tag, signal) {
+  const tags = trimLabel(tag).toLowerCase();
+  return /^[a-z0-9]{2,40}$/.test(tags) ? jamendoList({ tags, order: 'popularity_total' }, signal) : [];
 }

@@ -8,6 +8,7 @@ import worker from './worker/index.mjs';
 const HOST='127.0.0.1';
 const MAX_BODY=8192;
 const types=new Map([
+  ['hollow-import.zip','application/zip'],
   ['index.html','text/html; charset=utf-8'],
   ['app.css','text/css; charset=utf-8'],
   ['manifest.webmanifest','application/manifest+json'],

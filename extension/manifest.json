@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Hollow • Перенос плейлистов",
+  "description": "Собирает названия песен с открытой страницы по нажатию на значок. Передаёт список в Hollow или сохраняет файл JSON.",
+  "version": "1.0.0",
+  "permissions": ["activeTab", "scripting"],
+  "action": {"default_title":"Перенос в Hollow", "default_popup":"popup.html"},
+  "content_scripts": [{
+    "matches":["https://daniltujmatov63147-max.github.io/tipa/*","http://127.0.0.1/*"],
+    "js":["bridge.js"], "run_at":"document_idle"
+  }]
+}

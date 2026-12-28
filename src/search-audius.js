@@ -80,19 +80,39 @@ export async function refreshAudius(t, signal) {
   }
 }
 
-export async function searchAudius(query, signal) {
-  const text = audiusText(query);
-  if (!text) return [];
-  const params = new URLSearchParams({ query: text, limit: 16, app_name: 'HollowMusic' });
-  const response = await fetch(TRACKS + 'search?' + params, { signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
+async function audiusList(endpoint, filters, signal, accept) {
+  signal?.throwIfAborted();
+  const limit = accept ? 40 : 16;
+  const params = new URLSearchParams({ ...filters, limit, app_name: 'HollowMusic' });
+  const response = await fetch(TRACKS + endpoint + '?' + params, { signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
   if (!response.ok) throw new Error('Audius: ' + response.status);
   const result = await response.json();
+  signal?.throwIfAborted();
   if (result?.error || !Array.isArray(result?.data)) throw new Error('Audius');
   const tracks = new Map();
   for (const row of result.data) {
     const track = audiusTrack(row);
-    if (track && !tracks.has(track.id)) tracks.set(track.id, track);
-    if (tracks.size === 16) break;
+    if (track && !tracks.has(track.id) && (!accept || accept(track, row))) tracks.set(track.id, track);
+    if (tracks.size === limit) break;
   }
   return [...tracks.values()];
+}
+
+export async function searchAudius(query, signal) {
+  const text = audiusText(query);
+  return text ? audiusList('search', { query: text }, signal) : [];
+}
+
+// Сервис иногда возвращает общий чарт. Даже при заданном фильтре
+// сверяем жанр каждой карточки и исключаем треки, доступные лишь в виджете.
+export async function searchAudiusGenre(genre, signal) {
+  const name = audiusText(genre);
+  if (!name) return [];
+  const key = s => audiusText(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const wanted = key(name);
+  if (!wanted) return [];
+  const accept = (track, row) => key(row.genre) === wanted && validAudiusStream(track);
+  const top = await audiusList('trending', { genre: name, time: 'week' }, signal, accept);
+  if (top.length) return top;
+  return audiusList('search', { query: name, genre: name }, signal, accept);
 }

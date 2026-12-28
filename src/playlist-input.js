@@ -42,11 +42,12 @@ const list = (platform, id, url, extra) => ({ platform,id,url,...extra });
 function vkList(path, u) {
   const page = /^\/(?:music|audio(?:-?\d+)?|audios-?\d+)$/.test(path);
   const key = page ? u.searchParams.get('z') || u.searchParams.get('playlist') || '' : path.slice(1);
-  const identifier = page ? key.replace(/\/[\w-]*$/,'') : key;
-  const m = identifier.match(/^(?:music\/playlist\/|music\.playlist|audio_playlist|playlist\/)?(-?[1-9]\d{0,14})_(\d{1,15})(?:_([\w-]{1,128}))?$/);
+  const m = key.match(/^(?:music\/playlist\/|music\.playlist|audio_playlist|playlist\/)?(-?[1-9]\d{0,14})_(\d{1,15})(?:_([\w-]{1,128}))?(?:\/([\w-]{0,128}))?$/);
   if (!m || (!page && !/^(?:music|playlist|audio_playlist)/.test(key))) return null;
   const [,owner,id] = m;
-  const accessKey = m[3] || u.searchParams.get('access_key');
+  // В старых ссылках VK ключ может идти через «/» внутри параметра z.
+  // Нельзя ошибочно принять такой плейлист за общедоступный.
+  const accessKey = m[3] || u.searchParams.get('access_key') || m[4];
   if (accessKey && !/^[\w-]{1,128}$/.test(accessKey)) return null;
   return list('vk',id,'https://vk.com/music/playlist/'+owner+'_'+id+(accessKey?'_'+accessKey:''),
     {owner,...(accessKey && {accessKey})});
@@ -64,6 +65,8 @@ export function parsePlaylist(value) {
     return list('spotify',m[1],'https://open.spotify.com/playlist/'+m[1]);
   }
   if (ytHosts.includes(host)) {
+    if (host === 'music.youtube.com' && (m = path.match(/^\/browse\/VL([a-zA-Z0-9_-]{2,180})$/)) && !u.searchParams.has('list'))
+      return list('youtube',m[1],'https://music.youtube.com/playlist?list='+m[1]);
     const id = u.searchParams.get('list') || '';
     const ok = host === 'youtu.be' ? ytVideo.test(path.slice(1)) :
       /^\/(?:playlist|watch|embed\/videoseries|(?:shorts|embed|live)\/[a-zA-Z0-9_-]{11})$/.test(path);
@@ -75,7 +78,7 @@ export function parsePlaylist(value) {
     const country = m[1].toLowerCase();
     return list('apple',m[3],'https://music.apple.com/'+country+'/playlist/'+(m[2]?m[2]+'/':'')+m[3],{country});
   }
-  if (scHosts.includes(host) && (m = path.match(/^\/([\w-]{1,100})\/sets\/[\w-]{1,255}$/)) && !scReserved.has(m[1])) {
+  if (scHosts.includes(host) && (m = path.match(/^\/([\w.-]{1,100})\/sets\/[\w.-]{1,255}$/)) && !scReserved.has(m[1])) {
     return list('soundcloud',path.slice(1),'https://soundcloud.com'+path);
   }
   if (host === 'api.soundcloud.com' && /^\/playlists\/[1-9]\d{0,18}$/.test(path)) {
@@ -87,15 +90,33 @@ export function parsePlaylist(value) {
   }
   if (vkHosts.includes(host)) return vkList(path,u);
   if (yandexHost.test(host)) {
-    const key = path === '/iframe' ? u.hash.replace(/^#playlist\//,'/users/').replace(/\/(\d+)$/, '/playlists/$1') : path;
+    let key = path;
+    if (path === '/iframe' && (m = u.hash.match(/^#playlist\/([^/]+)(?:\/(\d+))?$/))) {
+      key = m[2] ? '/users/'+m[1]+'/playlists/'+m[2] : '/playlists/'+m[1];
+    }
+    key = key.replace(/%40/g,'@').replace(/%2b/gi,'+');
     if ((m = key.match(/^\/users\/([\w@+.-]{1,128})\/playlists\/(\d{1,16})$/)) && !['.','..'].includes(m[1])) {
       return list('yandex',m[2],'https://music.yandex.ru'+key,{owner:m[1]});
     }
-    if ((m = path.match(/^\/playlists?\/([\w~-][\w.~-]{2,159})$/))) {
+    if ((m = key.match(/^\/playlists?\/([\w~-][\w.~-]{2,159})$/))) {
       return list('yandex',m[1],'https://music.yandex.ru/playlists/'+m[1]);
     }
   }
   return null;
+}
+
+// Приложения добавляют к ссылке подпись, кавычки и переносы строк.
+// Только для поля «Поделиться». Сервер по-прежнему принимает один точный адрес.
+export function sharedPlaylist(value) {
+  if (typeof value !== 'string' || value.length > 4096) return null;
+  const text = value.replace(/[\u200b\u200e\u200f\u2066-\u2069]/g, ' ');
+  const links = text.matchAll(/(?:^|[\s(\[{<"'«“„‘])((?:https?:\/\/|spotify:(?:user:|playlist:)|[a-z0-9.-]+\.[a-z]{2,}\/)[^\s<>"«»“”]+)/gi);
+  let link;
+  for (const match of links) {
+    if (link) return null;
+    link = match[1].replace(/[)\]}.,!?:;…'’]+$/u,'');
+  }
+  return link ? parsePlaylist(link) : null;
 }
 
 // Даже в экспорте могут находиться ссылки на ресурсы, не связанные с музыкой.
