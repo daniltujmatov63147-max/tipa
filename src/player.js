@@ -1,6 +1,8 @@
 import * as db from './db.js';
 import { S, emit, toast, current, library, updateTrack, saveSession } from './store.js';
 import { plan, artistKey } from './shuffle.js';
+import { moodOf, near, whenMoods } from './mood.js';
+import { loudness, mp3Gain, steps } from './gain.js';
 import { eqActive, eqKey, inTurn, renderEq, MAX_SECONDS } from './eq.js';
 
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -16,15 +18,33 @@ let wanted = false;      // пользователь хочет, чтобы иг
 let counted = false;     // прослушивание уже засчитано
 let failures = 0;
 let sessionSkips = {};
+let skipsInRow = 0;      // диджей меняет настроение после двух пропусков подряд
 const newKey = () => Math.random().toString(36).slice(2);
 
 /* ---------- Подготовка звука ---------- */
 
+// На iPhone audio.volume всегда равен 1, что ни запиши. Там громкость меняем в самом файле.
+const probe = document.createElement('audio');
+probe.volume = 0.5;
+export const LIVE_VOLUME = probe.volume === 0.5;
+function sigOf(id) {
+  const t = S.tracks.get(id);
+  const eq = t && t.duration <= MAX_SECONDS ? eqKey(S.eq) : '';
+  const quiet = LIVE_VOLUME ? 0 : steps(S.volume);
+  return quiet ? `${eq}|${quiet}` : eq;
+}
+async function quieter(blob, t, live) {
+  if (/mpeg|mp3/.test(blob.type) || /\.mp3$/i.test(t.fileName)) {
+    const out = mp3Gain(await blob.arrayBuffer(), steps(S.volume));
+    if (out) return new Blob([out], { type: 'audio/mpeg' });
+  }
+  return t.duration <= MAX_SECONDS ? inTurn(() => (live() ? renderEq(blob, [0, 0, 0, 0, 0, 0, 0], live, loudness(S.volume)) : blob)) : blob;
+}
+
 const prepared = new Map(); // id -> { sig, promise, url }
 
 function prepare(id) {
-  const t = S.tracks.get(id);
-  const sig = t && t.duration <= MAX_SECONDS ? eqKey(S.eq) : '';
+  const t = S.tracks.get(id), sig = sigOf(id);
   const had = prepared.get(id);
   if (had?.sig === sig) return had.promise;
   if (had) release(id);
@@ -32,13 +52,14 @@ function prepare(id) {
   entry.promise = (async () => {
     let blob = await db.get('files', id);
     if (!blob) throw new Error('missing');
-    if (sig) {
-      const gains = S.eq.gains;
-      blob = await inTurn(() => (entry.dead ? blob : renderEq(blob, gains, () => !entry.dead))).catch(() => {
+    const live = () => !entry.dead;
+    if (t && t.duration <= MAX_SECONDS && eqActive(S.eq)) {
+      const gains = S.eq.gains, volume = LIVE_VOLUME ? 1 : loudness(S.volume);
+      blob = await inTurn(() => (entry.dead ? blob : renderEq(blob, gains, live, volume))).catch(() => {
         toast('К этому треку эквалайзер не применился');
         return blob;
       });
-    }
+    } else if (sig) blob = await quieter(blob, t, live).catch(() => blob);
     if (entry.dead) throw new Error('stale');
     return (entry.url = URL.createObjectURL(blob));
   })();
@@ -89,7 +110,7 @@ async function start(position = 0, autoplay = true) {
   S.position = position;
   S.duration = S.tracks.get(item.id)?.duration || 0;
   setMetadata();
-  let url = prepared.get(item.id)?.sig === eqKey(S.eq) ? prepared.get(item.id).url : '';
+  let url = prepared.get(item.id)?.sig === sigOf(item.id) ? prepared.get(item.id).url : '';
   if (!url) {
     // Без await выше: готовый трек должен стартовать в том же событии, иначе iOS усыпит плеер.
     S.loading = true;
@@ -128,22 +149,24 @@ function fail() {
 
 const tracksOf = (ids) => ids.map((id) => S.tracks.get(id)).filter(Boolean);
 const entry = (x) => ({ key: newKey(), ...x });
-const recent = () => S.queue.slice(Math.max(0, S.qi - 3), S.qi + 1).map((q) => S.tracks.get(q.id)).filter(Boolean);
+const recent = () => S.queue.slice(Math.max(0, S.qi - 5), S.qi + 1).map((q) => S.tracks.get(q.id)).filter(Boolean);
 
 function smart(ids, more = {}) {
-  return plan(tracksOf(ids), { library: library(), recent: recent(), sessionSkips, ...more }).map(entry);
+  return plan(tracksOf(ids), { library: library(), recent: recent(), sessionSkips, moodOf, near, dj: S.dj, ...(S.dj ? { limit: 40 } : {}), ...more }).map(entry);
 }
 
-export function play(ids, { startId, title = 'Медиатека', shuffle = S.shuffle } = {}) {
+export function play(ids, { startId, title = 'Медиатека', shuffle = S.shuffle, dj = false } = {}) {
   if (!ids.length) return;
   noteSkip(false);
   sessionSkips = {};
+  skipsInRow = 0;
+  S.dj = dj;
   S.shuffle = shuffle;
   S.ctx = { ids: [...ids], title };
   if (shuffle) {
     S.queue = startId ? [entry({ id: startId, reason: '' })] : [];
     S.qi = S.queue.length - 1;
-    S.queue.push(...smart(ids.filter((id) => id !== startId)));
+    S.queue.push(...smart(ids.filter((id) => id !== startId), startId ? {} : { recent: [] }));
     S.qi = 0;
   } else {
     S.queue = ids.map((id) => entry({ id, reason: '' }));
@@ -153,14 +176,14 @@ export function play(ids, { startId, title = 'Медиатека', shuffle = S.s
 }
 
 // Перестраивает всё, что ещё не сыграно; добавленное вручную остаётся первым.
-function replan() {
+function replan(more) {
   const head = S.queue.slice(0, S.qi + 1);
   const manual = S.queue.slice(S.qi + 1).filter((q) => q.manual);
   const ctx = S.ctx?.ids || [];
   let rest;
   if (S.shuffle) {
     const used = new Set([...head, ...manual].map((q) => q.id));
-    rest = smart(ctx.filter((id) => !used.has(id)));
+    rest = smart(ctx.filter((id) => !used.has(id)), more);
   } else {
     rest = ctx.slice(ctx.indexOf(S.queue[S.qi]?.id) + 1).filter((id) => S.tracks.has(id)).map((id) => entry({ id, reason: '' }));
   }
@@ -177,12 +200,32 @@ function ensureTail() {
     if (S.shuffle && ids.length > 1) S.queue.push(...smart(ids.filter((id) => id !== last)));
     else S.queue.push(...ids.map((id) => entry({ id, reason: '' })));
   } else if (S.shuffle) {
-    const ids = [...S.tracks.keys()].filter((id) => id !== last);
-    S.queue.push(...smart(ids, { limit: 50 }));
+    const played = new Set(S.queue.map((q) => q.id)), rest = [...S.tracks.keys()].filter((id) => !played.has(id));
+    const ids = rest.length >= 10 ? rest : [...S.tracks.keys()].filter((id) => id !== last);
+    S.queue.push(...smart(ids, { limit: S.dj ? 40 : 50 }));
   }
 }
 
+// Диджей сам выбирает из всей музыки, что поставить и когда сменить настроение.
+export function startDj() {
+  play([...S.tracks.keys()], { title: 'Диджей', shuffle: true, dj: true });
+}
+export function changeMood() {
+  if (!S.dj || !current()) return;
+  skipsInRow = 0;
+  replan({ avoid: moodOf(current()) });
+  advance();
+}
+export function djLine() {
+  if (!S.dj) return '';
+  for (let i = S.qi; i >= 0; i--) if (S.queue[i].say) return S.queue[i].say;
+  return '';
+}
+// Приложение узнало настроение новых треков: пересобираем очередь после следующего, он уже готов к запуску.
+whenMoods(() => { if (S.shuffle && S.queue.length) { keepNext(); prepareNext(); emit(); } });
+
 export function toggleShuffle() {
+  if (S.dj) { S.dj = false; replan(); prepareNext(); toast('Диджей отдыхает, играет умный шаффл'); saveSession(); return; }
   S.shuffle = !S.shuffle;
   if (S.queue.length) { replan(); prepareNext(); }
   toast(S.shuffle ? 'Умный шаффл включён' : 'Играю по порядку');
@@ -286,11 +329,20 @@ export function seek(sec) {
 
 // Меняем эквалайзер прямо во время трека: готовим новую версию и продолжаем с того же места.
 let eqToken = 0;
-export async function eqChanged() {
+export const eqChanged = () => refile(eqActive(S.eq));
+
+// Громкость: на компьютере сразу, на iPhone когда ползунок отпустили.
+export function applyVolume() {
+  audio.muted = S.volume <= 0;
+  if (LIVE_VOLUME) audio.volume = loudness(S.volume);
+  else refile(false);
+}
+
+async function refile(busy) {
   const item = S.queue[S.qi];
   if (!item || loadedKey !== item.key) return;
   const my = token, mine = ++eqToken;
-  S.eqBusy = eqActive(S.eq);
+  S.eqBusy = busy;
   emit();
   const url = await prepare(item.id).catch(() => '');
   if (mine !== eqToken) return;
@@ -309,6 +361,7 @@ function notePlay() {
   const t = current();
   if (counted || !t) return;
   counted = true;
+  skipsInRow = 0;
   updateTrack(t.id, { plays: (t.plays || 0) + 1, lastPlayed: Date.now() });
 }
 
@@ -320,14 +373,17 @@ function noteSkip(rebuild = true) {
   const a = artistKey(t);
   if (a) sessionSkips[a] = (sessionSkips[a] || 0) + 1;
   if (rebuild && S.shuffle && S.queue.length) {
-    // Следующий трек уже подготовлен, меняем только то, что после него.
-    const following = S.queue[S.qi + 1];
-    replan();
-    if (following && !following.manual) {
-      const rest = S.queue.slice(S.qi + 1).filter((q) => q.id !== following.id);
-      S.queue = [...S.queue.slice(0, S.qi + 1), following, ...rest];
-    }
+    if (S.dj && ++skipsInRow >= 2) { skipsInRow = 0; replan({ avoid: moodOf(t) }); toast('Понял, меняю настроение'); } else keepNext();
   }
+}
+
+// Следующий трек уже подготовлен, меняем только то, что после него.
+function keepNext() {
+  const following = S.queue[S.qi + 1];
+  if (!following || following.manual) return replan();
+  replan({ recent: [...recent(), S.tracks.get(following.id)].filter(Boolean) });
+  const rest = S.queue.slice(S.qi + 1).filter((q) => q.id !== following.id);
+  S.queue = [...S.queue.slice(0, S.qi + 1), following, ...rest];
 }
 
 /* ---------- События <audio> ---------- */

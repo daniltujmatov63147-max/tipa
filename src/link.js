@@ -6,6 +6,7 @@ import { joinRoom } from 'trystero';
 import * as db from './db.js';
 import { S, emit, toast, library, updateTrack, saveAlbum, dropCover, onChange } from './store.js';
 import { twins, missing, mergeTrack, mergeAlbum, mergeNews, newCode, cleanCode } from './sync.js';
+import { learnMoods } from './mood.js';
 import { plural } from './text.js';
 
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -263,6 +264,7 @@ async function pull(me) {
   me.pulling = false;
   if (live !== me) return;
   awake(false);
+  learnMoods();
   set({ get: null, ...(me.peers.size ? { left: 0 } : {}) });
   if (full) toast('Место кончилось, перенеслось не всё');
   else if (skipped.length) toast('Часть треков не перенеслась. Открой приложение на обоих ещё раз');

@@ -4,6 +4,7 @@ import { importFiles } from './import.js';
 import { refreshFeed } from './feed.js';
 import * as player from './player.js';
 import { forgetLyrics } from './lyrics.js';
+import { learnMoods } from './mood.js';
 import { fileKey } from './sync.js';
 import { plural } from './text.js';
 
@@ -33,11 +34,15 @@ export async function addFiles(fileList, albumId) {
   } finally {
     S.importing = null;
     saveKv('gone');
+    learnMoods();
     emit();
   }
 }
 
 export function like(t) { updateTrack(t.id, { liked: !t.liked, at: Date.now() }); }
+
+// Если приложение ошиблось, настроение можно поставить самому. Повторное нажатие возвращает его выбор.
+export function setFeel(t, feel) { updateTrack(t.id, { feel: t.feel === feel ? '' : feel, at: Date.now() }); }
 
 export function newAlbum(name, ids = []) {
   const album = { id: crypto.randomUUID(), name: name.trim() || 'Новый альбом', ids, cover: 0, created: Date.now() };
@@ -82,6 +87,15 @@ export function setTint(tint) {
 export function setStill(still) {
   S.still = still;
   saveKv('still');
+  emit();
+}
+
+let volumeTimer;
+export function setVolume(volume, done) {
+  S.volume = Math.max(0, Math.min(1, volume));
+  if (player.LIVE_VOLUME) player.applyVolume();
+  clearTimeout(volumeTimer);
+  volumeTimer = setTimeout(() => { saveKv('volume'); if (!player.LIVE_VOLUME) player.applyVolume(); }, done ? 0 : 400);
   emit();
 }
 

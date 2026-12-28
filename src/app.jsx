@@ -14,6 +14,7 @@ import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
 import { Lyrics } from './lyrics.jsx';
 import { forgetLyrics, loadLyrics } from './lyrics.js';
+import { MOODS, learnMoods, moodOf } from './mood.js';
 import { ComputerHint, LinkBar, LinkSettings, Pair } from './link.jsx';
 import { start as startLink } from './link.js';
 import * as I from './icons.jsx';
@@ -104,6 +105,8 @@ function Listen() {
         <div class="stage"><Wave idle={ui.now} /><Ghost /></div>
         <h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p>
         <PlayBar tracks={all} title="Вся музыка" />
+        {all.length > 5 && <button class={`btn dj ${S.dj ? 'lit' : ''}`} onClick={player.startDj}><I.Disc size={26} /><span><b>Диджей</b><small>{S.dj && player.djLine() ? player.djLine() : 'Сам выбирает музыку и меняет настроение'}</small></span></button>}
+        {S.listening && <p class="dim fine" role="status">Узнаю настроение треков: {S.listening.done} из {S.listening.total}</p>}
       </section>
       <ComputerHint onPair={() => show({ pair: true })} />
       <Shelf title="Любимое" tracks={liked} />
@@ -362,6 +365,7 @@ function Mini() {
     <div class="mini">
       <button class="mini-main" onClick={() => show({ now: true })} aria-label={`Открыть плеер: ${t.title}`}>
         <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></button>
+      {!PHONE && <Volume />}
       <PlayButton size={24} />
       <button class="icon" aria-label="Следующий" onClick={player.next}><I.Next size={22} /></button>
       <span class="mini-line" style={{ transform: `scaleX(${S.duration ? S.position / S.duration : 0})` }} />
@@ -372,6 +376,18 @@ const PlayButton = ({ size, class: cls = 'icon' }) => (
   <button class={`${cls} ${S.loading ? 'busy' : ''}`} aria-label={S.playing ? 'Пауза' : 'Играть'} onClick={player.toggle}>
     {S.playing ? <I.Pause size={size} /> : <I.Play size={size} />}</button>
 );
+
+function Volume() {
+  const v = S.volume, set = (x, done) => A.setVolume(x, done);
+  return (
+    <div class="volume" data-nodrag>
+      <button class="icon" aria-label={v ? 'Выключить звук' : 'Включить звук'} onClick={() => { if (v) { Volume.was = v; set(0, true); } else set(Volume.was || 1, true); }}>{v ? <I.Quiet size={20} /> : <I.Mute size={20} />}</button>
+      <input type="range" min="0" max="1" step="0.01" value={v} aria-label="Громкость" aria-valuetext={`${Math.round(v * 100)}%`} style={{ '--p': `${v * 100}%` }}
+        onInput={(e) => set(+e.currentTarget.value)} onChange={(e) => set(+e.currentTarget.value, true)} />
+      <I.Loud size={20} />
+    </div>
+  );
+}
 
 function Scrubber() {
   useTick();
@@ -402,7 +418,8 @@ function Now() {
       <Wave idle={ui.eq || ui.queue} />
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
-      <p class="why">{(S.shuffle && item?.reason) || '\u00a0'}</p>
+      {S.dj ? <p class="why dj-line"><span>{player.djLine() || 'Диджей выбирает'}</span><button class="link" onClick={player.changeMood}>Сменить настроение</button></p>
+        : <p class="why">{(S.shuffle && item?.reason) || '\u00a0'}</p>}
       <Scrubber />
       <div class="now-controls">
         <button class={`icon ${S.shuffle ? 'lit' : ''}`} aria-pressed={S.shuffle} aria-label="Умный шаффл" onClick={player.toggleShuffle}><I.Shuffle /></button>
@@ -411,6 +428,7 @@ function Now() {
         <button class="icon" aria-label="Следующий" onClick={player.next}><I.Next size={34} /></button>
         <button class={`icon ${S.repeat !== 'off' ? 'lit' : ''}`} aria-label={{ off: 'Повтор выключен', all: 'Повторять всё', one: 'Повторять трек' }[S.repeat]} onClick={player.cycleRepeat}><I.Repeat />{S.repeat === 'one' && <sup>1</sup>}</button>
       </div>
+      {!(PHONE && ui.words) && <Volume />}
       <div class="now-foot">
         <button class={`btn quiet ${S.eq.on ? 'lit' : ''}`} onClick={() => show({ eq: true })}><I.Sliders size={20} />Эквалайзер</button>
         <button class={`btn quiet ${ui.words ? 'lit' : ''}`} aria-pressed={ui.words} onClick={() => show({ words: !ui.words })}><I.Words size={20} />Текст</button>
@@ -420,18 +438,19 @@ function Now() {
   );
 }
 
+const TURN = { up: 'Дальше качовое', mid: 'Дальше спокойное', low: 'Дальше грустное' };
 function QueueView() {
   const rest = S.queue.slice(S.qi + 1).filter((q) => S.tracks.has(q.id));
   return (
     <>
       <h2>Дальше</h2>
-      <p class="plain dim">{S.shuffle ? 'Умный шаффл учитывает, что ты любишь, дослушиваешь и пропускаешь.' : 'Треки идут по порядку.'}</p>
+      <p class="plain dim">{S.dj ? 'Диджей сам меняет настроение. Пропусти два трека подряд, и он сменит его раньше.' : S.shuffle ? 'Умный шаффл ставит примерно по пять треков одного настроения и учитывает, что ты любишь и пропускаешь.' : 'Треки идут по порядку.'}</p>
       {!rest.length && <p class="none">После этого трека музыка остановится. Включи шаффл, и она продолжится.</p>}
       <ul class="rows"><Lazy items={rest} render={(q) => {
         const t = S.tracks.get(q.id);
         return (
           <li class="row" key={q.key}><button class="row-main" onClick={() => player.jumpTo(q.key)}>
-            <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span>{q.reason && <span class={`tag ${q.added ? 'sug' : ''}`}>{q.reason}</span>}</span></button>
+            <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span>{(q.say || q.turn) && <span class="tag mood">{q.say || TURN[q.turn]}</span>}{q.reason && <span class={`tag ${q.added ? 'sug' : ''}`}>{q.reason}</span>}</span></button>
             <button class="icon" aria-label={`Убрать из очереди: ${t.title}`} onClick={() => player.removeFromQueue(q.key)}><I.Close size={18} /></button></li>);
       }} /></ul>
     </>
@@ -466,6 +485,7 @@ function TrackMenu({ m }) {
         {album && <><button onClick={() => move(-1)}>Поднять выше</button><button onClick={() => move(1)}>Опустить ниже</button>
           <button onClick={act(() => saveAlbum({ ...album, ids: album.ids.filter((x) => x !== t.id) }))}>Убрать из этого альбома</button></>}
         <button onClick={act(() => show({ edit: t.id }))}>Изменить название и обложку</button>
+        <div class="feel"><span>Настроение</span><Segments label="Настроение" value={moodOf(t)} onChange={(v) => A.setFeel(t, v)} options={Object.entries(MOODS)} /></div>
         <button class="danger" onClick={sure ? act(() => A.deleteTrack(t)) : () => setSure(true)}>{sure ? 'Точно удалить отсюда?' : PHONE ? 'Удалить с телефона' : 'Удалить с компьютера'}</button>
       </div>
     </>
@@ -631,13 +651,15 @@ function App() {
 addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.target.closest?.('input, textarea, [role=slider]') || !current()) return;
   if (e.code === 'Space' && !e.repeat) { e.preventDefault(); player.toggle(); }
+  if (e.code === 'ArrowUp' && e.ctrlKey) { e.preventDefault(); A.setVolume(S.volume + 0.05); }
+  if (e.code === 'ArrowDown' && e.ctrlKey) { e.preventDefault(); A.setVolume(S.volume - 0.05); }
   if ((e.ctrlKey || e.metaKey) && e.code === 'ArrowRight') { e.preventDefault(); player.next(); }
   if ((e.ctrlKey || e.metaKey) && e.code === 'ArrowLeft') { e.preventDefault(); player.prev(); }
 });
 
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { refreshFeed(); startLink(); })
+  .then(() => { refreshFeed(); startLink(); learnMoods(); player.applyVolume(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {

@@ -142,7 +142,7 @@ export function Sheet({ open, onClose, title, children, full, bare }) {
   useEffect(() => {
     if (!open) return;
     const back = document.activeElement;
-    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const key = (e) => { if (e.key === 'Escape' && [...document.querySelectorAll('.sheet-wrap.shown')].at(-1)?.contains(drag.ref.current)) { e.stopPropagation(); onClose(); } };
     drag.ref.current?.focus({ preventScroll: true });
     addEventListener('keydown', key, true);
     return () => { removeEventListener('keydown', key, true); back?.focus?.({ preventScroll: true }); };

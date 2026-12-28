@@ -2,7 +2,7 @@
 import { norm } from './text.js';
 
 export const fileKey = (t) => `${t.size}|${norm(t.fileName)}`;
-const TEXT = ['title', 'artist', 'album', 'liked', 'at'];
+const TEXT = ['title', 'artist', 'album', 'liked', 'feel', 'at'];
 const COUNT = ['plays', 'skips', 'lastPlayed'];
 
 // Один и тот же файл мог быть загружен на оба устройства отдельно: тогда номера разные, а трек один.
@@ -25,6 +25,7 @@ export function mergeTrack(mine, theirs) {
   if (b > a) for (const k of TEXT) if (theirs[k] !== mine[k]) patch[k] = theirs[k];
   if (!a && !b && theirs.liked && !mine.liked) patch.liked = true;
   for (const k of COUNT) if ((theirs[k] || 0) > (mine[k] || 0)) patch[k] = theirs[k];
+  if ((theirs.mood?.v || 0) > (mine.mood?.v || 0)) patch.mood = theirs.mood;
   return Object.keys(patch).length ? patch : null;
 }
 

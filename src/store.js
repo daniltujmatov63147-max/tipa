@@ -8,11 +8,12 @@ export const S = {
   theme: 'system',
   tint: 'cover', // цвет приложения: 'cover' по обложке трека, 'own' всегда свой
   still: false, // без анимаций
+  volume: 1,
   news: { follow: [], muted: [], unseen: [] }, // на кого подписан и что ещё не видел
   feed: { stories: [], storiesAt: 0, artists: {}, own: {}, recs: [], asked: [] },
   feedBusy: false, feedError: false,
   // Очередь и плеер
-  queue: [], qi: -1, ctx: null, shuffle: true, repeat: 'off',
+  queue: [], qi: -1, ctx: null, shuffle: true, dj: false, repeat: 'off',
   playing: false, loading: false, eqBusy: false, position: 0, duration: 0,
   lyrics: null, // текст текущего трека
   importing: null, toast: null,
@@ -21,6 +22,7 @@ export const S = {
   gone: [], // что удалено здесь и не должно вернуться со второго устройства
   sync: { state: 'off', get: null, give: null, error: '' },
   pair: null,
+  listening: null, // сколько треков уже прослушано ради настроения
   hintOff: false, // подсказку про компьютер закрыли
 };
 
@@ -50,8 +52,8 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume'].map((k) => db.get('kv', k)),
   ]);
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);
@@ -61,13 +63,14 @@ export async function load() {
   if (link) S.link = link;
   if (gone) S.gone = gone;
   S.hintOff = !!hintOff;
+  if (volume >= 0) S.volume = volume;
   S.still = still ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };
   if (feed) S.feed = { ...S.feed, ...feed };
   if (session) {
     const queue = session.queue.filter((q) => S.tracks.has(q.id));
     const at = queue.findIndex((q) => q.key === session.queue[session.qi]?.key);
-    Object.assign(S, { shuffle: session.shuffle, repeat: session.repeat, ctx: session.ctx });
+    Object.assign(S, { shuffle: session.shuffle, dj: !!session.dj, repeat: session.repeat, ctx: session.ctx });
     if (at >= 0) Object.assign(S, { queue, qi: at, position: session.position, duration: S.tracks.get(queue[at].id).duration });
   }
   S.ready = true;
@@ -76,8 +79,8 @@ export async function load() {
 
 export const saveKv = (k) => db.put('kv', k, S[k]).catch(() => {});
 export function saveSession() {
-  const { queue, qi, ctx, shuffle, repeat, position } = S;
-  return db.put('kv', 'session', { queue, qi, ctx, shuffle, repeat, position }).catch(() => {});
+  const { queue, qi, ctx, shuffle, dj, repeat, position } = S;
+  return db.put('kv', 'session', { queue, qi, ctx, shuffle, dj, repeat, position }).catch(() => {});
 }
 export function updateTrack(id, patch) {
   const t = S.tracks.get(id);

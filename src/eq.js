@@ -61,7 +61,7 @@ export async function encodeWav(channels, rate) {
  * останавливает при блокировке экрана, а обычный <audio> с готовым файлом играет дальше.
  * needed() отвечает, нужен ли ещё результат: пока двигают ползунок, старые обработки бросаем на полпути.
  */
-export async function renderEq(blob, gains, needed = () => true) {
+export async function renderEq(blob, gains, needed = () => true, volume = 1) {
   const decoder = new OfflineAudioContext(2, 1, RATE);
   const source = await decoder.decodeAudioData(await blob.arrayBuffer());
   if (!needed()) return blob;
@@ -78,7 +78,9 @@ export async function renderEq(blob, gains, needed = () => true) {
     tail.connect(b);
     tail = b;
   });
-  tail.connect(ctx.destination);
+  const loud = ctx.createGain();
+  loud.gain.value = volume;
+  tail.connect(loud).connect(ctx.destination);
   node.start();
   const out = await ctx.startRendering();
   if (!needed()) return blob;
