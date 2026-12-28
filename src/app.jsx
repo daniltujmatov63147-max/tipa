@@ -19,6 +19,7 @@ import { ComputerHint, LinkBar, LinkSettings, Pair } from './link.jsx';
 import { start as startLink } from './link.js';
 import { refract } from './glass.js';
 import { Segments, TabOrder, useDrop } from './liquid.jsx';
+import { lookOf, yearOf } from './years.js';
 import { usePager } from './pager.js';
 import { createSpring, tracker } from './motion.js';
 import { hand } from './morph.js';
@@ -137,7 +138,7 @@ function Listen() {
     <>
       <h1 class="sr">Слушать</h1>
       <section class="hero">
-        <div class="stage"><Wave idle={ui.now} /><Ghost /></div>
+        <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) !== 'pixels') && <Ghost />}</div>
         <h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p>
         <PlayBar tracks={all} title="Вся музыка" />
         {all.length > 5 && <button class={`btn dj ${S.dj ? 'lit' : ''}`} onClick={player.startDj}><I.Disc size={26} /><span><b>Диджей</b><small>{S.dj && player.djLine() ? player.djLine() : 'Сам выбирает музыку и меняет настроение'}</small></span></button>}
@@ -315,6 +316,7 @@ const BackBar = ({ children }) => <div class="backbar"><button class="icon" aria
 
 function Settings() {
   const [space, setSpace] = useState(null);
+  const now = current();
   useEffect(() => { navigator.storage?.estimate?.().then(setSpace).catch(() => {}); }, [S.tracks.size]);
   const used = library().reduce((s, t) => s + t.size, 0);
   const gb = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} ГБ` : `${Math.round(b / 1e6)} МБ`);
@@ -329,6 +331,9 @@ function Settings() {
       <h2>{WIDE.matches ? 'Порядок кнопок слева' : 'Порядок кнопок внизу'}</h2>
       <TabOrder tabs={S.tabs} names={TABS} onChange={A.setTabs} />
       <p class="plain dim">{WIDE.matches ? 'Перетащи кнопку на новое место. Слева они встанут в том же порядке.' : 'Перетащи кнопку пальцем на новое место.'} DJ всегда посередине.</p>
+      <h2>Анимация музыки</h2>
+      <Segments label="Анимация музыки" value={S.look} onChange={A.setLook} options={[['wave', 'Волна'], ['pixels', 'Пиксели'], ['auto', 'По году']]} />
+      <p class="plain dim under">{{ wave: 'Всегда светящаяся волна.', pixels: 'Всегда экран из точек, как на магнитоле 90-х.', auto: 'Песни до 2000 года играют с пикселями, как на магнитоле, новые с волной.' }[S.look]}{S.look === 'auto' && now && (yearOf(now) < Infinity ? ` Сейчас песня ${yearOf(now)} года.` : ' Год этой песни неизвестен, поэтому волна.')}</p>
       <h2>Анимации</h2>
       <div class="card"><label class="switch-row"><span>Убрать анимации</span>
         <input type="checkbox" role="switch" checked={S.still} onChange={(e) => A.setStill(e.currentTarget.checked)} aria-label="Убрать анимации" /></label></div>

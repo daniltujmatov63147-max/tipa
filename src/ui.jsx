@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { coverUrl, S, subscribe } from './store.js';
+import { coverUrl, current, S, subscribe } from './store.js';
 import { onPulse, KICK } from './pulse.js';
 import { Close } from './icons.jsx';
 import { createWave } from './wave.js';
+import { createPixels } from './pixels.js';
+import { lookOf } from './years.js';
 import { tone } from './theme.js';
 import { createMorph, hand } from './morph.js';
 
@@ -33,16 +35,18 @@ export function Ghost({ class: cls = '' }) {
 
 
 // Волна, нарисованная из звука трека. idle: её сейчас закрывает другой экран.
-export function Wave({ class: cls = '', idle }) {
-  const ref = useRef();
+// Для старых треков или по выбору вместо неё точечный экран.
+export function Wave({ class: cls = '', idle, ghost }) {
+  const ref = useRef(), look = lookOf(current());
   useEffect(() => {
     if (idle || S.still) return;
-    const wave = createWave(ref.current.lastChild, ref.current.firstChild, tone);
-    const off = onPulse((level, dt) => wave.draw(level, dt));
+    const make = look === 'pixels' ? createPixels : createWave;
+    const wave = make(ref.current.lastChild, ref.current.firstChild, tone, { ghost });
+    const off = onPulse(wave.draw, look === 'pixels');
     return () => { off(); wave.stop(); };
-  }, [idle, S.still]);
+  }, [idle, S.still, look]);
   if (S.still) return null;
-  return <span class={`wave ${cls}`} ref={ref} aria-hidden="true"><canvas class="halo" /><canvas /></span>;
+  return <span key={look} class={`wave ${look} ${cls}`} ref={ref} aria-hidden="true"><canvas class="halo" /><canvas /></span>;
 }
 
 export function Cover({ id, has, class: cls = '' }) {

@@ -66,7 +66,7 @@ export async function deleteTrack(t) {
   forgetHere(fileKey(t));
   emit();
   await db.removeTrack(t.id);
-  db.del('kv', `wave:${t.id}`).catch(() => {});
+  for (const k of ['wave', 'bars']) db.del('kv', `${k}:${t.id}`).catch(() => {});
   forgetLyrics(t.id);
   dropCover(t.id);
   toast(`«${t.title}» удалён`);
@@ -87,6 +87,12 @@ export function setTint(tint) {
 export function setTabs(tabs) {
   S.tabs = tabs;
   saveKv('tabs');
+  emit();
+}
+
+export function setLook(look) {
+  S.look = look;
+  saveKv('look');
   emit();
 }
 

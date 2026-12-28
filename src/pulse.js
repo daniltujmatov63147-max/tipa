@@ -2,6 +2,7 @@ import * as db from './db.js';
 import { S, current } from './store.js';
 import { inParts, inTurn } from './eq.js';
 import { audio } from './player.js';
+import { BARS, BAR_FPS, bars } from './spectrum.js';
 
 /*
  * Звук разбирается заранее по файлу, а не на лету: живой AudioContext iOS глушит при блокировке экрана.
@@ -97,8 +98,30 @@ async function analyse(t) {
   return env;
 }
 
+// Столбики считаем, только если пиксельный экран открыт: большинству треков они не нужны.
+async function barsOf(t) {
+  if (!t || t.duration > MAX_SECONDS) return null;
+  const key = `bars:${t.id}`, saved = await db.get('kv', key);
+  if (saved) return saved;
+  const blob = await db.get('files', t.id);
+  if (!blob) return null;
+  const out = await inTurn(async () => {
+    const a = await decode(blob), x = a.getChannelData(0).slice();
+    for (let c = 1; c < a.numberOfChannels; c++) { const y = a.getChannelData(c); await inParts(x.length, (i, to) => { for (; i < to; i++) x[i] += y[i]; }); }
+    return bars(x, a.sampleRate, inParts);
+  });
+  db.put('kv', key, out).catch(() => {});
+  return out;
+}
+let barsFor = '', spec = null;
+function band(i) {
+  if (!spec) return 0;
+  const p = Math.max(0, clock.pos + LEAD) * BAR_FPS, k = Math.floor(p), f = p - k, a = spec[k * BARS + i] || 0, b = spec[(k + 1) * BARS + i] || 0;
+  return ((a + (b - a) * f) / 255) * energy;
+}
+
 let forId = '', env = null, energy = 0, frame = 0, last = 0;
-const subs = new Set();
+const subs = new Map(); // кто рисует и нужны ли ему столбики
 
 // currentTime на iPhone обновляется рывками, поэтому между обновлениями время идёт по своим часам.
 const clock = { raw: -1, since: 0, pos: 0 };
@@ -140,17 +163,22 @@ function tick(now) {
       return analyse(S.tracks.get(S.queue[S.qi + 1]?.id));
     }).catch(() => {});
   }
+  if (S.playing && t && t.id !== barsFor && !S.still && [...subs.values()].some(Boolean)) {
+    barsFor = t.id;
+    spec = null;
+    barsOf(t).then((e) => { if (barsFor === t.id) spec = e; }).catch(() => {});
+  }
   position(now, dt);
   const on = S.playing && t?.id === forId && env;
   energy += ((on ? 1 : 0) - energy) * Math.min(1, dt * 6);
-  subs.forEach((f) => f(level, dt));
+  subs.forEach((_, f) => f(level, dt, band));
   frame = requestAnimationFrame(tick);
 }
 const wake = () => { if (!frame && subs.size && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(tick); } };
 document.addEventListener('visibilitychange', wake);
 
-export function onPulse(f) {
-  subs.add(f);
+export function onPulse(f, needBars = false) {
+  subs.set(f, needBars);
   wake();
   return () => subs.delete(f);
 }

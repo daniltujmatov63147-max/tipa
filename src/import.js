@@ -77,7 +77,7 @@ export async function importFiles(files, existing, { onTrack, onProgress }) {
         genre: tag(common.genre?.[0]),
         no: common.track?.no || 0,
         disc: common.disk?.no || 0,
-        year: common.year || 0,
+        year: common.originalyear || common.year || 0,
         duration, size: file.size, fileName: file.name,
         cover: !!cover, color: cover?.color || '',
         added: Date.now(), plays: 0, skips: 0, lastPlayed: 0, liked: false,

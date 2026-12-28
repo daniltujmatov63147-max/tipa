@@ -12,7 +12,7 @@ const LATIN = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', 
 // «Земфира» и «Zemfira» должны совпасть.
 const key = (s) => norm(s).replace(/[а-я]/g, (c) => LATIN[c]).replace(/kh/g, 'h').replace(/y/g, 'i').replace(/i+/g, 'i').replace(/ /g, '');
 const VERSION = /remix|ремикс|live|концерт|acoustic|акустик|cover|кавер|karaoke|караоке|instrumental|sped up|slowed|speed up|nightcore|demo|remake/i;
-const version = (s) => (s.match(VERSION)?.[0] || '').toLowerCase();
+export const version = (s) => (s.match(VERSION)?.[0] || '').toLowerCase();
 
 // Убирает из названия то, чего нет в базе: «(feat. …)», «- Remastered 2019», «[Official Video]».
 export const cleanTitle = (s) => s
@@ -20,8 +20,8 @@ export const cleanTitle = (s) => s
   .replace(/\s+(?:feat|ft)\.?\s.*$/i, '')
   .replace(/\s+-\s+[^-]*(?:remaster|version|bonus)[^-]*$/i, '')
   .trim() || s;
-const titleKey = (s) => key(cleanTitle(s).replace(/\s*[([][^)\]]*[)\]]/g, '')) || key(s);
-const names = (s) => s.split(/[,;&/]|\s(?:feat|ft)\.?\s|\sx\s|\sand\s|\sи\s/i).map(key).filter(Boolean);
+export const titleKey = (s) => key(cleanTitle(s).replace(/\s*[([][^)\]]*[)\]]/g, '')) || key(s);
+export const names = (s) => s.split(/[,;&/]|\s(?:feat|ft)\.?\s|\sx\s|\sand\s|\sи\s/i).map(key).filter(Boolean);
 
 export function pick(list, { title, artist, duration }) {
   const mine = names(artist), whole = key(artist);

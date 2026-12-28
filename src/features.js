@@ -5,7 +5,7 @@
 export const RATE = 16000;
 const HOP = 512, FRAMES = RATE / HOP;
 
-function fft(re, im) {
+export function fft(re, im) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
@@ -32,7 +32,7 @@ function spectrum(x, from, size, window, out) {
   for (let i = 0; i < size / 2; i++) out[i] = Math.hypot(re[i], im[i]);
   return out;
 }
-const hann = (n) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
+export const hann = (n) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
 const mean = (a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
 
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
