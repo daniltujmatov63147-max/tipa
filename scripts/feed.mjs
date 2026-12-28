@@ -9,44 +9,43 @@ const OUT = process.argv[2] || 'feed.json';
 const KEEP_DAYS = 30, MAX_ITEMS = 700, MAX_PAGES = 80;
 // music: лента целиком о музыке, остальные проходят через фильтр по словам.
 const FEEDS = [
-  { name: 'InterMedia', url: 'https://www.intermedia.ru/rss' },
   { name: 'InterMedia', url: 'https://www.intermedia.ru/rss/all' },
   { name: 'Lenta.ru', url: 'https://lenta.ru/rss/news/culture' },
-  { name: 'The Flow', url: 'https://the-flow.ru/rss', music: true },
-  { name: 'The Flow', url: 'https://the-flow.ru/feed', music: true },
-  { name: 'Rap.ru', url: 'https://www.rap.ru/rss', music: true },
-  { name: 'Studio 21', url: 'https://studio21.ru/feed/', music: true },
   { name: 'HipHop4Real', url: 'https://www.hiphop4real.com/feed/', music: true },
-  { name: 'Союз', url: 'https://www.soyuz.ru/rss', music: true },
-  { name: 'Союз', url: 'https://www.soyuz.ru/rss/news.xml', music: true },
-  { name: 'Mixmag', url: 'https://mixmag.io/rss', music: true },
-  { name: 'Муз-ТВ', url: 'https://muz-tv.ru/rss/', music: true },
-  { name: 'Звуки', url: 'https://www.zvuki.ru/rss/', music: true },
-  { name: 'Афиша Daily', url: 'https://daily.afisha.ru/rss/' },
-  { name: 'ТАСС', url: 'https://tass.ru/rss/v2.xml' },
-  { name: 'РИА Новости', url: 'https://ria.ru/export/rss2/culture/index.xml' },
-  { name: 'РИА Новости', url: 'https://ria.ru/export/rss2/archive/index.xml' },
   { name: 'Газета.ru', url: 'https://www.gazeta.ru/export/rss/culture.xml' },
   { name: 'Газета.ru', url: 'https://www.gazeta.ru/export/rss/culture_more.xml' },
-  { name: 'РБК Life', url: 'https://rssexport.rbc.ru/rbcnews/news/30/full.rss' },
   { name: 'Российская газета', url: 'https://rg.ru/xml/index.xml' },
   { name: 'МК', url: 'https://www.mk.ru/rss/culture/index.xml' },
-  { name: 'КП', url: 'https://www.kp.ru/rss/allsections.xml' },
-  { name: 'Super', url: 'https://super.ru/rss' },
   { name: 'StarHit', url: 'https://www.starhit.ru/rss/' },
   { name: '7Дней', url: 'https://7days.ru/rss/' },
-  { name: 'Канобу', url: 'https://kanobu.ru/rss/all.xml' },
-  { name: 'DTF', url: 'https://dtf.ru/rss/all' },
-  { name: 'Собака.ru', url: 'https://www.sobaka.ru/rss' },
-  { name: 'Eurovision', url: 'https://esckaz.com/rss.xml', music: true },
 ];
 const google = (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=ru&gl=RU&ceid=RU:ru`;
 for (const q of ['рэпер', 'певица', 'певец', 'новый альбом', 'новый трек', 'новый клип', 'рок-группа', 'хип-хоп', 'концертный тур', 'музыкальный чарт']) {
   FEEDS.push({ name: 'Google', url: google(`${q} when:4d`), google: true });
 }
 
+// Новости об известных исполнителях. Список общий, по чартам и похожим артистам, а не из чьей-то медиатеки.
+const deezer = async (path) => (await (await fetch(`https://api.deezer.com/${path}`, { signal: AbortSignal.timeout(15000) })).json()).data || [];
+const names = new Set();
+for (const path of ['chart/0/artists?limit=30', 'chart/116/artists?limit=30', 'chart/132/artists?limit=20', 'chart/152/artists?limit=20']) {
+  try { (await deezer(path)).forEach((a) => names.add(a.name)); } catch { /* без этого чарта */ }
+}
+for (const q of ['Баста', 'Morgenshtern', 'Скриптонит', 'Макс Корж', 'Zivert', 'Сплин', 'Клава Кока', 'Земфира']) {
+  try {
+    const [a] = await deezer(`search/artist?limit=1&q=${encodeURIComponent(q)}`);
+    names.add(a.name);
+    (await deezer(`artist/${a.id}/related?limit=20`)).forEach((x) => names.add(x.name));
+  } catch { /* без этих исполнителей */ }
+}
+const pool = [...names].map((n) => n.replace(/"/g, ''));
+for (let i = 0; i < pool.length; i += 5) {
+  FEEDS.push({ name: 'Google', url: google(`(${pool.slice(i, i + 5).map((n) => `"${n}"`).join(' OR ')}) (рэпер OR певец OR певица OR группа OR альбом OR трек OR клип) when:14d`), google: true });
+}
+console.log('Исполнителей в поиске:', pool.length);
+
 const MUSIC = /рэп(ер|а|у|$|\s)|пев(ец|иц|ц[аоуы])|альбом|сингл|трек(?!ер|инг)|клип|концерт|музык|рок-|хип-хоп|песн|диджей|группа? «|солист|вокалист|битмейкер|грэмми|саундтрек|чарт|фит(а|ом)?\s/i;
-const JUNK = /скачать|текст песни|аккорды|гороскоп|промокод|слушать онлайн|купить билет/i;
+const ALIEN = /вконтакте|vietnam|스타|youtube|^max$|дзен|ozon|livejournal|sortir|telegram|tiktok|rutube|pikabu/i; // не новости, а посты и автопереводы
+const JUNK = /[іїєґў]|^[^а-яё]+$|\(видео\)|онлайн бесплатно|скачать|текст песни|аккорды|гороскоп|промокод|слушать онлайн|купить билет/i;
 
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', laquo: '«', raquo: '»', mdash: '—', ndash: '–', hellip: '…' };
 const decode = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -90,16 +89,26 @@ const add = (i) => {
   const k = key(i), had = items.get(k);
   if (!had || (!had.image && i.image) || (!had.text && i.text)) items.set(k, { ...had, ...i, at: had?.at || i.at, image: i.image || had?.image || '', text: i.text || had?.text || '' });
 };
-old.forEach(add);
-await Promise.all(FEEDS.map(async (f) => {
+old.filter((i) => !JUNK.test(i.title) && !ALIEN.test(i.source)).forEach(add);
+const work = async (f) => {
   try {
     const all = parse(await get(f.url), f);
-    const good = all.filter((i) => i.title && i.url && i.at && i.at < now + 36e5 && (f.music || MUSIC.test(`${i.title} ${i.text}`)) && !JUNK.test(i.title));
+    const good = all.filter((i) => i.title && i.url && i.at && i.at < now + 36e5 && (f.music || MUSIC.test(`${i.title} ${i.text}`)) && !JUNK.test(i.title) && !ALIEN.test(i.source));
     good.forEach(add);
     console.log('есть', f.name, f.url.slice(0, 60), `${good.length} из ${all.length}, с картинкой ${good.filter((i) => i.image).length}`);
   } catch (e) { console.log('нет ', f.name, f.url.slice(0, 60), e.message); }
-}));
-const list = [...items.values()].filter((i) => now - i.at < KEEP_DAYS * 864e5).sort((a, b) => b.at - a.at).slice(0, MAX_ITEMS);
+};
+for (let i = 0; i < FEEDS.length; i += 6) await Promise.all(FEEDS.slice(i, i + 6).map(work));
+
+// Одну новость пересказывают десятки сайтов: оставляем вариант с картинкой или самый ранний.
+const words = (t) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)?.map((w) => w.slice(0, 5)));
+const same = (a, b) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n / Math.min(a.size, b.size) >= 0.6 && n >= 3; };
+const list = [];
+for (const i of [...items.values()].filter((x) => now - x.at < KEEP_DAYS * 864e5).sort((a, b) => !!b.image - !!a.image || a.at - b.at)) {
+  const w = words(i.title);
+  if (!list.some((x) => Math.abs(x.i.at - i.at) < 4 * 864e5 && same(x.w, w))) list.push({ i, w });
+}
+list.splice(0, list.length, ...list.map((x) => x.i).sort((a, b) => b.at - a.at).slice(0, MAX_ITEMS));
 
 // У новостей без картинки или описания берём те, что сайт сам отдаёт для превью ссылок.
 const bare = list.filter((i) => !i.seen && (!i.image || !i.text) && !i.url.includes('news.google.')).slice(0, MAX_PAGES);
