@@ -70,7 +70,8 @@ export async function load() {
   if (volume >= 0) S.volume = volume;
   if (['wave', 'pixels', 'cassette', 'gramophone', 'auto'].includes(look)) S.look = look;
   if (tabs?.length === 4 && S.tabs.every((x) => tabs.includes(x))) S.tabs = tabs;
-  S.still = still ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Системную «уменьшить движение» не слушаем: Данила просил анимации и там, где она включена. Выключатель в настройках.
+  S.still = still ?? false;
   if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };
   if (feed) S.feed = { ...S.feed, ...feed };
   if (session) {

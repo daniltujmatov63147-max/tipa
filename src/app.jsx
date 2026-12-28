@@ -30,6 +30,7 @@ import { nameFor, search } from './discovery.js';
 const { tracksWord } = A;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+if (IOS && STANDALONE) document.documentElement.dataset.app = 'ios';
 const WIDE = matchMedia('(min-width: 900px)');
 const PHONE = IOS || /Android/.test(navigator.userAgent);
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aiff';

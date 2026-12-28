@@ -1,10 +1,12 @@
 import { S, current, subscribe } from './store.js';
+import { matchStatusBar } from './statusbar.js';
 
 /* Всё приложение красится одним тоном: --h (оттенок) и --k (насыщенность). Остальные цвета из них считает CSS. */
 const OWN = { dark: 302, light: 340 }; // фиолетовый и розовый
 const root = document.documentElement;
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-let now = { h: OWN.dark, k: 1, dark: true };
+// index.html уже поставил тон прошлого запуска, чтобы приложение не открывалось фиолетовым.
+let now = { h: parseFloat(root.style.getPropertyValue('--h')) || OWN.dark, k: parseFloat(root.style.getPropertyValue('--k')) || 1, dark: root.dataset.theme === 'dark' };
 export const tone = () => now;
 
 const linear = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
@@ -32,7 +34,8 @@ export function applyTheme() {
     root.dataset.theme = dark ? 'dark' : 'light';
     root.style.setProperty('--h', now.h.toFixed(1));
     root.style.setProperty('--k', k.toFixed(2));
-    document.querySelector('meta[name=theme-color]').content = `oklch(${dark ? 0.2 : 0.9} ${(dark ? 0.07 : 0.05) * k} ${h.toFixed(1)})`;
+    try { localStorage.setItem('tone', `${h.toFixed(1)} ${k.toFixed(2)}`); } catch { /* приватное окно */ }
+    matchStatusBar();
   }
 }
 systemDark.addEventListener('change', applyTheme);
