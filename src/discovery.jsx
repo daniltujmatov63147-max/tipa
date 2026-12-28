@@ -2,8 +2,12 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { S, emit, library } from './store.js';
 import { norm, time } from './text.js';
 import * as I from './icons.jsx';
-import { view, filterBy, search, listen, previewOwn, savedOnline, savedHere, results, download, toggleSave } from './discovery.js';
-import { LABELS, SOURCES, FILES, available, pasted, downloadable } from './search-core.js';
+import { view, search, previewOwn, savedOnline, savedHere, results, download, toggleSave } from './discovery.js';
+import { playOnline, playable, activeTrack, web } from './web-player.js';
+import { parsePlaylist } from './playlist-input.js';
+import { SavedPlaylists } from './transfer-ui.jsx';
+import { skipBatch, stopBatch } from './transfer-queue.js';
+import { LABELS, FILES, pasted, downloadable } from './search-core.js';
 
 import { ArtistCards, Artwork, hueFor, SortMenu, orderFor, ordered } from './catalog-ui.jsx';
 import { OnlineVisual } from './online-visual.jsx';
@@ -39,79 +43,90 @@ function OwnFile() {
       onChange={e => { previewOwn(e.currentTarget.files?.[0]); e.currentTarget.value=''; }} /></label>;
 }
 
-function Filters({filter}) {
-  const one = SOURCES.includes(filter);
-  return <div class="catalog-filters chips" role="group" aria-label="Площадки и доступность">
-    <button aria-pressed={filter==='all'} onClick={()=>filterBy('all')}>Все</button>
-    <button aria-pressed={filter==='files'} onClick={()=>filterBy('files')}><I.Download size={16}/>Для скачивания</button>
-    <label class={'source-select' + (one ? ' chosen' : '')}>
-      <span class="cut">{one ? LABELS[filter] : 'Площадки'}</span><I.Down size={14}/>
-      <select aria-label="Выбрать площадку" value={one ? filter : ''} onChange={e=>filterBy(e.currentTarget.value || 'all')}>
-        <option value="">Все площадки</option>
-        {SOURCES.filter(available).map(key=><option key={key} value={key}>{LABELS[key]}</option>)}
-      </select>
-    </label>
-  </div>;
+function FileButton({t, onFiles}) {
+  const full=downloadable(t), copy=!!savedHere(t);
+  const p=S.onlinePlayer;
+  const canSave=full && p?.track.id===t.id && p.track.stream===t.stream && !!p.heard && !p.problem;
+  const title=copy?'Уже скачано':canSave?'Скачать':full?'Скачать после предпрослушивания':'Скачать · подобрать запись';
+  const click=()=>{
+    if (!full) return onFiles(t);
+    if (canSave) return download(p);
+    playOnline(t,[t],'Перед скачиванием');
+  };
+  return <button class={'icon result-save'+(copy?' stored':'')} title={title} aria-label={title+' — '+label(t)}
+    disabled={copy || !!S.playlistBusy || S.transfer?.track.id===t.id} onClick={click}>
+    {copy?<I.Check size={18}/>:<I.Download size={18}/>}
+  </button>;
 }
 
-function Track({ t, onFiles, onArtist, scope }) {
+function Track({ t, onFiles, onArtist, scope, rows }) {
   const full = downloadable(t);
-  const active = S.onlinePlayer?.track.id === t.id;
+  const native=playable(t);
+  const active = activeTrack(t) || S.onlinePlayer?.track.id === t.id;
+  const open=()=>playOnline(t,rows,scope==='saved'?'Онлайн':scope==='profile'?t.artist || 'Артист':'Из поиска');
+  const toggle=()=>activeTrack(t) ? web().toggle() : open();
   const playing = active && S.onlinePlayer.playing;
-  const exists = !!savedHere(t);
   const sort = orderFor(scope);
   const mine = playsOf(t,S.onlineStats);
-  const stat = sort === 'plays' && full ? 'У меня · ' + countText(mine)
+  const stat = sort === 'plays' && native ? 'У меня · ' + countText(mine)
     : Number.isSafeInteger(t.platformPlays) ? countText(t.platformPlays) + ' · ' + LABELS[t.source] : '';
   const info = [t.year, t.album && t.title !== t.album && t.album, t.duration > 0 && time(t.duration)].filter(Boolean);
   return <li class={'catalog-row' + (active ? ' active' : '')}>
     <div class="row">
       <div class="row-main catalog-main">
-        <button class="catalog-image" onClick={()=>listen(t)} aria-label={'Слушать — ' + label(t)}><Badge t={t} /></button>
+        <button class="catalog-image" onClick={open} aria-label={'Слушать — ' + label(t)}><Badge t={t} /></button>
         <span class="row-text">
-          <button class="result-name" title={t.title} onClick={()=>listen(t)}>{t.title}</button>
+          <button class="result-name" title={t.title} onClick={open}>{t.title}</button>
           {t.artist && !['Wikimedia Commons','National Jukebox','Various Artists'].includes(t.artist) && onArtist ? <button class="result-artist" onClick={()=>onArtist(t.artist)}>{t.artist}</button> :
              t.artist && <span>{t.artist}</span>}
           {!!(stat || info.length) && <small>{[stat, info.join(' · ')].filter(Boolean).join(' · ')}</small>}
         </span>
       </div>
-      <button class="icon catalog-play" aria-label={(playing ? 'Пауза' : full ? 'Прослушать запись' : 'Открыть плеер') + ' — ' + label(t)}
-        onClick={() => listen(t)}>{playing ? <I.Pause size={18} /> : <I.Play size={18} />}</button>
+      <button class="icon catalog-play" aria-label={(playing ? 'Пауза' : native ? 'Играть целиком' : 'Найти полную запись') + ' — ' + label(t)}
+        onClick={toggle}>{playing ? <I.Pause size={18} /> : <I.Play size={18} />}</button>
+      <FileButton t={t} onFiles={onFiles}/>
       <Bookmark t={t} />
     </div>
     <div class="catalog-footer">
       <Provider t={t} />
-      {full ? <button class="file-offer" onClick={() => listen(t)} aria-label={"Послушать запись — " + label(t)}><I.Download size={15} />
-        {exists ? 'Скачано' : t.filename.split('.').pop().toUpperCase() + ' · ' + (t.license === 'Public domain' ? t.source === 'loc' ? 'PD США' : 'PD' : t.license)}</button>
-        : (t.artist && <button class="file-offer" onClick={() => onFiles(t)}><I.Search size={15} />Найти файл</button>)}
+      <span class={'file-caption'+(native?' full-label':'')}>{native ? 'Целиком' : t.source==='apple' ? 'Нужна подписка' : 'Поиск полной версии'}{full && ' · '+t.filename.split('.').pop().toUpperCase()}</span>
     </div>
   </li>;
 }
 
 export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile' }) {
-  const sorted = ordered(list,scope);
   const sort = orderFor(scope);
+  const sorted = ordered(list,scope);
+  const ready=sorted.filter(playable);
+  const rows=sort==='rank' ? [...ready,...sorted.filter(t=>!playable(t))] : sorted;
   return <>
     {sort === 'popular' && <p class="fine catalog-note">Сначала треки с большим числом прослушиваний на площадке. Если счётчик недоступен, трек попадёт в конец списка.</p>}
     {['plays','recent'].includes(sort) && <p class="fine catalog-note">Учитываются прослушивания в плеере Hollow. Внешние виджеты не передают статистику.</p>}
-    <ul class="catalog-list">{sorted.map(t => <Track t={t} onFiles={onFiles} key={t.id} onArtist={onArtist} scope={scope} />)}</ul>
+    {!!ready.length && <div class="web-listen">
+      <button class="btn main" onClick={()=>playOnline(ready[0],ready,scope==='saved'?'Онлайн':'По порядку')}>
+        <I.Play size={16}/>Слушать подряд · {ready.length}
+      </button>
+      {ready.length<rows.length && <small>Только полные записи</small>}
+    </div>}
+    <ul class="catalog-list">{rows.map(t => <Track t={t} rows={rows} onFiles={onFiles} key={t.id} onArtist={onArtist} scope={scope} />)}</ul>
   </>;
 }
 
-export function OnlineLibrary({ query, onFind, onFiles, onArtist }) {
+export function OnlineLibrary({ query, onFind, onFiles, onArtist, onList }) {
   const q = norm(query), saved = savedOnline();
   const list = saved.filter(t => !q || norm([t.title, t.artist, t.album, LABELS[t.source]].join(' ')).includes(q));
   return <>
+    <SavedPlaylists onList={onList} query={query}/>
     <div class="head small"><span>Онлайн · {list.length}</span>
       <button class="link" onClick={() => onFind(query)}>Искать музыку</button></div>
-    {!saved.length ? <p class="none">Нажми «+» у результата поиска, чтобы слушать его здесь. Скачанные файлы попадают в «Треки».</p>
+    {!saved.length ? S.playlists.length ? null : <p class="none">Нажми «+» у результата поиска, чтобы слушать его здесь. Скачанные файлы попадают в «Треки».</p>
       : !list.length ? <p class="none">Совпадений нет.</p> : <>
         <div class="head small"><span>Сохранённые</span><SortMenu scope="saved"/></div>
         <CatalogTracks list={list} onFiles={onFiles} onArtist={onArtist} scope="saved" /></>}
   </>;
 }
 
-export function SearchTab({ onSaved, onFiles, onArtist, localList }) {
+export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer }) {
   const box = useRef();
   const { query, text, pending, groups, filter, problem, recent } = view;
   const list = results(), link = pasted(query);
@@ -122,29 +137,32 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList }) {
   const own = files && !link ? localMatches(library(),query,view.wanted) : [];
   const noExact = view.wanted && !list.some(t => matchQuality(t,view.wanted) >= 9);
   const retry = () => text.trim() === query ? search(query, filter,view.shorter,view.wanted) : search(text,filter);
-  const submit = e => { e.preventDefault(); const q = box.current?.value ?? view.text; box.current?.blur(); search(q, view.filter); };
+  const submit = e => { e.preventDefault(); const q = box.current?.value ?? view.text; box.current?.blur(); if (parsePlaylist(q)) onTransfer(q); else search(q); };
   return <>
     <div class="head top"><h1>Поиск</h1>
-      <button class="link saved-jump" onClick={onSaved}><I.Library size={18} />Онлайн · {savedOnline().length}</button></div>
+      <button class="link saved-jump" onClick={onSaved}><I.Library size={18} />Онлайн · {savedOnline().length+S.playlists.length}</button></div>
     <form class="catalog-search" onSubmit={submit} role="search">
       <label class="search"><I.Search size={20} /><input type="search" ref={box} placeholder="Песня или артист"
         aria-label="Поиск музыки" value={text} onInput={e => { view.text = e.currentTarget.value; emit(); }}
         enterkeyhint="search" autocomplete="off" maxlength={1024} /></label>
       <button type="submit" class="btn main" disabled={!text.trim()}>Найти</button>
     </form>
-    {(!link || text.trim() !== query) && <Filters filter={filter} />}
+    {files && query && <div class="pl-search-mode">
+      <span class="cut">Версии для «{view.wanted?.title || query}»</span>
+      <button class="link" onClick={()=>search(query)}>Весь поиск</button>
+    </div>}
     {!query && !problem && <>
       <section class="catalog-intro">
         <div class="catalog-guide">
-          <h2>{filter === 'files' || FILES.includes(filter) ? 'Выбери запись' : 'Слушай онлайн'}</h2>
-          <p>{filter === 'files' || FILES.includes(filter) ? 'Сначала послушай найденный файл. Если это нужная версия, нажми «Скачать».' : 'Нажми «+» у трека, чтобы сохранить его в медиатеке.'}</p>
+          <h2>Слушай онлайн</h2>
+          <p>Треки с пометкой «Целиком» играют в Hollow. Нажми «+», чтобы сохранить песню в медиатеке.</p>
         </div>
         <img src="ghost.webp" alt="" draggable={false} />
       </section>
       <h2>{recent.length ? 'Недавние запросы' : 'Попробуй найти'}</h2>
       <div class="chips search-suggestions">{(recent.length ? recent : ['Chopin', 'Джаз', 'Bach', 'Ambient']).map(s =>
-        <button key={s} onClick={() => search(s, filter)}><I.Search size={16} /><span class="cut">{s}</span></button>)}</div>
-      <p class="fine catalog-tip">Можно вставить ссылку на трек из Apple Music или Deezer. Для офлайна выбери «Для скачивания» и послушай найденную версию.</p>
+        <button key={s} onClick={() => search(s)}><I.Search size={16} /><span class="cut">{s}</span></button>)}</div>
+      <p class="fine catalog-tip">Можно вставить ссылку на трек из Apple Music или Deezer. Для переноса целой подборки вставь ссылку на плейлист.</p>
     </>}
     {own.length > 0 && <>
       <h2>Уже на устройстве</h2>
@@ -191,14 +209,18 @@ function Stream({ p, onFiles }) {
   const t = p.track, saved = p.saved || !!savedHere(t), waiting = !!S.transfer;
   return <>
     <div class="listen-controls" ref={box} />
-    <div class="file-line">
+    {p.batch ? <div class="pl-preview">
+      <span>{p.batch.stage==='write'?'Сохранение…':!p.playing?'Нажми ▶ для продолжения':'До загрузки · '+p.batch.left+' с'}</span>
+      <button class="link" disabled={p.batch.stage==='write'} onClick={skipBatch}>Пропустить</button>
+      <button class="link" onClick={stopBatch}>Стоп</button>
+    </div> : <div class="file-line">
       <span>{saved ? 'В медиатеке · Треки' : p.heard ? 'Сохранить эту запись?' : 'Сначала послушай запись'}</span>
       <button class="btn main" disabled={saved || !p.heard || waiting || !!p.problem || !!S.importing}
         onClick={() => download(p)}>{saved ? <I.Check size={17} /> : <I.Download size={17} />}
         {saved ? 'Скачано' : S.transfer?.track.id === t.id ? 'Загрузка…' : p.file ? 'Сохранить' : 'Скачать'}</button>
-    </div>
+    </div>}
     {t.licenseUrl && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) && <a class="source-license" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">{t.license}</a>}
-    {(p.problem || p.saveError) && <>
+    {!p.batch && (p.problem || p.saveError) && <>
       <p class="catalog-error" role="alert">{p.problem || p.saveError}</p>
       <div class="catalog-recovery">
         {!p.file && <button class="link" onClick={()=>{p.close(); onFiles(t);}}>Искать ещё</button>}
@@ -211,19 +233,19 @@ function Stream({ p, onFiles }) {
 
 export function OnlinePlayer({ onFiles }) {
   const p = S.onlinePlayer;
-  if (!p) return null;
+  if (!p || p.native) return null;
   const t = p.track;
   return <section class="online-player glass" aria-label="Онлайн-плеер">
     <div class="row">
       <Badge t={t}/>
       <div class="row-text"><b title={label(t)}>{label(t)}</b><Provider t={t} /></div>
       {!p.file && <Bookmark t={t} />}
-      <button class="icon" aria-label="Закрыть онлайн-плеер" onClick={p.close}><I.Close size={21} /></button>
+      <button class="icon" aria-label="Закрыть онлайн-плеер" onClick={p.batch?stopBatch:p.close}><I.Close size={21} /></button>
     </div>
     <OnlineVisual p={p} compact />
     {t.kind === 'embed' ? <>
       <iframe key={t.stream} src={t.stream} title={'Плеер ' + LABELS[t.source] + ' — ' + label(t)}
-        height={t.source === 'apple' ? 175 : t.source === 'audius' ? 120 : 150}
+        height={t.source === 'youtube' ? 210 : t.source === 'apple' ? 175 : t.source === 'audius' ? 120 : t.source==='spotify' ? 84 : 150}
         allow="encrypted-media *; fullscreen *; clipboard-write *" referrerpolicy="strict-origin-when-cross-origin" />
       {t.source === 'apple' && <p class="fine">Без подписки Apple Music доступен отрывок.</p>}
     </> : <Stream key={t.stream} p={p} onFiles={onFiles} />}

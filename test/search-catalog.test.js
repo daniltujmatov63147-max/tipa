@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appleLink, deezerLink, searchApple } from '../src/search-catalog.js';
+import { appleLink, deezerLink, searchApple, lookupApple } from '../src/search-catalog.js';
 
 test('ссылка Apple Music ведёт на выбранную песню, включая песню внутри альбома', () => {
   const album = appleLink('https://music.apple.com/ru/album/тест/123?i=456&uo=4#test');
@@ -45,6 +45,22 @@ function mockBrowser(t) {
     },
   };
 }
+
+test('По ссылке Apple уточняем только метаданные песни с тем же номером',async t=>{
+  const browser=mockBrowser(t);
+  const a=appleLink('https://music.apple.com/gb/song/123');
+  assert.equal(await lookupApple({...a,id:'apple:789'}),null);
+  const pending=lookupApple(a);
+  const [f]=browser.frames;
+  assert.match(f.srcdoc,/lookup\?country=GB&id=123/);
+  browser.send(f,[456,123].map(trackId=>({trackId,kind:'song',trackName:'Название '+trackId,artistName:'Автор',
+    trackViewUrl:'https://music.apple.com/gb/song/'+trackId,previewUrl:'https://bad.example/file'})));
+  const result=await pending;
+  assert.equal(result.title,'Название 123');
+  assert.equal(result.download,false);
+  assert.equal(result.stream,a.stream);
+  assert.equal(browser.frames.size,0);
+});
 
 test('каталог изолирует запрос, отсеивает дубли, игнорирует сторонние сообщения и не берёт прямое аудио', async (t) => {
   const browser = mockBrowser(t);

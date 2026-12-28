@@ -1,8 +1,14 @@
 import { artwork, yearNumber } from './catalog-tools.js';
 
-// Из API нужны только карточки. За доступ к записи и воспроизведение отвечает виджет Audius.
+// Поиск и обновление читают только карточки. Сам поток запрашивает плеер
+// по команде слушателя. Доступ и учёт прослушиваний остаются у Audius.
 const AUDIUS = 'https://audius.co';
+const TRACKS = 'https://api.audius.co/v1/tracks/';
+const trackId = /^[a-zA-Z0-9]{1,48}$/;
+const streamURL = id => TRACKS + id + '/stream?app_name=HollowMusic';
+const widgetURL = id => AUDIUS + '/embed/track/' + id + '?flavor=compact';
 const audiusText = (s) => typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 250) : '';
+const preview = /(?:^|[^\p{L}])(?:preview|snippet|excerpt|teaser|отрывок|превью|фрагмент|тизер)(?:$|[^\p{L}])/iu;
 
 function audiusPage(value) {
   if (typeof value !== 'string' || !value) return '';
@@ -14,33 +20,71 @@ function audiusPage(value) {
 }
 
 function audiusTrack(t) {
-  if (typeof t?.id !== 'string' || !/^[a-zA-Z0-9]{1,48}$/.test(t.id)) return;
+  if (typeof t?.id !== 'string' || !trackId.test(t.id)) return;
   if (t.is_streamable === false || t.is_available === false || t.access?.stream === false ||
       t.is_stream_gated || t.is_private || t.is_unlisted || t.is_delete || t.is_deleted ||
-      t.is_premium || t.is_purchaseable || t.allowed_api_keys?.length ||
+      t.is_premium || t.is_purchaseable || t.is_purchasable || t.allowed_api_keys?.length ||
+      t.is_preview || t.preview_only || t.is_preview_only || t.is_scheduled_release ||
       (t.stream_conditions && Object.values(t.stream_conditions).some(Boolean))) return;
   const title = audiusText(t.title);
   const artist = audiusText(t.user?.name) || audiusText(t.user?.handle);
   const page = audiusPage(t.permalink);
-  if (!title || !artist || !page) return;
+  if (!title || !artist || !page || preview.test(title)) return;
   const art = artwork(t.artwork?.['480x480']) || artwork(t.artwork?.['150x150']) || artwork(t.artwork?.['1000x1000']);
   const portrait = artwork(t.user?.profile_picture?.['150x150']);
   const year = yearNumber(t.release_date);
+  const duration = Number.isFinite(t.duration) && t.duration > 0 ? t.duration : 0;
+  const canPlay = duration > 0 && (t.is_streamable === true || t.access?.stream === true);
   return {
     id: 'audius:' + t.id, source: 'audius', title, artist, art, page,
     ...(portrait && { portrait }), ...(year && { year }),
     ...(Number.isSafeInteger(t.play_count) && t.play_count >= 0 && { platformPlays: t.play_count }),
-    stream: AUDIUS + '/embed/track/' + t.id + '?flavor=compact',
-    duration: Number.isFinite(t.duration) && t.duration > 0 ? t.duration : 0,
-    license: '', download: false, kind: 'embed', album: '',
+    stream: canPlay ? streamURL(t.id) : widgetURL(t.id),
+    duration, license: '', download: false, kind: canPlay ? 'stream' : 'embed', album: '',
   };
+}
+
+function storedId(t) {
+  if (t?.source !== 'audius' || typeof t.id !== 'string' || !t.id.startsWith('audius:')) return '';
+  const id = t.id.slice(7);
+  return trackId.test(id) && t.page && audiusPage(t.page) === t.page ? id : '';
+}
+
+export function validAudiusStream(t) {
+  const id = storedId(t);
+  return !!id && t.kind === 'stream' && t.download === false && t.stream === streamURL(id) &&
+    !!audiusText(t.title) && !!audiusText(t.artist) && !preview.test(t.title) &&
+    Number.isFinite(t.duration) && t.duration > 0;
+}
+
+// Сохранённые в ранних версиях карточки содержат только URL виджета.
+// Проверяем актуальный доступ по ID, не загружаем URL из сохранённой записи.
+export async function refreshAudius(t, signal) {
+  const id = storedId(t);
+  if (!id || t.download !== false || !(t.kind === 'embed' && t.stream === widgetURL(id) || validAudiusStream(t))) return null;
+  signal?.throwIfAborted();
+  try {
+    const response = await fetch(TRACKS + id + '?app_name=HollowMusic', {
+      signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+    });
+    if (!response.ok) return null;
+    const result = await response.json();
+    signal?.throwIfAborted();
+    if (result?.error || result?.data?.id !== id) return null;
+    const track = audiusTrack(result.data);
+    return validAudiusStream(track) ? track : null;
+  } catch (e) {
+    signal?.throwIfAborted();
+    if (e?.name === 'AbortError') throw e;
+    return null;
+  }
 }
 
 export async function searchAudius(query, signal) {
   const text = audiusText(query);
   if (!text) return [];
   const params = new URLSearchParams({ query: text, limit: 16, app_name: 'HollowMusic' });
-  const response = await fetch('https://api.audius.co/v1/tracks/search?' + params, { signal, credentials: 'omit' });
+  const response = await fetch(TRACKS + 'search?' + params, { signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
   if (!response.ok) throw new Error('Audius: ' + response.status);
   const result = await response.json();
   if (result?.error || !Array.isArray(result?.data)) throw new Error('Audius');

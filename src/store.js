@@ -5,6 +5,7 @@ export const S = {
   ready: false,
   tracks: new Map(),
   onlineTracks: [],  // Ссылки хранятся отдельно, чтобы не смешать их с локальной очередью.
+  playlists: [], // перенесённые списки песен: src/transfer-state.js
   onlineStats: {}, sortOrders: {},
   albums: [],
   eq: { on: false, gains: [0, 0, 0, 0, 0, 0, 0] },
@@ -58,11 +59,12 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists'].map((k) => db.get('kv', k)),
   ]);
   if (onlineStats && typeof onlineStats === 'object') S.onlineStats = onlineStats;
   if (sortOrders && typeof sortOrders === 'object') S.sortOrders = sortOrders;
+  if (Array.isArray(playlists)) S.playlists = playlists.filter(x=>x?.id && Array.isArray(x.tracks));
   if (Array.isArray(online)) S.onlineTracks = online;
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);

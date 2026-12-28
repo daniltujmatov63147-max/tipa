@@ -3,7 +3,7 @@ import { createSpring, tracker } from './motion.js';
 import { S } from './store.js';
 
 /* Соседняя вкладка едет за пальцем. a уходит, b приходит, q от 0 до 1 показывает, сколько проехали. */
-const SKIP = '.shelf, .circles, .segments, .order, [role=slider], input, [data-nodrag]';
+const SKIP = '.shelf, .circles, .segments, .order, [role=slider], input, textarea, select, [data-nodrag]';
 
 export function usePager({ box, tabs, tab, enabled, onTab, drop, slot }) {
   const [side, setSide] = useState(null);

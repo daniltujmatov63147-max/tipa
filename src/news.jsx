@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { S, emit, library, saveKv } from './store.js';
 import * as A from './actions.js';
 import { compose, mineNow, more, refreshFeed } from './feed.js';
+import { playOnline } from './web-player.js';
 import { followed } from './news.js';
 import { togglePreview, stopPreview } from './preview.js';
 import { norm, plural } from './text.js';
@@ -27,13 +28,17 @@ const Head = ({ name, photo, note, children }) => (
   <header><Avatar name={name} photo={photo} /><span class="row-text"><b>{name}</b><span>{note}</span></span>{children}</header>
 );
 
-function Listen({ id, what, children }) {
+function Listen({ id, what, children, name, title, onFind }) {
   const p = S.preview?.key === id ? S.preview : null;
   return (
     <>
       <div class="post-act">
-        <button class={`btn main ${p?.state === 'busy' ? 'busy' : ''}`} aria-pressed={!!p} onClick={() => togglePreview(id, what)}>
-          {p ? <I.Pause size={18} /> : <I.Play size={18} />}{p?.title ? <span class="cut">{p.title}</span> : 'Послушать отрывок'}</button>
+        <button class="btn main" onClick={()=>{
+          if (p?.title) playOnline({title:p.title,artist:name,kind:'lookup',id:'lookup:'+id});
+          else onFind([name,title].filter(Boolean).join(' '));
+        }}><I.Search size={17}/>{p?.title?'Найти целиком':'Найти треки'}</button>
+        <button class={`btn ${p?.state === 'busy' ? 'busy' : ''}`} aria-pressed={!!p} onClick={() => togglePreview(id, what)}>
+          {p ? <I.Pause size={18} /> : <I.Play size={18} />}{p?.title ? <span class="cut">{p.title}</span> : 'Отрывок'}</button>
         {children}
       </div>
       {p?.state === 'on' && !S.still && <div style={{ marginTop: '10px', '--visual-height': 'clamp(72px, 22vw, 110px)' }}>
@@ -56,12 +61,12 @@ const Story = ({ x }) => (
     <a class="link" href={x.url} target="_blank" rel="noopener noreferrer">Читать полностью</a>
   </article>
 );
-const Release = ({ x, isNew }) => (
+const Release = ({ x, isNew, onFind }) => (
   <article class="post">
     <Head name={x.artist} photo={x.photo} note={`${x.at > Date.now() ? 'Скоро' : 'Новый'} ${x.kind}, ${ago(x.at)}`}>{isNew && <em>новое</em>}</Head>
     <Pic class="square" src={x.cover} />
     <h2>{x.title}</h2>
-    {x.album && x.at <= Date.now() && <Listen id={x.key} what={{ album: x.album, date: x.date }} />}
+    {x.album && x.at <= Date.now() && <Listen id={x.key} name={x.artist} title={x.title} onFind={onFind} what={{ album: x.album, date: x.date }} />}
   </article>
 );
 const Fact = ({ x }) => (
@@ -71,7 +76,7 @@ const Fact = ({ x }) => (
     <a class="link" href={x.url} target="_blank" rel="noopener noreferrer">Из Википедии</a>
   </article>
 );
-function Rec({ x }) {
+function Rec({ x, onFind }) {
   const r = x.release;
   return (
     <article class="post">
@@ -79,7 +84,7 @@ function Rec({ x }) {
       <Pic class="square" src={r?.cover || x.photo} />
       {r && <h2>{r.title}</h2>}
       {r && <p>{r.date > new Date().toISOString().slice(0, 10) ? 'Скоро' : 'Новый'} {r.kind}, {ago(Date.parse(r.date))}</p>}
-      <Listen id={`r${x.id}`} what={{ album: r && Date.parse(r.date) <= Date.now() ? r.album : 0, date: r?.date, artist: x.id }}>
+      <Listen id={`r${x.id}`} name={x.name} title={r?.title} onFind={onFind} what={{ album: r && Date.parse(r.date) <= Date.now() ? r.album : 0, date: r?.date, artist: x.id }}>
         <Follow name={x.name} />
       </Listen>
     </article>
@@ -87,7 +92,7 @@ function Rec({ x }) {
 }
 const KINDS = { story: Story, release: Release, fact: Fact };
 
-export function NewsTab({ on = true }) {
+export function NewsTab({ on = true, onFind }) {
   const [subs, setSubs] = useState(false);
   const [only, setOnly] = useState('');
   const [n, setN] = useState(12);
@@ -155,9 +160,9 @@ export function NewsTab({ on = true }) {
       <div class="feed">
         {list.slice(0, n).map((x) => {
           if (x.type === 'line') return <h2 class="feed-line" key="line">О твоих исполнителях всё. Дальше другая музыка</h2>;
-          if (x.type === 'rec') return <Rec key={x.key} x={x} />;
+          if (x.type === 'rec') return <Rec key={x.key} x={x} onFind={onFind} />;
           const Kind = KINDS[x.type];
-          return <Kind key={x.key} x={x} isNew={marks.has(x.id)} />;
+          return <Kind key={x.key} x={x} onFind={onFind} isNew={marks.has(x.id)} />;
         })}
       </div>
       <p class="none" ref={tail}>{n >= list.length && list.length > 0 && !only && !end && <span class="busy">Ищу ещё</span>}</p>
