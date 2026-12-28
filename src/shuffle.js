@@ -50,7 +50,20 @@ function byTurns(groups, lead, rnd) {
     const phase = mood === lead.mood ? 0.9 : (((g + start) % all.length) + 0.5) / (all.length + 1);
     for (const j of each(count)) blocks.push({ mood, size: Math.floor(((j + 1) * n) / count) - Math.floor((j * n) / count), at: (j + phase) / count });
   });
-  return [...first, ...blocks.sort((a, b) => a.at - b.at)].filter((b) => b.size > 0);
+  // Два блока одного настроения рядом не ставим, пока есть чем их разделить.
+  const rest = blocks.filter((b) => b.size > 0).sort((a, b) => a.at - b.at), out = first.filter((b) => b.size > 0);
+  // Настроения, которого больше половины, не разделить: тогда важнее, чтобы остальные шли равномерно.
+  if (all.some(([m]) => rest.filter((b) => b.mood === m).length > Math.ceil(rest.length / 2))) return [...out, ...rest];
+  while (rest.length) {
+    const prev = out.at(-1)?.mood ?? (lead.run >= BLOCK ? lead.mood : null), count = new Map();
+    for (const b of rest) count.set(b.mood, (count.get(b.mood) || 0) + 1);
+    // Если какого-то настроения осталось больше половины, его пора ставить, иначе хвост выйдет одинаковым.
+    const heavy = [...count].find(([m, n]) => m !== prev && n > rest.length / 2)?.[0];
+    let i = rest.findIndex((b) => (heavy ? b.mood === heavy : b.mood !== prev));
+    if (i < 0) i = 0;
+    out.push(...rest.splice(i, 1));
+  }
+  return out;
 }
 
 const LINES = {
@@ -68,10 +81,18 @@ function djSets(groups, { avoid, hour, rnd, limit }) {
   while (left.size && planned < limit) {
     let options = [...left.keys()].filter((m) => m !== prev);
     if (!options.length) options = [...left.keys()];
+    // Одного настроения осталось больше, чем всех остальных: ставим его, чтобы под конец не шло только оно.
+    const all = [...left.values()].reduce((s, n) => s + n, 0), heavy = options.find((m) => left.get(m) > all / 2 + 2);
+    if (heavy !== undefined) options = [heavy];
     const w = options.map((m) => (left.get(m) / total.get(m)) ** 2 * Math.sqrt(total.get(m)) * (night ? { up: 0.6, low: 1.3 }[m] || 1 : { up: 1.3 }[m] || 1));
     let r = rnd() * w.reduce((s, x) => s + x, 0), i = 0;
     while (i < w.length - 1 && (r -= w[i]) > 0) i++;
-    const mood = options[i], size = Math.min(left.get(mood), 3 + Math.floor(rnd() * 5));
+    const mood = options[i], n = left.get(mood), others = Math.max(0, ...[...left].filter(([m]) => m !== mood).map(([, x]) => x));
+    let size = 3 + Math.floor(rnd() * 5);
+    // Редкое настроение растягиваем на весь вечер, частое отдаём порциями побольше.
+    if (others && n < others) size = Math.min(size, Math.max(3, Math.round(n / Math.ceil(others / 6))));
+    if (others && n > others) size = Math.max(size, Math.min(7, Math.ceil(n / (Math.ceil(others / 3) + 1))));
+    size = Math.min(n, size);
     left.get(mood) > size ? left.set(mood, left.get(mood) - size) : left.delete(mood);
     const lines = LINES[mood];
     sets.push({ mood, size, say: lines[Math.floor(rnd() * lines.length)] });

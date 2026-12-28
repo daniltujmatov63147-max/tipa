@@ -76,7 +76,7 @@ function Rec({ x }) {
 }
 const KINDS = { story: Story, release: Release, fact: Fact };
 
-export function NewsTab() {
+export function NewsTab({ on = true }) {
   const [subs, setSubs] = useState(false);
   const [only, setOnly] = useState('');
   const [n, setN] = useState(12);
@@ -91,7 +91,7 @@ export function NewsTab() {
   const [marks] = useState(() => new Set(S.news.unseen || []));
 
   useEffect(() => { refreshFeed(); return stopPreview; }, []);
-  useEffect(() => { if (S.news.unseen?.length) { S.news.unseen.forEach((x) => marks.add(x)); S.news = { ...S.news, unseen: [] }; saveKv('news'); emit(); } });
+  useEffect(() => { if (on && S.news.unseen?.length) { S.news.unseen.forEach((x) => marks.add(x)); S.news = { ...S.news, unseen: [] }; saveKv('news'); emit(); } });
   const tail = useRef();
   // Лента не прыгает под пальцем: пока человек листает, новое ждёт за кнопкой.
   const update = () => { from.current = S.feed; names.current = who; setSnap(make()); setFresh(false); };

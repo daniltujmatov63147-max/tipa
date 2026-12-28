@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as db from './db.js';
 import { S, emit, load, library, current, toast, saveKv, updateTrack, saveAlbum, deleteAlbum, dropCover } from './store.js';
 import * as player from './player.js';
@@ -18,6 +18,10 @@ import { MOODS, learnMoods, moodOf } from './mood.js';
 import { ComputerHint, LinkBar, LinkSettings, Pair } from './link.jsx';
 import { start as startLink } from './link.js';
 import { refract } from './glass.js';
+import { Segments, TabOrder, useDrop } from './liquid.jsx';
+import { usePager } from './pager.js';
+import { createSpring, tracker } from './motion.js';
+import { hand } from './morph.js';
 import * as I from './icons.jsx';
 
 const { tracksWord } = A;
@@ -32,29 +36,37 @@ const ids = (ts) => ts.map((t) => t.id);
 /* ---------- Навигация: страницы лежат в истории, поэтому работает свайп назад ---------- */
 
 const route = () => history.state?.route || { tab: 'listen' };
-const pageBox = () => document.querySelector('.scroll');
+const keyOf = (r) => (r.page ? `${r.page.type}:${r.page.id || ''}` : r.tab);
+const pageBox = () => document.querySelector('.scroll[data-on]');
+const tops = new Map(); // где остановились на каждой странице
+// Вкладки меняются на месте, а страницы альбомов и исполнителей ложатся в историю: «назад» закрывает их.
 const go = (r, replace) => {
-  if (!replace) history.replaceState({ ...history.state, y: pageBox()?.scrollTop || 0 }, '');
+  if (r.page) tops.delete(keyOf(r));
   history[replace ? 'replaceState' : 'pushState']({ route: r }, '');
   emit();
-  pageBox()?.scrollTo(0, 0);
 };
-// «Назад» возвращает на то же место. Длинный список дорисовывается порциями, поэтому пробуем несколько кадров.
-addEventListener('popstate', () => {
-  const state = history.state, y = state?.y || 0;
-  let tries = 30, touched = false;
-  const stop = () => { touched = true; };
-  addEventListener('pointerdown', stop, { once: true });
-  addEventListener('wheel', stop, { once: true, passive: true });
-  const place = () => {
-    const box = pageBox();
-    if (box && !touched && history.state === state) { box.scrollTop = y; if (Math.abs(box.scrollTop - y) > 1 && tries--) return requestAnimationFrame(place); }
-    removeEventListener('pointerdown', stop);
-    removeEventListener('wheel', stop);
-  };
-  emit();
-  requestAnimationFrame(place);
-});
+addEventListener('popstate', () => emit());
+
+// Одна прокручиваемая страница. Помнит своё место; длинный список дорисовывается порциями, поэтому пробуем несколько кадров.
+function Panel({ id, on, tab, children }) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const box = ref.current, y = tops.get(id) || 0;
+    if (!y) return;
+    let tries = 30, raf = 0;
+    const stop = () => { tries = 0; };
+    box.addEventListener('touchstart', stop, { passive: true });
+    box.addEventListener('wheel', stop, { passive: true });
+    const place = () => { if (tries-- <= 0) return; box.scrollTop = y; if (Math.abs(box.scrollTop - y) > 1) raf = requestAnimationFrame(place); };
+    place();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div class="scroll" data-scroll data-page={id} data-on={on ? '' : undefined} inert={!on} ref={ref} onScroll={(e) => { if (e.target === ref.current) tops.set(id, ref.current.scrollTop); }}>
+      <main class={current() ? 'with-mini' : ''} data-tab={tab}>{children}</main>
+    </div>
+  );
+}
 const openPage = (page) => go({ tab: route().tab, page });
 const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
 
@@ -207,13 +219,6 @@ function LibraryTab() {
   );
 }
 
-function Segments({ value, onChange, options, label }) {
-  return (
-    <div class="segments" role="group" aria-label={label}>
-      {options.map(([v, l]) => <button key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}
-    </div>
-  );
-}
 
 const SORTS = { added: 'Сначала новые', title: 'По названию', artist: 'По исполнителю' };
 function Tracks({ all, hit, sort }) {
@@ -321,6 +326,9 @@ function Settings() {
       <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', IOS ? 'Как в iPhone' : 'Как в системе']]} />
       <h2>Цвет приложения</h2>
       <Segments label="Цвет приложения" value={S.tint} onChange={A.setTint} options={[['cover', 'По обложке трека'], ['own', 'Всегда Hollow']]} />
+      <h2>{WIDE.matches ? 'Порядок кнопок слева' : 'Порядок кнопок внизу'}</h2>
+      <TabOrder tabs={S.tabs} names={TABS} onChange={A.setTabs} />
+      <p class="plain dim">{WIDE.matches ? 'Перетащи кнопку на новое место. Слева они встанут в том же порядке.' : 'Перетащи кнопку пальцем на новое место.'} DJ всегда посередине.</p>
       <h2>Анимации</h2>
       <div class="card"><label class="switch-row"><span>Убрать анимации</span>
         <input type="checkbox" role="switch" checked={S.still} onChange={(e) => A.setStill(e.currentTarget.checked)} aria-label="Убрать анимации" /></label></div>
@@ -383,33 +391,123 @@ function useTick() {
 function Mini() {
   useTick();
   const t = current();
-  const [small, setSmall] = useState(false);
-  const from = useRef(0), box = useRef();
-  // Листаешь вниз, мини-плеер сжимается в строчку. Возвращается по нажатию или в самом верху.
-  useEffect(() => {
-    const page = pageBox();
-    const scroll = () => {
-      const y = page.scrollTop;
-      from.current = Math.min(from.current, y);
-      if (y < 12) setSmall(false); else if (y - from.current > 48 && !WIDE.matches) setSmall(true);
-    };
-    page.addEventListener('scroll', scroll, { passive: true });
-    return () => page.removeEventListener('scroll', scroll);
-  }, []);
-  useEffect(() => refract(box.current), [!!t]);
+  const g = useRef(null);
   if (!t) return null;
-  const tap = () => { if (small) { from.current = pageBox().scrollTop; setSmall(false); } else show({ now: true }); };
+  // Плеер вытягивается из плашки пальцем вверх.
+  const down = (e) => { if (!e.target.closest('input')) g.current = { y: e.clientY, x: e.clientX, id: e.pointerId, on: false, track: tracker() }; };
+  const move = (e) => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    if (!s.on) {
+      if (Math.abs(e.clientX - s.x) > 16) { g.current = null; return; }
+      if (s.y - e.clientY < 9) return;
+      s.on = hand.on = true; s.y = e.clientY; hand.p = 0;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      show({ now: true });
+    }
+    s.track.add(e.timeStamp, e.clientY);
+    hand.pull((s.y - e.clientY) / (innerHeight * 0.72));
+  };
+  const up = (e) => {
+    const s = g.current;
+    g.current = null;
+    if (!s?.on) return;
+    const v = Math.max(-9, Math.min(9, -s.track.speed(e.timeStamp) / (innerHeight * 0.72)));
+    if (e.type === 'pointerup' && hand.p + v * 0.2 > 0.3) hand.open(v); else { hand.on = false; show({ now: false }); }
+  };
   return (
-    <div class={`mini glass ${small ? 'small' : ''}`} ref={box}>
-      <button class="mini-main" onClick={tap} aria-label={`${small ? 'Развернуть мини-плеер' : 'Открыть плеер'}: ${t.title}`}>
-        <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span>
-        <span class={`bars ${S.playing ? '' : 'paused'}`} aria-hidden="true"><i /><i /><i /></span></button>
-      <div class="mini-acts" inert={small}>
+    <div class="mini" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <button class="mini-main" onClick={() => show({ now: true })} aria-label={`Открыть плеер: ${t.title}`}>
+        <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></button>
+      <div class="mini-acts">
         {!PHONE && <Volume />}
         <PlayButton size={24} />
         <button class="icon" aria-label="Следующий" onClick={player.next}><I.Next size={22} /></button>
       </div>
-      <span class="mini-line" style={{ transform: `scaleX(${S.duration ? S.position / S.duration : 0})` }} />
+      <span class="mini-line"><i style={{ transform: `scaleX(${S.duration ? S.position / S.duration : 0})` }} /></span>
+    </div>
+  );
+}
+
+const slotOf = (id) => { const i = S.tabs.indexOf(id); return i < 2 ? i : i + 1; };
+function djButton() {
+  if (S.dj && current()) { if (!S.playing) player.toggle(); show({ now: true }); }
+  else if (S.tracks.size < 6) toast('Добавь хотя бы 6 треков, и диджей начнёт');
+  else player.startDj();
+}
+function Nav({ tab, onTab, api }) {
+  const box = useRef(), unseen = S.news.unseen?.length || 0;
+  const drop = useDrop(box, slotOf(tab), (i) => (i === 2 ? djButton() : onTab(S.tabs[i < 2 ? i : i - 1])));
+  useLayoutEffect(() => { api.current = drop.current; }, []);
+  const cells = S.tabs.map((id) => {
+    const [, label, Icon] = TABS.find((x) => x[0] === id);
+    return <button key={id} data-item data-tab={id} aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)}><Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>;
+  });
+  cells.splice(2, 0, <button key="dj" data-item class={`dj-tab ${S.dj ? 'lit' : ''}`} aria-label="Диджей" onClick={djButton}><I.Disc /><span class="dj-dot">DJ</span><span class="wide-only">Диджей</span></button>);
+  return <nav aria-label="Разделы" ref={box}>{cells}<i class="drop" /></nav>;
+}
+
+/* Общая плашка: перенос файлов, мини-плеер и вкладки. --c от 0 (вся) до 1 (маленькая строчка), размеры из него считает CSS. */
+function Bar({ tab, wide, pages, children }) {
+  const box = useRef(), inner = useRef(), api = useRef(null);
+  const [small, setSmall] = useState(false);
+  const t = current();
+  const [, label, Icon] = TABS.find((x) => x[0] === tab);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const c = createSpring((x) => { el.style.setProperty('--c', x.toFixed(4)); setSmall(x > 0.5); }, { response: 0.46, damping: 0.74 });
+    api.current = c;
+    let last = 0, from = null, way = 0, finger = false, timer = 0;
+    const rest = () => {
+      if (finger || c.busy || c.x === 0 || c.x === 1) return;
+      const y = from?.scrollTop || 0;
+      c.to(y < 40 ? 0 : way > 0 ? +(c.x > 0.22) : +(c.x > 0.78));
+    };
+    // Плашка сжимается ровно настолько, насколько пролистали, а когда палец отпустили, доезжает сама.
+    const scroll = (e) => {
+      const p = e.target;
+      if (WIDE.matches || p.dataset?.on === undefined || !p.classList.contains('scroll')) return;
+      const y = Math.max(0, Math.min(p.scrollTop, p.scrollHeight - p.clientHeight)), d = p === from ? y - last : 0;
+      from = p; last = y;
+      if (!d || Math.abs(d) > 400) return;
+      way = d;
+      const x = y < 12 ? 0 : Math.max(0, Math.min(1, c.x + d / (d > 0 ? 130 : 190)));
+      if (y < 12) { if (c.goal) c.to(0); } else if (x !== c.x && !(c.busy && Math.sign(c.goal - c.x) === Math.sign(d))) c.set(x);
+      clearTimeout(timer);
+      timer = setTimeout(rest, 110);
+    };
+    const down = () => { finger = true; }, up = () => { finger = false; clearTimeout(timer); timer = setTimeout(rest, 110); };
+    const node = pages.current;
+    node.addEventListener('scroll', scroll, { capture: true, passive: true });
+    node.addEventListener('touchstart', down, { passive: true });
+    node.addEventListener('touchend', up); node.addEventListener('touchcancel', up);
+    const size = () => {
+      if (c.x > 0.01) return;
+      el.style.setProperty('--bw', `${el.offsetWidth}px`);
+      el.style.setProperty('--full', `${inner.current.offsetHeight}px`);
+      el.style.setProperty('--above', `${inner.current.querySelector('.mini')?.offsetTop || 0}px`);
+    };
+    const ro = new ResizeObserver(size);
+    ro.observe(inner.current); ro.observe(el.parentNode);
+    size();
+    const lens = refract(el);
+    return () => {
+      c.stop(); clearTimeout(timer); ro.disconnect(); lens();
+      node.removeEventListener('scroll', scroll, { capture: true }); node.removeEventListener('touchstart', down);
+      node.removeEventListener('touchend', up); node.removeEventListener('touchcancel', up);
+    };
+  }, []);
+  useEffect(() => { api.current.to(0); }, [tab, wide]);
+  return (
+    <div class={`bar glass ${small ? 'small' : ''}`} ref={box}>
+      <div class="bar-in" ref={inner} inert={small}>
+        {S.importing && <div class="importing" role="status"><span>Добавляю {Math.min(S.importing.done + 1, S.importing.total)} из {S.importing.total}</span><small>{S.importing.name}</small><i style={{ transform: `scaleX(${S.importing.done / S.importing.total})` }} /></div>}
+        <LinkBar />
+        <Mini />
+        {children}
+      </div>
+      {!t && !wide && <span class="bar-tab" aria-hidden="true"><Icon size={20} />{label}</span>}
+      {small && <button class="bar-open" aria-label="Развернуть плашку" onClick={() => api.current.to(0)} />}
     </div>
   );
 }
@@ -653,33 +751,38 @@ function Install({ onSkip }) {
 function App() {
   useStore();
   const [skip, setSkip] = useState(false);
-  const at = useRef([0, 0]);
   const last = { menu: useLast(ui.menu), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu) };
   if (IOS && !STANDALONE && !skip) return <Install onSkip={() => setSkip(true)} />;
   if (!S.ready) return null;
-  const r = route();
-  const unseen = S.news.unseen?.length || 0;
-  const tab = TABS.findIndex(([id]) => id === r.tab);
-  if (at.current[1] !== tab) at.current = [at.current[1], tab];
-  const was = at.current[0];
+  return <Shell last={last} />;
+}
+
+function Shell({ last }) {
+  const r = route(), pages = useRef(), drop = useRef(null);
+  const [wide, setWide] = useState(WIDE.matches);
+  useEffect(() => { const f = () => setWide(WIDE.matches); WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f); }, []);
+  const pager = usePager({ box: pages, tabs: S.tabs, tab: r.tab, enabled: !r.page && !wide, drop, slot: slotOf, onTab: (tab) => go({ tab }, !route().page) });
+  const onTab = (id) => {
+    if (id === r.tab && !r.page) pageBox()?.scrollTo({ top: 0, behavior: S.still ? 'instant' : 'smooth' });
+    else pager.jump(id);
+    if (r.page && id === r.tab) go({ tab: id });
+  };
+  const nav = <Nav tab={r.tab} onTab={onTab} api={drop} />;
+  // Соседняя вкладка нарисована, только пока она видна на экране.
+  const seen = r.page ? [] : S.tabs.filter((id) => id === r.tab || id === pager.side);
   const close = (k) => () => show({ [k]: null });
   return (
     <>
       {/* Листается только .scroll, а нижняя панель лежит рядом: если закрепить её поверх прокрутки страницы, на iPhone она уезжает. */}
       <div class="screen">
-      <div class="scroll" data-scroll>
-      <main class={current() ? 'with-mini' : ''} data-tab={r.page ? 'page' : r.tab}>
-        {r.page ? <Page key={r.page.id} page={r.page} />
-          : r.tab === 'listen' ? <Listen /> : r.tab === 'library' ? <LibraryTab /> : r.tab === 'news' ? <NewsTab /> : <Settings />}
-      </main>
+      <div class="pages" ref={pages}>
+        {r.page && <Panel key={keyOf(r)} id={keyOf(r)} on tab="page"><Page key={r.page.id} page={r.page} /></Panel>}
+        {seen.map((id) => <Panel key={id} id={id} on={id === r.tab} tab={id}>
+          {id === 'listen' ? <Listen /> : id === 'library' ? <LibraryTab /> : id === 'news' ? <NewsTab on={id === r.tab} /> : <Settings />}</Panel>)}
       </div>
       <div class="dock">
-        {S.importing && <div class="importing glass" role="status"><span>Добавляю {Math.min(S.importing.done + 1, S.importing.total)} из {S.importing.total}</span><small>{S.importing.name}</small><i style={{ transform: `scaleX(${S.importing.done / S.importing.total})` }} /></div>}
-        <LinkBar />
-        <Mini />
-        <nav class="glass" aria-label="Разделы">{TABS.map(([id, label, Icon]) => (
-          <button key={id} aria-current={r.tab === id ? 'page' : undefined} onClick={() => go({ tab: id }, r.tab === id && !r.page)}>
-            <Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>))}<i class="drop" key={r.tab} style={{ '--i': tab, '--was': was }} /></nav>
+        {wide && nav}
+        <Bar tab={r.tab} wide={wide} pages={pages}>{!wide && nav}</Bar>
       </div>
       </div>
       <Sheet open={ui.now && !!current()} onClose={() => show({ now: false })} title="Сейчас играет" full><Now /></Sheet>

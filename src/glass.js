@@ -55,7 +55,7 @@ export function refract(el) {
 
 // Блик загорается там, где коснулись.
 addEventListener('pointerdown', (e) => {
-  const el = e.target.closest?.('.btn, .mini, nav, .play-big');
+  const el = e.target.closest?.('.btn, .bar, .play-big');
   if (!el) return;
   const r = el.getBoundingClientRect();
   el.style.setProperty('--x', `${(e.clientX - r.left).toFixed(0)}px`);

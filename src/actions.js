@@ -84,6 +84,12 @@ export function setTint(tint) {
   emit();
 }
 
+export function setTabs(tabs) {
+  S.tabs = tabs;
+  saveKv('tabs');
+  emit();
+}
+
 export function setStill(still) {
   S.still = still;
   saveKv('still');

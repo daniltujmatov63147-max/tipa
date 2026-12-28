@@ -55,10 +55,10 @@ export function ComputerHint({ onPair }) {
 // Полоска над плеером, пока идёт перенос.
 export function LinkBar() {
   const { get, give, left, state } = S.sync, x = get || give;
-  if (!x && left && state === 'search') return <div class="importing glass" role="status"><span>{status()}</span><small>Открой на нём Hollow Music, и перенос продолжится</small></div>;
+  if (!x && left && state === 'search') return <div class="importing" role="status"><span>{status()}</span><small>Открой на нём Hollow Music, и перенос продолжится</small></div>;
   if (!x) return null;
   return (
-    <div class="importing glass" role="status"><span>{status()}</span>
+    <div class="importing" role="status"><span>{status()}</span>
       <small>{get?.name || 'Не закрывай приложение и не блокируй экран'}</small><i style={{ transform: `scaleX(${x.done / Math.max(1, x.total)})` }} /></div>
   );
 }

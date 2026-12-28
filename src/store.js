@@ -8,6 +8,7 @@ export const S = {
   theme: 'system',
   tint: 'cover', // цвет приложения: 'cover' по обложке трека, 'own' всегда свой
   still: false, // без анимаций
+  tabs: ['listen', 'library', 'news', 'settings'], // порядок вкладок, диджей всегда посередине
   volume: 1,
   news: { follow: [], muted: [], unseen: [] }, // на кого подписан и что ещё не видел
   feed: { stories: [], storiesAt: 0, artists: {}, own: {}, recs: [], asked: [] },
@@ -52,8 +53,8 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs'].map((k) => db.get('kv', k)),
   ]);
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);
@@ -64,6 +65,7 @@ export async function load() {
   if (gone) S.gone = gone;
   S.hintOff = !!hintOff;
   if (volume >= 0) S.volume = volume;
+  if (tabs?.length === 4 && S.tabs.every((x) => tabs.includes(x))) S.tabs = tabs;
   S.still = still ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };
   if (feed) S.feed = { ...S.feed, ...feed };

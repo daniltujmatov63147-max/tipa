@@ -4,7 +4,7 @@ import { onPulse, KICK } from './pulse.js';
 import { Close } from './icons.jsx';
 import { createWave } from './wave.js';
 import { tone } from './theme.js';
-import { createMorph } from './morph.js';
+import { createMorph, hand } from './morph.js';
 
 export function useStore() {
   const [, set] = useState(0);
@@ -99,6 +99,8 @@ export function useDismiss(onClose, mounted) {
       return;
     }
     s.pts = [...s.pts.slice(-4), [e.timeStamp, e.clientY]];
+    // Плеер сжимается в плашку прямо под пальцем.
+    if (ref.current.morph) { ref.current.morph.follow(1 - Math.max(0, dy) / (innerHeight * 0.85)); return; }
     ref.current.style.transform = `translateY(${Math.max(0, dy)}px)`;
   };
   const up = (e) => {
@@ -108,10 +110,9 @@ export function useDismiss(onClose, mounted) {
     const el = ref.current, [t0, y0] = s.pts[0], dy = Math.max(0, e.clientY - s.y);
     const v = ((e.clientY - y0) / Math.max(1, e.timeStamp - t0)) * 1000;
     el.style.transition = '';
-    const close = e.type === 'pointerup' && v > -50 && dy + v * 0.25 > el.offsetHeight * 0.35;
+    const close = e.type === 'pointerup' && v > -50 && dy + v * 0.25 > el.offsetHeight * (el.morph ? 0.28 : 0.35);
+    if (el.morph) { el.speed = Math.max(-9, Math.min(9, -v / (innerHeight * 0.85))); if (close) onClose(); else el.morph.to(1, null, el.speed); return; }
     el.style.transform = '';
-    // Плеер летит обратно в мини-плеер с того места, где его отпустили.
-    if (close && el.classList.contains('full')) { el.style.transition = 'none'; el.style.translate = `0 ${dy}px`; }
     if (close) onClose();
   };
   // Без этого iPhone принимает движение вниз за прокрутку листа и отбирает жест: лист не закрыть.
@@ -135,8 +136,9 @@ export function Sheet({ open, onClose, title, children, full, bare }) {
   const morph = useRef(null);
   useLayoutEffect(() => {
     if (!full || !mounted) return;
-    morph.current ||= createMorph(drag.ref.current);
-    if (open) morph.current.to(1); else morph.current.to(0, () => setMounted(false));
+    const el = drag.ref.current;
+    morph.current ||= el.morph = createMorph(el);
+    if (!open) { morph.current.to(0, () => setMounted(false), el.speed); el.speed = undefined; } else if (hand.on) morph.current.follow(hand.p); else morph.current.to(1);
   }, [open, mounted]);
   useEffect(() => { if (!mounted) { morph.current?.stop(); morph.current = null; } }, [mounted]);
   useEffect(() => {

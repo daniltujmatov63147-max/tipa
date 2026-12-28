@@ -70,3 +70,17 @@ test('по звуку: плотные удары качают, тихий тон
   assert.equal(moodBy(0.9, c), 'up');
   assert.equal(moodBy(0.05, c), 'low');
 });
+
+test('одинаковые блоки не стоят рядом, и хвост не из одного настроения', async () => {
+  const { plan } = await import('../src/shuffle.js');
+  const longest = (s) => Math.max(...s.match(/(.)\1*/g).map((x) => x.length));
+  for (const [up, mid, low] of [[14, 0, 14], [12, 2, 14], [30, 20, 30], [40, 5, 35]]) for (let seed = 1; seed <= 60; seed++) {
+    const pool = ['u'.repeat(up), 'm'.repeat(mid), 'l'.repeat(low)].join('').split('').map((m, i) => ({ id: m + i, title: `${i}`, artist: `a${i % 9}`, genre: '' }));
+    const moodOf = (t) => ({ u: 'up', m: 'mid', l: 'low' })[t.id[0]];
+    const line = (dj) => plan(pool, { moodOf, dj, rnd: rng(seed), hour: 23 }).map((x) => x.id[0]).join('');
+    const a = line(false), b = line(true);
+    assert.equal(a.length, pool.length);
+    assert.ok(longest(a) <= 6, `шаффл ${up}/${mid}/${low}: ${a}`);
+    assert.ok(longest(b) <= 9, `диджей ${up}/${mid}/${low}: ${b}`);
+  }
+});
