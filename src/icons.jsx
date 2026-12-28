@@ -23,6 +23,7 @@ export const Sliders = I(<path d="M6 4v7M6 15v5M12 4v2M12 10v10M18 4v10M18 18v2M
 export const Listen = I(<path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14.500A1.5 1.5 0 0 1 5.5 13H7v7H5.500A1.5 1.5 0 0 1 4 18.500zM20 14.500a1.5 1.5 0 0 0-1.5-1.500H17v7h1.500a1.5 1.5 0 0 0 1.5-1.500z" />);
 export const Library = I(<path d="M5 4v16M10 4v16M14.5 4.600l4.8 15" />);
 export const News = I(<path d="M12 3.500l2.5 5.4 5.9.7-4.4 4 1.2 5.8-5.2-2.9-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z" />);
+export const Pin = I(<path d="M9 3.500h6M10 3.500v6L6.500 13v1.500h11V13L14 9.500v-6M12 14.500V21" />);
 export const Gear = I(<><circle cx="12" cy="12" r="3" /><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.5 12H21M5.6 5.600l1.8 1.800M16.6 16.600l1.8 1.800M18.4 5.600l-1.8 1.800M7.4 16.600l-1.8 1.8" /></>);
 export const Check = I(<path d="M5 12.500l4.5 4.500L19 7.5" />);
 export const Download = I(<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />);

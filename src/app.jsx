@@ -26,6 +26,7 @@ import { start as startLink } from './link.js';
 import { refract } from './glass.js';
 import { Segments, TabOrder, useDrop } from './liquid.jsx';
 import { lookOf, yearOf } from './years.js';
+import { RailTools, useRail } from './rail.jsx';
 import { usePager } from './pager.js';
 import { createSpring, tracker } from './motion.js';
 import { hand } from './morph.js';
@@ -506,16 +507,17 @@ function djButton() {
   else if (S.tracks.size < 6) toast('Добавь хотя бы 6 треков, и диджей начнёт');
   else player.startDj();
 }
-function Nav({ tab, onTab, api }) {
+function Nav({ tab, onTab, api, wide }) {
   const box = useRef(), unseen = S.news.unseen?.length || 0;
   const drop = useDrop(box, slotOf(tab), (i) => (i === 2 ? djButton() : onTab(S.tabs[i < 2 ? i : i - 1])));
   useLayoutEffect(() => { api.current = drop.current; }, []);
+  useRail(box, wide);
   const cells = S.tabs.map((id) => {
     const [, label, Icon] = TABS.find((x) => x[0] === id);
-    return <button key={id} data-item data-tab={id} aria-current={tab === id && !(WIDE.matches && onSearch()) ? 'page' : undefined} onClick={() => onTab(id)}><Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>;
+    return <button key={id} data-item data-tab={id} aria-current={tab === id && !(WIDE.matches && onSearch()) ? 'page' : undefined} onClick={() => onTab(id)}><Icon /><span class="tab-name">{label}</span>{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>;
   });
-  cells.splice(2, 0, <button key="dj" data-item class={`dj-tab ${S.dj ? 'lit' : ''}`} aria-label="Диджей" onClick={djButton}><I.Disc /><span class="dj-dot">DJ</span><span class="wide-only">Диджей</span></button>);
-  return <nav aria-label="Разделы" ref={box}><button class="wide-only" aria-current={onSearch() ? 'page' : undefined} onClick={() => findMusic()}><I.Search />Поиск</button>{cells}<i class="drop" /></nav>;
+  cells.splice(2, 0, <button key="dj" data-item class={`dj-tab ${S.dj ? 'lit' : ''}`} aria-label="Диджей" onClick={djButton}><I.Disc /><span class="dj-dot">DJ</span><span class="wide-only tab-name">Диджей</span></button>);
+  return <nav aria-label="Разделы" ref={box}><button class="wide-only" aria-current={onSearch() ? 'page' : undefined} onClick={() => findMusic()}><I.Search /><span class="tab-name">Поиск</span></button>{cells}<i class="drop" />{wide && <RailTools />}</nav>;
 }
 
 /* Общая плашка: перенос файлов, мини-плеер и вкладки. --c от 0 (вся) до 1 (маленькая строчка), размеры из него считает CSS. */
@@ -875,7 +877,7 @@ function Shell({ last }) {
     else pager.jump(id);
     if (r.page && id === r.tab) go({ tab: id });
   };
-  const nav = <Nav tab={r.tab} onTab={onTab} api={drop} />;
+  const nav = <Nav tab={r.tab} onTab={onTab} api={drop} wide={wide} />;
   // Соседняя вкладка нарисована, только пока она видна на экране.
   const seen = r.page ? [] : S.tabs.filter((id) => id === r.tab || id === pager.side);
   const close = (k) => () => show({ [k]: null });

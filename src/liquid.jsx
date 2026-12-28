@@ -22,7 +22,7 @@ export function useDrop(box, index, onPick) {
     }, { response: 0.44, damping: 0.72, at: Math.max(0, index) });
     const snap = () => { measure(); if (!g?.on && !move.busy) move.set(Math.max(0, chosen.current)); };
     const spot = (e) => indexAt(rects, e.clientX - el.getBoundingClientRect().left);
-    const down = (e) => { if (e.button) return; measure(); g = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false }; };
+    const down = (e) => { if (e.button || !drop.offsetWidth) return; /* на компьютере капли нет */ measure(); g = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false }; };
     const drag = (e) => {
       if (!g || g.id !== e.pointerId) return;
       if (!g.on) {

@@ -28,6 +28,7 @@ export const S = {
   sync: { state: 'off', get: null, give: null, error: '' },
   pair: null,
   listening: null, // сколько треков уже прослушано ради настроения
+  side: { pinned: false, width: 208 }, // разделы слева на компьютере: src/rail.jsx
   hintOff: false, // подсказку про компьютер закрыли
 };
 
@@ -57,8 +58,8 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side'].map((k) => db.get('kv', k)),
   ]);
   if (onlineStats && typeof onlineStats === 'object') S.onlineStats = onlineStats;
   if (sortOrders && typeof sortOrders === 'object') S.sortOrders = sortOrders;
@@ -70,6 +71,7 @@ export async function load() {
   if (tint) S.tint = tint;
   if (link) S.link = link;
   if (gone) S.gone = gone;
+  if (side?.width >= 170 && side.width <= 380) S.side = { pinned: !!side.pinned, width: side.width };
   S.hintOff = !!hintOff;
   if (volume >= 0) S.volume = volume;
   if (['wave', 'pixels', 'cassette', 'gramophone', 'auto'].includes(look)) S.look = look;

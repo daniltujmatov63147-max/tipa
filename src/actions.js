@@ -93,6 +93,12 @@ export function setTabs(tabs) {
   emit();
 }
 
+export function setSide(part) {
+  S.side = { ...S.side, ...part };
+  saveKv('side');
+  emit();
+}
+
 export function setLook(look) {
   S.look = look;
   saveKv('look');
