@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { coverUrl, S, subscribe } from './store.js';
-import { onPulse } from './pulse.js';
+import { onPulse, KICK } from './pulse.js';
+import { createWave } from './wave.js';
+import { tone } from './theme.js';
 
 export function useStore() {
   const [, set] = useState(0);
-  useEffect(() => subscribe(() => set((n) => n + 1)), []);
+  useEffect(() => {
+    const redraw = () => set((n) => n + 1);
+    redraw(); // хранилище могло загрузиться раньше подписки, тогда экран остался бы пустым
+    return subscribe(redraw);
+  }, []);
   return S;
 }
-
-export const trackColor = (t) => t.color || '#8a35d9';
 
 // Призрак, свечение которого подпрыгивает от баса.
 export function Ghost({ class: cls = '' }) {
   const ref = useRef();
-  useEffect(() => onPulse((beat) => ref.current?.style.setProperty('--b', beat.toFixed(3))), []);
+  useEffect(() => onPulse((level) => ref.current?.style.setProperty('--b', level(KICK).toFixed(3))), []);
   return (
     <span class={`ghost ${cls}`} ref={ref} aria-hidden="true">
       <img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} />
@@ -23,41 +27,18 @@ export function Ghost({ class: cls = '' }) {
 }
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const waveImg = new Image();
-waveImg.src = 'wave.webp';
-const AXIS = 554 / 842; // линия покоя на картинке
+const silent = () => 0;
 
-// Волна рисуется тонкими столбиками картинки: каждый тянется вверх и вниз по-своему.
-export function Wave({ class: cls = '' }) {
+// Волна, нарисованная из звука трека. idle: её сейчас закрывает другой экран.
+export function Wave({ class: cls = '', idle }) {
   const ref = useRef();
   useEffect(() => {
-    const c = ref.current, g = c.getContext('2d');
-    let w = 0, h = 0;
-    const size = () => {
-      const k = Math.min(2, devicePixelRatio || 1), r = c.getBoundingClientRect();
-      w = c.width = Math.round(c.clientWidth * k || r.width * k);
-      h = c.height = Math.round(c.clientHeight * k || r.height * k);
-    };
-    const ro = new ResizeObserver(size);
-    ro.observe(c);
-    size();
-    const draw = (beat, energy, t) => {
-      if (!waveImg.complete || !waveImg.naturalWidth || !w || !h) return;
-      const iw = waveImg.naturalWidth, ih = waveImg.naturalHeight, step = 2;
-      if (still.matches) { beat = 0; t = 0; }
-      g.clearRect(0, 0, w, h);
-      for (let x = 0; x < w; x += step) {
-        const p = x / w;
-        const sway = Math.sin(p * 19 - t * 4.2) * 0.13 + Math.sin(p * 43 + t * 6.1) * 0.07;
-        const k = Math.min(1, 0.4 + energy * (0.16 + sway) + beat * (0.4 + 0.12 * Math.sin(p * 31 - t * 9)));
-        const full = h * k;
-        g.drawImage(waveImg, p * iw, 0, (step / w) * iw, ih, x, h * AXIS - full * AXIS, step, full);
-      }
-    };
-    const stop = onPulse(draw);
-    return () => { stop(); ro.disconnect(); };
-  }, []);
-  return <canvas class={`wave ${cls}`} ref={ref} aria-hidden="true" />;
+    if (idle) return;
+    const wave = createWave(ref.current.lastChild, ref.current.firstChild, tone);
+    const off = onPulse((level, dt) => wave.draw(still.matches ? silent : level, dt));
+    return () => { off(); wave.stop(); };
+  }, [idle]);
+  return <span class={`wave ${cls}`} ref={ref} aria-hidden="true"><canvas class="halo" /><canvas /></span>;
 }
 
 export function Cover({ id, has, class: cls = '' }) {
@@ -70,7 +51,7 @@ export function Cover({ id, has, class: cls = '' }) {
   }, [id, has]);
   return (
     <span class={`cover ${cls}`}>
-      {has ? url && <img src={url} alt="" draggable={false} /> : <img src="ghost-cover.webp" alt="" draggable={false} />}
+      {has ? url && <img src={url} alt="" draggable={false} /> : <img class="tinted" src="ghost-cover.webp" alt="" draggable={false} />}
     </span>
   );
 }

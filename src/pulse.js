@@ -4,57 +4,121 @@ import { inTurn } from './eq.js';
 import { audio } from './player.js';
 
 /*
- * Бас считается заранее по файлу, а не на лету: живой AudioContext iOS глушит при блокировке экрана.
- * Для каждого трека хранится огибающая низких частот, а анимация берёт из неё значение по времени трека.
+ * Звук разбирается заранее по файлу, а не на лету: живой AudioContext iOS глушит при блокировке экрана.
+ * Для каждого трека хранится 60 замеров в секунду: удар бочки, бас, середина (голос, гитары), верха (тарелки).
+ * Анимация берёт замеры по времени трека, поэтому совпадает со звуком и после перемотки.
  */
-const FPS = 30, RATE = 8000, MAX_SECONDS = 20 * 60;
+export const FPS = 60, KICK = 0, BASS = 1, MID = 2, HIGH = 3;
+const LEAD = 0.045; // фильтр и сглаживание находят удар чуть позже, чем он слышен
+const N = 4, MAX_SECONDS = 20 * 60;
+const RATES = [16000, 44100]; // старые версии iOS не принимают низкую частоту
 
-export function envelope(samples, rate = RATE) {
-  const at = (i) => Math.floor((i * rate) / FPS); // без округления шага, иначе к концу трека свечение отстанет
-  const n = Math.floor((samples.length * FPS) / rate);
-  const level = new Float32Array(n);
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const at = (sorted, p) => sorted[Math.floor((sorted.length - 1) * p)] || 0;
+
+function levels(samples, rate, n) {
+  const edge = (i) => Math.floor((i * rate) / FPS); // без округления шага, иначе к концу трека анимация отстанет
+  const power = new Float32Array(n + 2);
   for (let i = 0; i < n; i++) {
     let sum = 0;
-    for (let j = at(i); j < at(i + 1); j++) sum += samples[j] * samples[j];
-    level[i] = Math.sqrt((sum * FPS) / rate);
+    for (let j = edge(i), end = edge(i + 1); j < end; j++) sum += samples[j] * samples[j];
+    power[i + 1] = (sum * FPS) / rate;
   }
+  // Соседние замеры сглаживают рябь: период баса длиннее одного замера.
+  const level = new Float32Array(n);
+  for (let i = 0; i < n; i++) level[i] = Math.sqrt((power[i] + 2 * power[i + 1] + power[i + 2]) / 4);
   const sorted = Float32Array.from(level).sort();
-  const lo = sorted[Math.floor(n * 0.15)] || 0, hi = sorted[Math.floor(n * 0.97)] || 0;
-  const out = new Uint8Array(n);
-  if (hi < 1e-4) return out;
+  const lo = at(sorted, 0.1), hi = at(sorted, 0.97);
+  if (hi < 1e-4) return level.fill(0);
+  const span = Math.max(hi - lo, hi * 0.25);
+  return level.map((v) => clamp((v - lo) / span));
+}
+
+// Насколько звук громче, чем был только что: так удар отличается от ровного гула.
+function hits(level) {
   let slow = 0;
+  const raw = level.map((v) => { const h = Math.max(0, v - slow); slow += (v - slow) * 0.1; return h; });
+  const loud = at(Float32Array.from(raw).sort(), 0.98);
+  const k = loud ? Math.min(3, 1 / loud) : 0;
+  // Удар гаснет плавно, иначе вспышка в два кадра выглядит как дрожь.
+  let tail = 0;
+  return raw.map((h) => (tail = Math.max(clamp(h * k), tail * 0.86)));
+}
+
+export function features(low, mid, high, rate) {
+  const n = Math.floor((low.length * FPS) / rate);
+  const [b, m, h] = [low, mid, high].map((s) => levels(s, rate, n));
+  const kick = hits(b), snap = hits(h);
+  const out = new Uint8Array(n * N);
   for (let i = 0; i < n; i++) {
-    const v = Math.min(1, Math.max(0, (level[i] - lo) / Math.max(hi - lo, hi * 0.2)));
-    // Удар важнее ровного гула: сравниваем с недавним средним.
-    const hit = Math.min(1, Math.max(0, v - slow) * 1.8);
-    slow += (v - slow) * 0.12;
-    out[i] = Math.round(255 * Math.min(1, 0.4 * v * v + 0.75 * hit));
+    out[i * N + KICK] = 255 * kick[i];
+    out[i * N + BASS] = 255 * b[i];
+    out[i * N + MID] = 255 * m[i];
+    out[i * N + HIGH] = 255 * (0.35 * h[i] + 0.65 * snap[i]);
   }
   return out;
 }
 
-async function analyse(id) {
-  const saved = await db.get('kv', `bass:${id}`);
+async function decode(blob) {
+  for (const rate of RATES) {
+    try { return await new OfflineAudioContext(1, 1, rate).decodeAudioData(await blob.arrayBuffer()); } catch (e) { if (rate === RATES.at(-1)) throw e; }
+  }
+}
+
+async function measure(blob) {
+  const source = await decode(blob);
+  const ctx = new OfflineAudioContext(3, source.length, source.sampleRate);
+  const node = ctx.createBufferSource(), merge = ctx.createChannelMerger(3);
+  node.buffer = source;
+  const filter = (type, frequency, Q, from) => {
+    const f = ctx.createBiquadFilter();
+    f.type = type; f.frequency.value = frequency; f.Q.value = Q;
+    return from.connect(f);
+  };
+  filter('lowpass', 130, 0.7, filter('lowpass', 130, 0.7, node)).connect(merge, 0, 0);
+  filter('lowpass', 2200, 0.7, filter('highpass', 280, 0.7, node)).connect(merge, 0, 1);
+  filter('highpass', 4500, 0.7, node).connect(merge, 0, 2);
+  merge.connect(ctx.destination);
+  node.start();
+  const out = await ctx.startRendering();
+  return features(out.getChannelData(0), out.getChannelData(1), out.getChannelData(2), out.sampleRate);
+}
+
+async function analyse(t) {
+  if (!t || t.duration > MAX_SECONDS) return null;
+  const key = `wave:${t.id}`;
+  const saved = await db.get('kv', key);
   if (saved) return saved;
-  const blob = await db.get('files', id);
+  const blob = await db.get('files', t.id);
   if (!blob) return null;
-  const env = await inTurn(async () => {
-    const source = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await blob.arrayBuffer());
-    const ctx = new OfflineAudioContext(1, source.length, RATE);
-    const node = ctx.createBufferSource(), low = ctx.createBiquadFilter();
-    node.buffer = source;
-    low.type = 'lowpass';
-    low.frequency.value = 130;
-    node.connect(low).connect(ctx.destination);
-    node.start();
-    return envelope((await ctx.startRendering()).getChannelData(0));
-  });
-  db.put('kv', `bass:${id}`, env).catch(() => {});
+  const env = await inTurn(() => measure(blob));
+  db.put('kv', key, env).catch(() => {});
   return env;
 }
 
-let forId = '', env = null, beat = 0, energy = 0, frame = 0, last = 0;
+let forId = '', env = null, energy = 0, frame = 0, last = 0;
 const subs = new Set();
+
+// currentTime на iPhone обновляется рывками, поэтому между обновлениями время идёт по своим часам.
+const clock = { raw: -1, since: 0, pos: 0 };
+function position(now, dt) {
+  const raw = audio.currentTime;
+  if (raw !== clock.raw) { clock.raw = raw; clock.since = now; }
+  const want = S.playing ? raw + Math.min(0.5, (now - clock.since) / 1000) : raw;
+  clock.pos += S.playing ? dt : 0;
+  const off = want - clock.pos;
+  clock.pos = Math.abs(off) > 0.12 ? want : clock.pos + off * 0.15;
+  return clock.pos;
+}
+
+// Замер канала в момент «ago» секунд назад, от 0 до 1.
+function level(channel, ago = 0) {
+  if (!env) return 0;
+  const p = (clock.pos + LEAD - ago) * FPS, i = Math.floor(p), f = p - i;
+  if (p < 0) return 0;
+  const a = env[i * N + channel] || 0, b = env[(i + 1) * N + channel] || 0;
+  return ((a + (b - a) * f) / 255) * energy;
+}
 
 function tick(now) {
   frame = 0;
@@ -65,13 +129,18 @@ function tick(now) {
   if (S.playing && t && t.id !== forId) {
     forId = t.id;
     env = null;
-    if (t.duration <= MAX_SECONDS) analyse(t.id).then((e) => { if (forId === t.id) env = e; }).catch(() => {});
+    db.del('kv', `bass:${t.id}`).catch(() => {}); // замеры прошлой версии
+    analyse(t).then((e) => {
+      if (forId !== t.id) return;
+      env = e;
+      // Следующий трек готовим заранее, чтобы волна пошла с первой секунды.
+      return analyse(S.tracks.get(S.queue[S.qi + 1]?.id));
+    }).catch(() => {});
   }
-  const on = S.playing && t?.id === forId;
-  const target = on && env ? (env[Math.floor(audio.currentTime * FPS)] || 0) / 255 : 0;
-  beat = target > beat ? beat + (target - beat) * Math.min(1, dt * 40) : beat + (target - beat) * Math.min(1, dt * 7);
-  energy += ((on ? 1 : 0) - energy) * Math.min(1, dt * 4);
-  subs.forEach((f) => f(beat, energy, now / 1000));
+  position(now, dt);
+  const on = S.playing && t?.id === forId && env;
+  energy += ((on ? 1 : 0) - energy) * Math.min(1, dt * 6);
+  subs.forEach((f) => f(level, dt));
   frame = requestAnimationFrame(tick);
 }
 const wake = () => { if (!frame && subs.size && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(tick); } };

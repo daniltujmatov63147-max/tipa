@@ -6,6 +6,7 @@ export const S = {
   albums: [],
   eq: { on: false, gains: [0, 0, 0, 0, 0, 0, 0] },
   theme: 'system',
+  tint: 'cover', // цвет приложения: 'cover' по обложке трека, 'own' всегда свой
   news: { items: [], at: 0, seen: '', follow: [], muted: [] },
   // Очередь и плеер
   queue: [], qi: -1, ctx: null, shuffle: true, repeat: 'off',
@@ -34,13 +35,14 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, news, session] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'news', 'session'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, news, session] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'news', 'session'].map((k) => db.get('kv', k)),
   ]);
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);
   if (eq) S.eq = eq;
   if (theme) S.theme = theme;
+  if (tint) S.tint = tint;
   if (news) S.news = { ...S.news, ...news };
   if (session) {
     const queue = session.queue.filter((q) => S.tracks.has(q.id));

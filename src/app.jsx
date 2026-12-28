@@ -10,7 +10,7 @@ import { BANDS, PRESETS, MAX_DB, MAX_SECONDS } from './eq.js';
 import { norm, time } from './text.js';
 import { artistKey } from './shuffle.js';
 import { mainArtist } from './text.js';
-import { useStore, Cover, TrackCover, Lazy, Sheet, trackColor, Ghost, Wave } from './ui.jsx';
+import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
 import * as I from './icons.jsx';
 
 const { tracksWord } = A;
@@ -93,10 +93,10 @@ function Listen() {
   const often = all.filter((t) => t.plays > 1).sort((a, b) => b.plays - a.plays);
   return (
     <>
-      <h1>Слушать</h1>
+      <h1 class="sr">Слушать</h1>
       <button class="hero" onClick={() => player.play(ids(all), { title: 'Вся музыка', shuffle: true })}>
-        <Wave class="hero-wave" /><Ghost class="hero-ghost" />
-        <span class="hero-text"><b>Умный шаффл</b><span>По всей медиатеке, {tracksWord(all.length)}</span></span>
+        <span class="stage"><Wave idle={ui.now} /><Ghost /></span>
+        <span class="hero-text"><b>Умный шаффл</b><span>{tracksWord(all.length)} из твоей медиатеки</span></span>
         <span class="hero-play"><I.Play size={26} /></span>
       </button>
       <Shelf title="Любимое" tracks={liked} />
@@ -325,6 +325,8 @@ function Settings() {
       <h1>Настройки</h1>
       <h2>Тема</h2>
       <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в iPhone']]} />
+      <h2>Цвет приложения</h2>
+      <Segments label="Цвет приложения" value={S.tint} onChange={A.setTint} options={[['cover', 'По обложке трека'], ['own', 'Всегда Hollow']]} />
       <h2>Эквалайзер</h2>
       <Equalizer />
       <h2>Музыка на телефоне</h2>
@@ -385,7 +387,7 @@ function Mini() {
   const t = current();
   if (!t) return null;
   return (
-    <div class="mini" style={{ '--c': trackColor(t) }}>
+    <div class="mini">
       <button class="mini-main" onClick={() => show({ now: true })} aria-label={`Открыть плеер: ${t.title}`}>
         <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></button>
       <PlayButton size={24} />
@@ -419,7 +421,7 @@ function Now() {
   const item = S.queue[S.qi];
   if (!t) return null;
   return (
-    <div class="now" style={{ '--c': trackColor(t) }}>
+    <div class="now">
       <div class="now-top"><button class="icon" aria-label="Свернуть" onClick={() => show({ now: false })}><I.Down /></button>
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
@@ -650,7 +652,7 @@ function App() {
 
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { A.applyTheme(); if (S.tracks.size || S.news.follow.length) A.refreshNews(); })
+  .then(() => { if (S.tracks.size || S.news.follow.length) A.refreshNews(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище телефона. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
