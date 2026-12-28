@@ -96,10 +96,11 @@ export async function refreshNews(force) {
   try {
     const items = await fetchNews(artists, (done, total) => { S.newsBusy = { done, total }; emit(); });
     const known = new Set(S.news.items.map((i) => i.id));
-    const first = !S.news.at;
+    // Старые релизы только что добавленного исполнителя новыми не считаем.
+    const before = new Set(S.news.checked || []);
     const unseen = new Set(S.news.unseen || []);
-    if (!first) for (const i of items) if (!known.has(i.id)) unseen.add(i.id);
-    S.news = { ...S.news, items, at: Date.now(), unseen: [...unseen].filter((id) => items.some((i) => i.id === id)) };
+    for (const i of items) if (!known.has(i.id) && before.has(i.artist.toLowerCase())) unseen.add(i.id);
+    S.news = { ...S.news, items, at: Date.now(), checked: artists.map((a) => a.name.toLowerCase()), unseen: [...unseen].filter((id) => items.some((i) => i.id === id)) };
     saveKv('news');
   } catch {
     S.newsError = true;

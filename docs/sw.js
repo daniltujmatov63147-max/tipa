@@ -1,4 +1,4 @@
-const VERSION = "093687faaf", FILES = ["./","app.css","app.js","icon-180.png","icon-192.png","icon-512.png","manifest.webmanifest","unbounded-cyrillic.woff2","unbounded-latin.woff2"];
+const VERSION = "665d2e48a4", FILES = ["./","app.css","app.js","icon-180.png","icon-192.png","icon-512.png","manifest.webmanifest","unbounded-cyrillic.woff2","unbounded-latin.woff2"];
 // Приложение целиком лежит в кэше и открывается без интернета. FILES и VERSION подставляет build.mjs.
 const CACHE = `tipa-${VERSION}`;
 
