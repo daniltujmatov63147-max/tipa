@@ -2,7 +2,7 @@ import { S, emit, toast } from './store.js';
 import { previewOf } from './news.js';
 import * as player from './player.js';
 
-/* Бесплатный отрывок 30 секунд прямо в ленте. S.preview = { key, state: 'busy' | 'on', title } */
+/* Отрывок в ленте. Сцене нужны только часы уже играющего элемента и год релиза. */
 const audio = new Audio();
 // Адрес отрывка приходит после паузы на запрос, поэтому разрешение на звук берём сразу, в момент касания.
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
@@ -14,18 +14,21 @@ export async function togglePreview(key, what) {
   S.onlinePlayer?.close();
   if (S.preview?.key === key) return stopPreview();
   if (S.playing) player.toggle();
-  set({ key, state: 'busy' });
+  const pending = { key, state: 'busy' };
+  set(pending);
   audio.src = SILENCE;
   audio.play().catch(() => {});
   try {
     const p = await previewOf(what);
-    if (S.preview?.key !== key) return;
+    if (S.preview !== pending) return;
     if (!p) throw new Error('none');
     audio.src = p.url;
     await audio.play();
-    if (S.preview?.key === key) set({ key, state: 'on', title: p.title });
+    if (S.preview !== pending) return;
+    const year = what.album && /^\d{4}(?:-|$)/.test(what.date) ? Number(what.date.slice(0, 4)) : 0;
+    set({ key, state: 'on', title: p.title, audio, track: { kind: 'preview', id: 'news:' + key, title: p.title, year } });
   } catch {
-    if (S.preview?.key !== key) return;
+    if (S.preview !== pending) return;
     set(null);
     toast('Отрывка для этой музыки нет');
   }

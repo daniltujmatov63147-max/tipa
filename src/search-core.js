@@ -3,10 +3,16 @@ import { searchCommons } from './search-commons.js';
 import { searchArchive } from './search-archive.js';
 import { searchAudius } from './search-audius.js';
 
-export const LABELS = { apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
-const providers = { apple: searchApple, audius: searchAudius, archive: searchArchive, commons: searchCommons };
+import { searchLoc, locURL, validLoc } from './search-loc.js';
+import { searchFreePD, freePDURL, validFreePD } from './search-freepd.js';
+import { searchOpenverse, openverseURL, validOpenverse } from './search-openverse.js';
+import { searchJamendo, jamendoURL, validJamendo, jamendoId } from './search-jamendo.js';
+
+export const available = key => key !== 'jamendo' || !!jamendoId();
+export const LABELS = { local: 'Мой файл', freepd: 'FreePD', loc: 'National Jukebox', openverse: 'Openverse', jamendo: 'Jamendo', apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
+const providers = { apple: searchApple, audius: searchAudius, jamendo: searchJamendo, archive: searchArchive, commons: searchCommons, openverse: searchOpenverse, freepd: searchFreePD, loc: searchLoc };
 export const SOURCES = Object.keys(providers);
-export const FILES = ['archive', 'commons'];
+export const FILES = SOURCES.filter(k => !['apple', 'audius'].includes(k));
 const MAX = 100 * 1024 * 1024;
 const LICENSES = new Set(['CC0', 'Public domain']);
 
@@ -17,11 +23,17 @@ function validURL(url, pattern, path) {
   } catch { return false; }
 }
 
-const mediaURL = (source, url, redirect = false) => source === 'commons'
+const mediaURL = (source, url, redirect = false) =>
+  source === 'jamendo' ? jamendoURL(url, redirect) :
+  source === 'freepd' ? freePDURL(url) :
+  source === 'loc' ? locURL(url) :
+  source === 'openverse' ? openverseURL(url) :
+  source === 'commons'
   ? validURL(url, /^upload\.wikimedia\.org$/, /^\/wikipedia\/commons\//)
   : source === 'archive' && validURL(url, redirect ? /^(?:[a-z0-9-]+\.)*archive\.org$/ : /^archive\.org$/, redirect ? /^\// : /^\/download\//);
 
 export function downloadable(t) {
+  if (t?.source === 'jamendo') return validJamendo(t);
   return t?.kind === 'full' && t.download === true && LICENSES.has(t.license)
     && mediaURL(t.source, t.stream) && /^audio\/[a-z0-9.+-]+$/i.test(t.mime)
     && /\.(mp3|m4a|flac|wav|oga|ogg|opus|aac)$/i.test(t.filename);
@@ -31,6 +43,10 @@ export function validTrack(t) {
   if (!t || !Object.hasOwn(LABELS, t.source) || typeof t.title !== 'string' || typeof t.artist !== 'string'
       || !t.title.trim() || typeof t.id !== 'string' || !t.id.startsWith(t.source + ':')) return false;
   switch (t.source) {
+    case 'freepd': return validFreePD(t) && downloadable(t);
+    case 'openverse': return validOpenverse(t) && downloadable(t);
+    case 'loc': return validLoc(t) && downloadable(t);
+    case 'jamendo': return validJamendo(t);
     case 'commons': return validURL(t.page, /^commons\.wikimedia\.org$/, /^\/wiki\/File:/) && downloadable(t);
     case 'archive': return validURL(t.page, /^archive\.org$/, /^\/details\//) && downloadable(t);
     case 'apple':
@@ -75,9 +91,13 @@ export function createSearch(catalogs = providers, timeout = 18000) {
 }
 
 export function interleave(groups) {
-  const out = [], ids = new Set();
+  const out = [], ids = new Set(), streams = new Set();
   for (let i = 0; i < Math.max(0, ...groups.map(g => g.length)); i++) {
     for (const list of groups) if (list[i] && !ids.has(list[i].id)) {
+      if (list[i].download && list[i].stream) {
+        if (streams.has(list[i].stream)) continue;
+        streams.add(list[i].stream);
+      }
       ids.add(list[i].id);
       out.push(list[i]);
     }
@@ -87,12 +107,17 @@ export function interleave(groups) {
 
 // Проверяем реально проигранные интервалы. Перемотка, загрузка метаданных или
 // прослушивание другой версии той же песни не разблокируют сохранение.
-export function listened(audio, track) {
-  if (!downloadable(track) || !audio || audio.error || audio.muted || audio.volume === 0 || audio.seeking ||
-      audio.currentSrc !== track.stream) return false;
+export function heardSeconds(audio, track) {
+  if (!audio || audio.error || audio.muted || audio.volume === 0 || audio.seeking ||
+      audio.currentSrc !== track.stream) return 0;
   let secs = 0;
   for (let i = 0; i < audio.played.length; i++) secs += audio.played.end(i) - audio.played.start(i);
-  return secs >= 1 || (audio.ended === true && secs > 0 && secs >= audio.duration * 0.9);
+  return secs;
+}
+export function listened(audio, track) {
+  if (!downloadable(track)) return false;
+  const secs = heardSeconds(audio, track);
+  return secs >= 1 || (audio?.ended === true && secs > 0 && secs >= audio.duration * 0.9);
 }
 
 export function fingerprint(t) {

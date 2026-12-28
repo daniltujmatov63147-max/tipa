@@ -1,3 +1,5 @@
+import { artwork, yearNumber } from './catalog-tools.js';
+
 // В выдаче Internet Archive одна запись может быть целым альбомом. Подбираем
 // конкретные файлы по второй, более подробной карточке и сверяем её лицензию.
 const ROOT = 'https://archive.org';
@@ -36,6 +38,9 @@ function tracksFrom(item, id, terms) {
   if (fragment.test(album) || /\b(?:audiobooks?|podcasts?|librivoxaudio)\b|аудиокниг|подкаст/i.test([album, meta.collection].join(' '))) return [];
 
   const originals = new Map(item.files.filter(f => f?.name).map(f => [f.name, f]));
+  const hasImage = item.files.some(f => typeof f?.name === 'string' && /\.(?:jpe?g|png)$/i.test(f.name) && !restricted(f));
+  const art = hasImage ? artwork(ROOT + '/services/img/' + id) : '';
+  const albumYear = yearNumber(meta.year) || yearNumber(meta.date);
   const tracks = new Map();
   for (const f of originals.values()) {
     const name = f.name;
@@ -56,6 +61,7 @@ function tracksFrom(item, id, terms) {
     if (!terms.every(t => context.includes(t))) continue;
     const rank = terms.filter(t => info.includes(t)).length;
     const duration = seconds(f.length) || seconds(original.length);
+    const year = yearNumber(f.year) || yearNumber(f.date) || yearNumber(original.year) || yearNumber(original.date) || albumYear;
     // У одного оригинала часто несколько производных кодировок. На iPhone
     // предпочитаем MP3. Идентификатор всё равно указывает на выбранный файл.
     const key = (text(f.original) || name).replace(/\.[^.]+$/, '').toLowerCase();
@@ -63,7 +69,7 @@ function tracksFrom(item, id, terms) {
     if (prior && prior.preference <= FORMATS.indexOf(ext)) continue;
     const path = parts.map(encodeURIComponent).join('/');
     tracks.set(key, { rank, preference: FORMATS.indexOf(ext), track: {
-      id: 'archive:' + id + ':' + path, source: 'archive', title, artist, art: '',
+      id: 'archive:' + id + ':' + path, source: 'archive', title, artist, art, ...(year && { year }),
       page: ROOT + '/details/' + id, stream: ROOT + '/download/' + id + '/' + path,
       duration, license, download: true, kind: 'full', filename, mime: MIME[ext],
     } });

@@ -67,7 +67,7 @@ async function decode(blob) {
   }
 }
 
-async function measure(blob) {
+export async function measure(blob) {
   const source = await decode(blob);
   const ctx = new OfflineAudioContext(3, source.length, source.sampleRate);
   const node = ctx.createBufferSource(), merge = ctx.createChannelMerger(3);
@@ -98,6 +98,12 @@ async function analyse(t) {
   return env;
 }
 
+export async function measureBars(blob) {
+  const a = await decode(blob), x = a.getChannelData(0).slice();
+  for (let c = 1; c < a.numberOfChannels; c++) { const y = a.getChannelData(c); await inParts(x.length, (i, to) => { for (; i < to; i++) x[i] += y[i]; }); }
+  return bars(x, a.sampleRate, inParts);
+}
+
 // Столбики считаем, только если пиксельный экран открыт: большинству треков они не нужны.
 async function barsOf(t) {
   if (!t || t.duration > MAX_SECONDS) return null;
@@ -105,11 +111,7 @@ async function barsOf(t) {
   if (saved) return saved;
   const blob = await db.get('files', t.id);
   if (!blob) return null;
-  const out = await inTurn(async () => {
-    const a = await decode(blob), x = a.getChannelData(0).slice();
-    for (let c = 1; c < a.numberOfChannels; c++) { const y = a.getChannelData(c); await inParts(x.length, (i, to) => { for (; i < to; i++) x[i] += y[i]; }); }
-    return bars(x, a.sampleRate, inParts);
-  });
+  const out = await inTurn(() => measureBars(blob));
   db.put('kv', key, out).catch(() => {});
   return out;
 }
@@ -177,7 +179,28 @@ function tick(now) {
 const wake = () => { if (!frame && subs.size && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(tick); } };
 document.addEventListener('visibilitychange', wake);
 
-export function onPulse(f, needBars = false) {
+const silent = () => 0;
+
+// Когда браузер не отдаёт спектр, оставляем плавное движение рисунка.
+// У прямой записи время останавливается вместе с плеером. У виджетов часов нет.
+export function ambientFrame(p, seconds) {
+  const { audio, track } = p;
+  if (S.still || p.problem || (track.kind !== 'embed' &&
+    (!audio || audio.paused || audio.ended || audio.seeking || audio.readyState < 2))) return null;
+  const t = track.kind === 'embed' ? seconds : audio.currentTime;
+  const lift = (x, phase) => 0.5 + 0.5 * Math.sin(x * 2.45 + phase + 0.75 * Math.cos(x * 1.53 + phase));
+  const strength = [0.27,0.5,0.45,0.32];
+  return {
+    level: (ch, ago=0) => strength[ch] * (0.25 + 0.75 * lift(t - ago, ch * 1.23)),
+    band: i => 0.11 + 0.46 * lift(t, i * 0.51) * (0.58 + 0.42 * Math.cos(i * 0.21 - t * 1.33)),
+  };
+}
+export function onPulse(f, needBars = false, online = null) {
+  // Общий такт рисования, но у онлайн-записи свои часы и уровни звука.
+  if (online) return onPulse((_, dt) => {
+    const data = online.motion?.frame(needBars) || ambientFrame(online,performance.now()/1000);
+    f(data?.level || silent, dt, data?.band || silent);
+  });
   subs.set(f, needBars);
   wake();
   return () => subs.delete(f);

@@ -1,3 +1,5 @@
+import { artwork, yearNumber } from './catalog-tools.js';
+
 // Один запрос к Commons за описаниями и доступными форматами. Звук загружает только плеер.
 const COMMONS = 'https://commons.wikimedia.org';
 const FORMATS = {
@@ -62,8 +64,12 @@ function commonsTrack(page, audio) {
   const fromName = parts.length > 1 ? parts.shift() : '';
   const artist = plain(meta.Artist?.value).slice(0, 160) || fromName || 'Wikimedia Commons';
   const title = fromName && artist.toLowerCase() === fromName.toLowerCase() ? parts.join(' — ') : base;
+  const year = yearNumber(plain(meta.DateTimeOriginal?.value));
+  // Запасная пиктограмма проигрывателя Commons не является обложкой.
+  const thumb = artwork(info.thumburl);
+  const art = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?.+\.(?:png|webp|jpe?g)$/i.test(thumb) ? thumb : '';
   return {
-    id: 'commons:' + page.pageid, source: 'commons', title, artist, art: '',
+    id: 'commons:' + page.pageid, source: 'commons', title, artist, art, ...(year && { year }),
     page: COMMONS + '/wiki/File:' + encodeURIComponent(page.title.slice(5).replace(/ /g, '_')),
     stream: media.stream, duration, license, download: true, kind: 'full',
     filename: base + '.' + media.ext, mime: media.mime,
@@ -77,9 +83,9 @@ export async function searchCommons(query, signal) {
     action: 'query', format: 'json', formatversion: 2, origin: '*',
     generator: 'search', gsrnamespace: 6, gsrlimit: 16,
     gsrsearch: terms + ' filetype:audio filesize:>90',
-    prop: 'videoinfo', viprop: 'url|mime|mediatype|size|derivatives|extmetadata',
+    prop: 'videoinfo', viprop: 'url|mime|mediatype|size|derivatives|extmetadata', viurlwidth: 250,
     viextmetadatalanguage: 'en',
-    viextmetadatafilter: 'Artist|Categories|License|LicenseShortName|Copyrighted|AttributionRequired|Restrictions',
+    viextmetadatafilter: 'Artist|Categories|DateTimeOriginal|License|LicenseShortName|Copyrighted|AttributionRequired|Restrictions',
   });
   const response = await fetch(COMMONS + '/w/api.php?' + params, { signal, credentials: 'omit' });
   if (!response.ok) throw new Error('Wikimedia Commons: ' + response.status);

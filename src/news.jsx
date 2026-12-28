@@ -6,6 +6,7 @@ import { followed } from './news.js';
 import { togglePreview, stopPreview } from './preview.js';
 import { norm, plural } from './text.js';
 import { Sheet } from './ui.jsx';
+import { OnlineVisual } from './online-visual.jsx';
 import * as I from './icons.jsx';
 
 function ago(at) {
@@ -26,11 +27,19 @@ const Head = ({ name, photo, note, children }) => (
   <header><Avatar name={name} photo={photo} /><span class="row-text"><b>{name}</b><span>{note}</span></span>{children}</header>
 );
 
-function Listen({ id, what }) {
+function Listen({ id, what, children }) {
   const p = S.preview?.key === id ? S.preview : null;
   return (
-    <button class={`btn main ${p?.state === 'busy' ? 'busy' : ''}`} aria-pressed={!!p} onClick={() => togglePreview(id, what)}>
-      {p ? <I.Pause size={18} /> : <I.Play size={18} />}{p?.title ? <span class="cut">{p.title}</span> : 'Послушать отрывок'}</button>
+    <>
+      <div class="post-act">
+        <button class={`btn main ${p?.state === 'busy' ? 'busy' : ''}`} aria-pressed={!!p} onClick={() => togglePreview(id, what)}>
+          {p ? <I.Pause size={18} /> : <I.Play size={18} />}{p?.title ? <span class="cut">{p.title}</span> : 'Послушать отрывок'}</button>
+        {children}
+      </div>
+      {p?.state === 'on' && !S.still && <div style={{ marginTop: '10px', '--visual-height': 'clamp(72px, 22vw, 110px)' }}>
+        <OnlineVisual p={p} compact />
+      </div>}
+    </>
   );
 }
 function Follow({ name }) {
@@ -52,7 +61,7 @@ const Release = ({ x, isNew }) => (
     <Head name={x.artist} photo={x.photo} note={`${x.at > Date.now() ? 'Скоро' : 'Новый'} ${x.kind}, ${ago(x.at)}`}>{isNew && <em>новое</em>}</Head>
     <Pic class="square" src={x.cover} />
     <h2>{x.title}</h2>
-    {x.album && x.at <= Date.now() && <div class="post-act"><Listen id={x.key} what={{ album: x.album }} /></div>}
+    {x.album && x.at <= Date.now() && <Listen id={x.key} what={{ album: x.album, date: x.date }} />}
   </article>
 );
 const Fact = ({ x }) => (
@@ -70,7 +79,9 @@ function Rec({ x }) {
       <Pic class="square" src={r?.cover || x.photo} />
       {r && <h2>{r.title}</h2>}
       {r && <p>{r.date > new Date().toISOString().slice(0, 10) ? 'Скоро' : 'Новый'} {r.kind}, {ago(Date.parse(r.date))}</p>}
-      <div class="post-act"><Listen id={`r${x.id}`} what={{ album: r && Date.parse(r.date) <= Date.now() ? r.album : 0, artist: x.id }} /><Follow name={x.name} /></div>
+      <Listen id={`r${x.id}`} what={{ album: r && Date.parse(r.date) <= Date.now() ? r.album : 0, date: r?.date, artist: x.id }}>
+        <Follow name={x.name} />
+      </Listen>
     </article>
   );
 }

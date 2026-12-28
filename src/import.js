@@ -54,7 +54,7 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
     onProgress(done++, files.length, file.name);
     if (!AUDIO.test(file.name) && !file.type.startsWith('audio/')) { result.failed.push(file.name); continue; }
     const key = `${file.size}|${norm(file.name)}`;
-    if (seen.has(key) || (sourceTrack && existing.some((t) => t.onlineId === sourceTrack.id))) { result.duplicates++; continue; }
+    if (seen.has(key) || (sourceTrack && existing.some((t) => t.onlineId === sourceTrack.id || (t.onlineFile && t.onlineFile === sourceTrack.stream)))) { result.duplicates++; continue; }
     try {
       let common = {}, duration = 0;
       try {
@@ -73,12 +73,14 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
         id: crypto.randomUUID(),
         title: title || sourceTrack?.title || guess.title,
         artist: tag(common.artist) || tag(common.albumartist) || sourceTrack?.artist || (title ? '' : guess.artist),
-        ...(sourceTrack && { onlineId: sourceTrack.id, sourcePage: sourceTrack.page, license: sourceTrack.license }),
-        album: tag(common.album),
+        ...(sourceTrack && { onlineId: sourceTrack.id, sourcePage: sourceTrack.page,
+          onlineFile: ['openverse','commons'].includes(sourceTrack.source) ? sourceTrack.stream : '',
+          license: sourceTrack.license, licenseUrl: sourceTrack.licenseUrl, sourceArtist: sourceTrack.artist }),
+        album: tag(common.album) || sourceTrack?.album || '',
         genre: tag(common.genre?.[0]),
         no: common.track?.no || 0,
         disc: common.disk?.no || 0,
-        year: common.originalyear || common.year || 0,
+        year: common.originalyear || common.year || sourceTrack?.year || 0,
         duration, size: file.size, fileName: file.name,
         cover: !!cover, color: cover?.color || '',
         added: Date.now(), plays: 0, skips: 0, lastPlayed: 0, liked: false,

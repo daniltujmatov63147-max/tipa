@@ -1,42 +1,70 @@
-import { S, emit, toast } from './store.js';
+import { S, emit, toast, saveKv } from './store.js';
 import * as db from './db.js';
 import { addFiles } from './actions.js';
 import * as player from './player.js';
 import { stopPreview } from './preview.js';
-import { createSearch, SOURCES, FILES, pasted, interleave, validTrack, downloadable, fingerprint, listened, fetchRecording } from './search-core.js';
+import { createSearch, available, heardSeconds, SOURCES, FILES, pasted, interleave, validTrack, downloadable, fingerprint, listened, fetchRecording } from './search-core.js';
 
+import { otherQueries, matchQuality, wantedFromQuery } from './catalog-tools.js';
+import { fromFileName } from './text.js';
+import { attachMotion } from './online-motion.js';
+
+let generation = 0;
 export const view = { text: '', query: '', filter: 'all', sources: [], groups: {}, pending: [], problem: '', recent: [], writing: false };
 const lookup = createSearch();
-const choose = (filter) => filter === 'files' ? FILES : filter === 'all' ? SOURCES : [filter];
+const choose = filter => (filter === 'files' ? FILES : filter === 'all' ? SOURCES : [filter]).filter(available);
 export const nameFor = t => [t.artist, t.title].filter(Boolean).join(' ').slice(0, 160);
 export const savedOnline = () => S.onlineTracks.filter(validTrack);
-export const savedHere = t => [...S.tracks.values()].find(x => x.onlineId === t.id);
+export const savedHere = t => [...S.tracks.values()].find(x => x.onlineId === t.id || (x.onlineFile && x.onlineFile === t.stream));
 
 export function results() {
   const keys = view.sources.filter(k => choose(view.filter).includes(k) || k === 'deezer');
-  return interleave(keys.map(k => view.groups[k]?.tracks || []));
+  const list = interleave(keys.map(k => view.groups[k]?.tracks || []));
+  return view.wanted ? list.sort((a,b) => matchQuality(b,view.wanted) - matchQuality(a,view.wanted)) : list;
 }
 
-export function search(input, filter = 'all', shorter = '') {
+export async function search(input, filter = 'all', shorter = '', wanted = null) {
+  const turn = ++generation;
+  if (!available(filter)) filter = 'all';
   const q = input.trim().replace(/\s+/g, ' ');
   const link = pasted(q);
+  if (!link && !wanted && filter === 'files' && view.query === q) {
+    wanted = wantedFromQuery(results(),q);
+    if (wanted) shorter = wanted.title;
+  }
   const keys = link ? link.map(t => t.source) : choose(filter);
   const problem = !q ? 'Введи название песни или исполнителя.' :
     link && !link.length ? 'Здесь можно вставить ссылку на трек из Apple Music или Deezer. Для других площадок введи название песни.' :
     !link && q.length > 160 ? 'Сократи запрос до 160 символов.' :
     !link && !navigator.onLine ? 'Нет сети. Скачанные треки доступны в медиатеке.' : '';
-  Object.assign(view, { query: q, text: q, shorter, problem, filter: link ? 'all' : filter, sources: problem ? [] : keys, groups: {}, pending: [] });
+  Object.assign(view, { query: q, text: q, shorter, wanted, tried: [], problem, filter: link ? 'all' : filter, sources: problem ? [] : keys, groups: {}, pending: [] });
   if (link?.length) view.groups[link[0].source] = { tracks: link };
   if (!problem && !link) {
     view.pending = [...keys];
     view.recent = [q, ...view.recent.filter(x => x !== q)].slice(0, 5);
   }
   emit();
-  return lookup(q, [...view.pending], (key, result) => {
-    view.groups[key] = result;
-    view.pending = view.pending.filter(k => k !== key);
-    emit();
-  });
+  const alternate = !problem && !link && filter === 'files' ? otherQueries(q, shorter) : [];
+  let active = [...view.pending];
+  for (const term of [q, ...alternate]) {
+    if (turn !== generation) return;
+    if (term !== q) {
+      // Не тратим лимит неработающих площадок. Сохраняем удачные результаты.
+      active = active.filter(key => !view.groups[key]?.error);
+      if (!active.length) return;
+      view.tried.push(term);
+      view.pending = [...active];
+      emit();
+    }
+    await lookup(term, active, (key, result) => {
+      const first = view.groups[key]?.tracks || [];
+      view.groups[key] = { tracks: interleave([[...first, ...result.tracks]]), error: result.error };
+      view.pending = view.pending.filter(k => k !== key);
+      emit();
+    });
+    if (turn !== generation || view.filter !== filter || !alternate.length) return;
+    if (results().some(t => !wanted || matchQuality(t,wanted) >= 9)) return;
+  }
 }
 
 export function filterBy(filter) {
@@ -46,7 +74,7 @@ export function filterBy(filter) {
     emit();
     return;
   }
-  if (choose(filter).some(key => !view.sources.includes(key))) return search(view.query, filter);
+  if (filter === 'files' || view.wanted || choose(filter).some(key => !view.sources.includes(key))) return search(view.query, filter);
   view.filter = filter;
   emit();
 }
@@ -54,7 +82,7 @@ export function filterBy(filter) {
 export async function toggleSave(t) {
   if (view.writing || !validTrack(t)) return;
   const list = savedOnline(), had = list.some(x => x.id === t.id);
-  const next = had ? list.filter(x => x.id !== t.id) : [t, ...list];
+  const next = had ? list.filter(x => x.id !== t.id) : [{...t, added:Date.now()}, ...list];
   view.writing = true;
   emit();
   try {
@@ -69,6 +97,8 @@ function closePlayer() {
   const p = S.onlinePlayer;
   if (!p) return;
   S.onlinePlayer = null;
+  p.motion?.stop();
+  if (p.file) URL.revokeObjectURL(p.track.stream);
   if (p.audio) {
     p.audio.pause();
     p.audio.removeAttribute('src');
@@ -80,13 +110,27 @@ function closePlayer() {
 
 function playError(p) {
   if (S.onlinePlayer !== p) return;
+  p.motion?.stop();
+  p.playing = false;
   p.heard = '';
   p.problem = 'Запись не открылась. Попробуй другую версию или открой сайт источника.';
   emit();
 }
 
+export function previewOwn(file) {
+  if (!file) return;
+  if (!(file instanceof File) || !file.size || !(/^audio\//i.test(file.type) || /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|aiff?|alac|caf|mp4)$/i.test(file.name)))
+    return toast('Выбери аудиофайл.');
+  const track = { ...fromFileName(file.name), source:'local', id:'local:' + crypto.randomUUID(),
+    kind:'full', stream:URL.createObjectURL(file), filename:file.name, license:'' };
+  startListening(track, file);
+}
+
 export function listen(t) {
-  if (!validTrack(t)) return;
+  if (validTrack(t)) startListening(t);
+}
+
+function startListening(t, file) {
   const prev = S.onlinePlayer;
   if (prev?.track.id === t.id && prev.track.stream === t.stream && !prev.problem) {
     if (!prev.audio) return;
@@ -97,10 +141,11 @@ export function listen(t) {
   closePlayer();
   stopPreview();
   player.pauseForOnline();
-  const p = S.onlinePlayer = { track: t, close: closePlayer, heard: '', problem: '', playing: false };
+  const p = S.onlinePlayer = { track: t, file, close: closePlayer, heard: '', problem: '', playing: false };
   emit();
   if (t.kind === 'embed') return;
   const audio = p.audio = new Audio();
+  attachMotion(p);
   audio.controls = true;
   audio.setAttribute('playsinline', '');
   audio.setAttribute('controlslist', 'nodownload');
@@ -109,7 +154,22 @@ export function listen(t) {
   const update = () => {
     if (S.onlinePlayer !== p) return;
     const playing = !audio.paused && !audio.ended;
-    const ready = !p.heard && listened(audio, t);
+    const secs = heardSeconds(audio,t);
+    const ready = !p.heard && !p.problem && (file ? secs >= 1 || (audio.ended && secs > 0) : listened(audio,t));
+    // TimeRanges содержит и предыдущие повторы той же записи. После конца
+    // измеряем новое воспроизведение отдельно, исключая перемотки и паузы.
+    if (p.replay) {
+      const elapsed = audio.currentTime - p.at;
+      if (p.playing && elapsed > 0 && elapsed < 1.5 && !audio.seeking && !audio.muted && audio.volume > 0) p.replaySeconds += elapsed;
+      p.at = audio.currentTime;
+    }
+    const played = p.replay ? p.replaySeconds : secs;
+    if (!file && !p.counted && audio.duration > 0 && played >= Math.min(240, audio.duration / 2)) {
+      p.counted = true;
+      S.onlineStats[t.id] = {plays:(S.onlineStats[t.id]?.plays || 0) + 1, lastPlayed:Date.now()};
+      saveKv('onlineStats');
+      emit();
+    }
     if (ready || p.playing !== playing) {
       p.playing = playing;
       if (ready) p.heard = fingerprint(t);
@@ -117,11 +177,27 @@ export function listen(t) {
     }
   };
   for (const e of ['playing', 'pause', 'timeupdate', 'ended']) audio.addEventListener(e, update);
-  audio.addEventListener('error', () => playError(p));
-  audio.src = t.stream;
-  audio.play().catch(e => {
-    if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') playError(p);
+  audio.addEventListener('ended', () => {
+    Object.assign(p,{counted:false, replay:true, at:0, replaySeconds:0});
   });
+  audio.addEventListener('seeked', () => { p.at = audio.currentTime; });
+  let attempt = 0;
+  const start = () => {
+    const n = ++attempt;
+    audio.src = t.stream;
+    audio.play().catch(e => {
+      if (attempt === n && !['NotAllowedError','AbortError','NotSupportedError'].includes(e.name)) playError(p);
+    });
+  };
+  audio.addEventListener('error', () => {
+    if (S.onlinePlayer !== p) return;
+    if (!p.file && attempt === 1 && audio.crossOrigin === 'anonymous') {
+      p.motion?.stop();
+      audio.removeAttribute('crossorigin');
+      start();
+    } else playError(p);
+  });
+  start();
 }
 
 const issue = {
@@ -136,7 +212,7 @@ const issue = {
 };
 
 export async function download(p) {
-  if (S.transfer || !p || p !== S.onlinePlayer || !downloadable(p.track) || p.heard !== fingerprint(p.track) || savedHere(p.track)) return;
+  if (S.transfer || !p || p !== S.onlinePlayer || p.saved || (!p.file && !downloadable(p.track)) || p.heard !== fingerprint(p.track) || savedHere(p.track)) return;
   if (S.importing) return toast(issue.busy);
   const ac = new AbortController();
   const job = S.transfer = { track: p.track, size: 0, total: 0, cancel: () => ac.abort() };
@@ -147,7 +223,7 @@ export async function download(p) {
   reset();
   navigator.storage?.persist?.().catch(() => {});
   try {
-    const file = await fetchRecording(p.track, p.heard, ac.signal, (size, total) => {
+    const file = p.file || await fetchRecording(p.track, p.heard, ac.signal, (size, total) => {
       reset();
       Object.assign(job, { size, total });
       emit();
@@ -156,9 +232,10 @@ export async function download(p) {
     clearTimeout(timer);
     job.cancel = null;
     emit();
-    const result = await addFiles([file], null, p.track);
+    const result = await addFiles([file], null, p.file ? undefined : p.track);
     if (result.busy) throw new Error('busy');
     if (result.full) throw new Error('full');
+    if (p.file && (result.added || result.duplicates)) p.saved = true;
     if (result.added) {
       toast('Скачано в «Медиатека → Треки»');
     } else if (!result.duplicates) throw new Error('invalid');

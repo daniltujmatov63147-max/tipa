@@ -1,3 +1,5 @@
+import { artwork, yearNumber } from './catalog-tools.js';
+
 // В медиатеке сохраняется ссылка на плеер площадки. Прямых адресов аудио здесь нет.
 function catalogUrl(value, hosts) {
   try {
@@ -39,8 +41,12 @@ function songs(rows) {
     if (row?.kind !== 'song') continue;
     const t = appleLink(row.trackViewUrl), title = clean(row.trackName), artist = clean(row.artistName);
     if (!t || !title || !artist || t.id !== 'apple:' + row.trackId || found.has(t.id)) continue;
-    const ms = row.trackTimeMillis;
-    found.set(t.id, { ...t, title, artist, album: clean(row.collectionName), duration: Number.isFinite(ms) && ms > 0 ? Math.round(ms / 1000) : 0 });
+    const ms = row.trackTimeMillis, year = yearNumber(row.releaseDate);
+    const art = artwork(row.artworkUrl100) || artwork(row.artworkUrl60);
+    found.set(t.id, {
+      ...t, title, artist, art, album: clean(row.collectionName), ...(year && { year }),
+      duration: Number.isFinite(ms) && ms > 0 ? Math.round(ms / 1000) : 0,
+    });
     if (found.size === 16) break;
   }
   return [...found.values()];
