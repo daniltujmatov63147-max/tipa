@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLAYLIST_LIMIT, parsePlaylist } from '../src/playlist-input.js';
 import {
   cleanTrack, queryFor, listId, makeList, mergeSelection, toggleKeys, embedFromLink,
-  indexLocal, localCopy, albumOrder, bestCandidate, endpoint, fromServer, serviceName,
+  indexLocal, localCopy, songId, albumOrder, bestCandidate, endpoint, fromServer, serviceName,
 } from '../src/playlist-model.js';
 import { validTrack, downloadable, fetchRecording, fingerprint, createSearch } from '../src/search-core.js';
 
@@ -116,7 +116,12 @@ test('Виджеты сохраняют ссылку и не могут стат
 test('Сопоставление учитывает исполнителя, вариант песни, длительность и доступ к файлу',()=>{
   const changed=[{...song,artist:'Другая группа'},{...song,title:'Лёд (Live)'},{...song,duration:260}];
   const saved={...song,title:'ЛЕД',artist:'Группа feat. Гость'};
-  assert.equal(localCopy(indexLocal([{...song,duration:190}]),song),null);
+  const clip={...song,duration:210}, bound={artist:'x',title:'y',song:songId(song),duration:9};
+  assert.equal(localCopy(indexLocal([clip]),song),clip);
+  assert.equal(localCopy(indexLocal([{...song,duration:240}]),song),null);
+  assert.equal(localCopy(indexLocal([clip,bound]),song),bound);
+  const swapped={artist:song.title,title:song.artist,duration:181};
+  assert.equal(localCopy(indexLocal([swapped]),song),swapped);
   const exact={artist:'Gruppa',title:'Led',duration:181};
   const tags={artist:'tag',title:'demo',sourceTitle:'Лёд',sourceArtist:'Группа',duration:181};
   assert.equal(localCopy(indexLocal([tags]),song),tags);

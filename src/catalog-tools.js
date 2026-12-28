@@ -31,7 +31,7 @@ export function sortTracks(items, order, stats = {}) {
 }
 
 // Концертную версию, ремикс и оригинал не объявляем одной записью.
-const clean = s => s.replace(/\s*[(\[][^)\]]*(?:feat\.?|ft\.?|remaster|official|lyrics|audio|video|клип|текст песни)[^)\]]*[)\]]/gi,' ')
+export const clean = s => s.replace(/\s*[(\[][^)\]]*(?:feat\.?|ft\.?|remaster|official|lyrics|audio|video|клип|текст песни)[^)\]]*[)\]]/gi,' ')
   .replace(/\s+(?:feat\.|ft\.)\s+.+$/i,'').replace(/\s+[-–—]\s+(?:\d{4}\s*)?(?:remaster|official|lyrics|audio|video).*$/i,'')
   .replace(/\s+/g,' ').trim();
 const latin = 'a b v g d e zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya'.split(' ');

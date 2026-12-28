@@ -1,5 +1,5 @@
 import { norm, mainArtist } from './text.js';
-import { matchQuality, translit } from './catalog-tools.js';
+import { matchQuality, translit, clean as plainTitle } from './catalog-tools.js';
 import { trackURL, PLAYLIST_LIMIT } from './playlist-input.js';
 import { appleLink } from './search-catalog.js';
 
@@ -94,10 +94,15 @@ export function embedFromLink(t) {
 }
 
 export const fileKey = t => translit(mainArtist(t.artist)) + '\n' + translit(t.title);
+// Одна и та же песня в разных списках.
+export const songId = t => (t.url && trackURL(t.url)) || fileKey(t);
+const plainKey = t => 'plain:' + fileKey({title:plainTitle(t.title || ''),artist:t.artist});
 export function indexLocal(items) {
   const m = new Map();
   for (const t of items) {
-    const keys = new Set([fileKey(t)]);
+    const keys = new Set([fileKey(t),plainKey(t)]);
+    if (t.song) keys.add('song:'+t.song); // файл привязали к песне вручную
+    if (norm(t.artist)) keys.add('swap:'+fileKey({title:t.artist,artist:t.title})); // «Песня - Артист» в имени файла
     if (t.sourceTitle && t.sourceArtist) keys.add(fileKey({title:t.sourceTitle,artist:t.sourceArtist}));
     for (const k of keys) {
       if (!m.has(k)) m.set(k,[]);
@@ -108,18 +113,22 @@ export function indexLocal(items) {
 }
 
 // У исходных тегов файла название может отличаться от карточки в каталоге.
-function closest(rows,t) {
+function closest(rows,t,gap = Math.max(4,t.duration*0.03)) {
   let best=null, distance=Infinity;
   for (const row of rows) {
     const d = t.duration && row.duration ? Math.abs(t.duration-row.duration) : Infinity;
-    if (d!==Infinity && d>Math.max(4,t.duration*0.03)) continue;
+    if (d!==Infinity && d>gap) continue;
     if (!best || d<distance) { best=row;distance=d; }
   }
   return best;
 }
 export function localCopy(index,t) {
   if (!norm(t.artist) || !norm(t.title)) return null;
-  return closest(index.get(fileKey(t)) || [],t);
+  const own = index.get('song:'+songId(t));
+  if (own) return own[0];
+  const rows = index.get(fileKey(t)) || [];
+  // Свой файл той же песни часто взят из клипа: он длиннее или короче на вступление.
+  return closest(rows,t) || closest(rows,t,45) || closest(index.get(plainKey(t)) || [],t) || closest(index.get('swap:'+fileKey(t)) || [],t);
 }
 
 // При несовпадении версии или большой разнице в длине нужен ручной выбор.
@@ -172,4 +181,19 @@ export async function fromServer(address, info, signal) {
   catch { throw Error('Сервер вернул некорректный JSON.'); }
   if (!res.ok || json?.error) throw Error(field(json?.error) || 'Сервис не открыл этот плейлист.');
   return json;
+}
+
+// Песни из списков, которых нет файлом: каждая один раз.
+export function collect(files, lists, saved) {
+  const index = indexLocal(files), seen = new Set(), out = [];
+  const add = (t, entry) => {
+    const id = songId(t);
+    if (seen.has(id) || localCopy(index, t)) return;
+    seen.add(id);
+    out.push({ ...t, id: `song:${id}`, online: true, added: -out.length - 1, ...(entry && { entry }) });
+  };
+  // При сортировке «сначала новые» сверху файлы, потом песни в порядке плейлиста.
+  for (const list of lists) for (const t of list.tracks) add(t);
+  for (const t of saved) add(t, t);
+  return out;
 }

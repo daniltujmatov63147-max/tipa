@@ -11,6 +11,8 @@ import { appleReady, createAppleAudio } from './apple-player.js';
 import { loudness } from './gain.js';
 import { artwork } from './catalog-tools.js';
 
+let openWidget = ()=>{};
+export const onWidget = f => { openWidget=f; };
 export const web = () => S.onlinePlayer?.native ? S.onlinePlayer : null;
 export const playable = t => fullTrack(t,appleReady());
 export const activeTrack = t => !!web() && [web().track.id,web().requested.id].includes(t.id);
@@ -230,6 +232,13 @@ async function resolve(p) {
       },lookup.signal);
     } finally { signal.removeEventListener('abort',cancel); }
     if (p.audio || !live(p)) return;
+  }
+  // Полной записи нет. Если песню выбрал сам, открываем официальный плеер площадки.
+  if (!p.automatic && ['spotify','youtube','soundcloud'].includes(t.source) && validTrack(t)) {
+    stop(p);
+    openWidget(t);
+    toast('Полной записи для Hollow нет, открыл плеер «'+LABELS[t.source]+'»');
+    return;
   }
   problem(p,t.source==='apple' && !appleReady() ?
     'Полная версия не найдена. Для Apple Music подключи подписку в настройках.' :

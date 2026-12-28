@@ -1,4 +1,4 @@
-import { S, emit, toast, saveKv } from './store.js';
+import { S, emit, toast, saveKv, changed, forgetHere } from './store.js';
 import * as db from './db.js';
 import { addFiles } from './actions.js';
 import * as player from './player.js';
@@ -111,6 +111,9 @@ export async function toggleSave(t) {
   try {
     await db.put('kv', 'onlineTracks', next);
     S.onlineTracks = next;
+    if (had) forgetHere(t.id);
+    else if (S.gone.includes(t.id)) { S.gone = S.gone.filter(k => k !== t.id); saveKv('gone'); }
+    changed();
     toast(had ? 'Ссылка удалена из медиатеки' : 'Сохранено в «Медиатека → Онлайн»');
   } catch { toast('Не удалось обновить медиатеку. Проверь свободное место.'); }
   finally { view.writing = false; emit(); }

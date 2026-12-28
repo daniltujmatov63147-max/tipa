@@ -4,9 +4,12 @@
  */
 import { joinRoom } from 'trystero';
 import * as db from './db.js';
-import { S, emit, toast, library, updateTrack, saveAlbum, dropCover, onChange } from './store.js';
-import { twins, missing, mergeTrack, mergeAlbum, mergeNews, newCode, cleanCode } from './sync.js';
+import { S, emit, toast, library, updateTrack, saveAlbum, dropCover, onChange, changed } from './store.js';
+import { twins, missing, mergeTrack, mergeAlbum, mergeNews, mergeLists, newCode, cleanCode } from './sync.js';
 import { learnMoods } from './mood.js';
+import { cleanTrack } from './playlist-model.js';
+import { PLAYLIST_LIMIT } from './playlist-input.js';
+import { validTrack } from './search-core.js';
 import { plural } from './text.js';
 
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -172,11 +175,17 @@ async function tell(me, peerId) {
     return true;
   });
   const { follow, muted, at = 0 } = S.news;
-  const m = { name: DEVICE, tracks: fresh('t', library()), albums: fresh('a', S.albums), news: fresh('n', [{ id: 0, follow, muted, at }])[0] || null };
-  if (m.tracks.length || m.albums.length || m.news || !peer.hello) {
+  const m = { name: DEVICE, tracks: fresh('t', library()), albums: fresh('a', S.albums), lists: fresh('p', S.playlists), online: fresh('o', S.onlineTracks), news: fresh('n', [{ id: 0, follow, muted, at }])[0] || null };
+  if (m.tracks.length || m.albums.length || m.lists.length || m.online.length || m.news || !peer.hello) {
     peer.hello = true;
     await me.act.meta.send(m, { target: peerId }).catch(() => { peer.sent.clear(); });
   }
+}
+
+function checkList(x) {
+  if (typeof x?.id !== 'string' || !Array.isArray(x.tracks) || x.tracks.length > PLAYLIST_LIMIT) return null;
+  const tracks = x.tracks.map((t) => { const c = cleanTrack(t); return c && { ...c, key: String(t.key) }; }).filter(Boolean);
+  return { id: x.id, title: String(x.title || '').slice(0, 320), platform: String(x.platform || 'file'), tracks, updated: Number(x.updated) || 0, added: Number(x.added) || 0 };
 }
 
 async function learn(me, peerId, m) {
@@ -201,6 +210,11 @@ async function learn(me, peerId, m) {
     saveAlbum(next, true);
     if (a.cover && a.cover !== next.cover) me.wants.set(`a:${a.id}`, { peerId, kind: 'a', a });
   }
+  // Прежняя версия на втором устройстве списков не присылает.
+  const lists = mergeLists(S.playlists, (m.lists || []).map(checkList).filter(Boolean), gone);
+  if (lists) { S.playlists = lists; db.put('kv', 'playlists', lists).catch(() => toast('Не хватило места для плейлиста')); changed(); }
+  const online = mergeLists(S.onlineTracks, (m.online || []).filter(validTrack), gone);
+  if (online) { S.onlineTracks = online; db.put('kv', 'onlineTracks', online).catch(() => {}); changed(); }
   const news = mergeNews(S.news, m.news);
   if (news) { S.news = news; db.put('kv', 'news', news).catch(() => {}); }
   emit();

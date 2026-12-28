@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { twins, missing, mergeTrack, mergeAlbum, mergeNews, newCode, cleanCode, showCode } from '../src/sync.js';
+import { twins, missing, mergeTrack, mergeAlbum, mergeNews, mergeLists, newCode, cleanCode, showCode } from '../src/sync.js';
 
 const track = (id, more) => ({ id, title: id, artist: 'A', album: '', liked: false, size: 10, fileName: `${id}.mp3`, plays: 0, skips: 0, lastPlayed: 0, ...more });
 const lib = (...ts) => new Map(ts.map((t) => [t.id, t]));
@@ -49,4 +49,13 @@ test('код из девяти цифр читается с пробелами �
   for (let i = 0; i < 50; i++) assert.match(newCode(), /^\d{9}$/);
   assert.equal(cleanCode(' 012 345-678 9'), '012345678');
   assert.equal(showCode('012345678'), '012 345 678');
+});
+
+test('плейлисты: приезжают новые, побеждает поздняя правка, удалённый здесь не возвращается', () => {
+  const a = { id: 'pl-a', updated: 5, added: 1, tracks: [1] }, b = { id: 'pl-b', updated: 2, added: 2, tracks: [] };
+  assert.deepEqual(mergeLists([a], [a, b], new Set()), [b, a]);
+  assert.equal(mergeLists([a], [a, b], new Set(['pl-b'])), null);
+  assert.deepEqual(mergeLists([a], [{ ...a, updated: 9, tracks: [1, 2] }], new Set())[0].tracks, [1, 2]);
+  assert.equal(mergeLists([a], [{ ...a, updated: 4 }], new Set()), null);
+  assert.equal(mergeLists([a], undefined, new Set()), null);
 });

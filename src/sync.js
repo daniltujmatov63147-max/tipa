@@ -2,7 +2,7 @@
 import { norm } from './text.js';
 
 export const fileKey = (t) => `${t.size}|${norm(t.fileName)}`;
-const TEXT = ['title', 'artist', 'album', 'liked', 'feel', 'at'];
+const TEXT = ['title', 'artist', 'album', 'liked', 'feel', 'song', 'at'];
 const COUNT = ['plays', 'skips', 'lastPlayed'];
 
 // Один и тот же файл мог быть загружен на оба устройства отдельно: тогда номера разные, а трек один.
@@ -34,6 +34,21 @@ export const albumAt = (a) => a.at || a.created || 0;
 export function mergeAlbum(mine, theirs, same) {
   if (mine && albumAt(mine) >= albumAt(theirs)) return null;
   return { ...theirs, at: albumAt(theirs), ids: [...new Set(theirs.ids.map((id) => same.get(id) || id))], cover: mine?.cover || 0 };
+}
+
+// Плейлисты и ссылки из «Онлайн»: приезжают новые, у общих побеждает поздняя правка, удалённое здесь не возвращается.
+export function mergeLists(mine, theirs, gone, at = (x) => x.updated || x.added || 0) {
+  if (!Array.isArray(theirs)) return null;
+  const next = new Map(mine.map((x) => [x.id, x]));
+  let changed = false;
+  for (const x of theirs) {
+    if (typeof x?.id !== 'string' || gone.has(x.id)) continue;
+    const own = next.get(x.id);
+    if (own && at(own) >= at(x)) continue;
+    next.set(x.id, x);
+    changed = true;
+  }
+  return changed ? [...next.values()].sort((a, b) => (b.added || 0) - (a.added || 0)) : null;
 }
 
 export function mergeNews(mine, theirs) {

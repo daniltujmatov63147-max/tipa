@@ -641,3 +641,7 @@ main.with-online[data-transfer=yes] { padding-bottom:calc(550px + env(safe-area-
 @media (max-width:640px) { .mini .volume {display:none;} }
 .post-act { flex-wrap:wrap; }
 .post-act .btn { flex:1 1 124px; min-width:0; }
+
+.where { margin-top:14px; } .chips.where > button { min-height:38px; font-size:.9rem; }
+.where-count { margin:0 0 6px; }
+.pl-progress .btn { margin-top:10px; }

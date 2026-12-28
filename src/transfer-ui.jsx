@@ -1,7 +1,7 @@
 import { useMemo } from 'preact/hooks';
 import { S, emit, library } from './store.js';
 import { Lazy } from './ui.jsx';
-import { tracksWord } from './actions.js';
+import { tracksWord, addFiles } from './actions.js';
 import { norm, time } from './text.js';
 import * as player from './player.js';
 import * as I from './icons.jsx';
@@ -122,7 +122,12 @@ function Start({onList}) {
   </>;
 }
 
-const statusText={saved:'Скачано',exists:'На устройстве',skip:'Пропущено',manual:'Нужен ручной поиск',error:'Не удалось скачать'};
+const statusText={saved:'Скачано',exists:'На устройстве',skip:'Пропущено',manual:'Нет файла, который разрешено скачать',error:'Каталоги не ответили'};
+const STAGES={preview:'Прослушиваю запись',write:'Сохраняю',rest:'Каталоги просят подождать минуту',pause:'Поставь музыку на паузу, чтобы проверить найденное',find:'Ищу разрешённую запись'};
+const OwnFiles=()=><label class="btn">
+  <I.Plus size={17}/>Загрузить свои файлы
+  <input type="file" multiple class="hidden-input" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aiff" onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value='';}}/>
+</label>;
 function Song({t, copy, play, onFiles}) {
   const chosen=T.keys.has(t.key);
   const embed=!copy && embedFromLink(t);
@@ -144,17 +149,21 @@ function Song({t, copy, play, onFiles}) {
 function BatchStatus() {
   const b=T.progress;
   if (b) return <aside class="pl-progress">
-    <b>{b.stage==='preview'?'Предпрослушивание':b.stage==='write'?'Сохранение':'Поиск записи'} · {Math.min(b.done+1,b.total)} из {b.total}</b>
+    <b>{STAGES[b.stage]} · {Math.min(b.done+1,b.total)} из {b.total}</b>
     <p class="cut">{b.track?.title}</p>
+    <p class="fine">Скачано · {b.saved}　Уже было · {b.exists}　Не нашлось · {b.done-b.saved-b.exists}</p>
     <progress max={b.total} value={b.done}/>
     <div><button class="link" disabled={b.stage==='write'} onClick={skipBatch}>Пропустить</button>
       <button class="link" onClick={stopBatch}>Остановить</button></div>
   </aside>;
   const r=T.result;
   return r && <aside class="pl-progress" role="status">
-    <b>{r.stopped?'Очередь остановлена':'Проверка завершена'}</b>
-    <p>Скачано · {r.saved}　Уже было · {r.exists}　Осталось · {r.failed.length}</p>
-    {(r.saved+r.exists)>0 && <p>Записи собраны в «Медиатека → Альбомы».</p>}
+    <b>{r.stopped?'Остановлено, проверено '+r.done+' из '+r.total:'Проверил '+tracksWord(r.total)}</b>
+    {r.why && <p>{r.why}</p>}
+    <p>Скачано · {r.saved}<br/>Уже было на устройстве · {r.exists}<br/>Нет файла, который разрешено скачать · {r.none}
+      {r.failed.length>r.none && <><br/>Не проверено или с ошибкой · {r.failed.length-r.none}</>}</p>
+    {!!r.none && <p class="fine">Эти песни остались в «Треках» с пометкой «Онлайн». Если загрузишь свои файлы, они сами займут места в списке.</p>}
+    {!!r.none && <OwnFiles/>}
     {!!r.failed.length && <button class="link" onClick={()=>patch({keys:new Set(r.failed),filter:''})}>Выбрать оставшиеся</button>}
   </aside>;
 }
@@ -189,10 +198,10 @@ function Selection({onFiles,onSaved}) {
     {list.partial && <p class="pl-message">Доступна только часть списка. Проверь количество треков перед переносом.</p>}
     <div class="pl-actions">
       {!T.saved && <button class="btn main" disabled={off} onClick={saveSelected}><I.Migrate size={17}/>{all?'Перенести всё':'Перенести · '+T.keys.size}</button>}
-      <button class={'btn'+(T.saved?' main':'')} disabled={off} onClick={downloadSelected}><I.Download size={17}/>{all?'Скачать всё':'Скачать · '+T.keys.size}</button>
+      <button class={'btn'+(T.saved?' main':'')} disabled={off} onClick={downloadSelected}><I.Download size={17}/>{all?'Скачать разрешённые':'Скачать разрешённые · '+T.keys.size}</button>
       {T.saved && <button class="btn" disabled={off} onClick={()=>play()}><I.Play size={16}/>Слушать · {T.keys.size}</button>}
     </div>
-    {!T.busy && !T.result && <p class="fine pl-help">{!T.saved && 'Перенос сохранит список в «Онлайн». '}Скачивание ищет доступные файлы по исполнителю и названию. Перед сохранением прозвучит до 7 секунд каждой записи. Можно пропустить трек.</p>}
+    {!T.busy && !T.result && <p class="fine pl-help">{!T.saved && 'Перенос сохранит весь список в медиатеку. '}Скачиваются только записи, которые автор разрешил скачивать. У песен с больших лейблов таких почти не бывает, они играют онлайн. Каждая найденная запись сначала звучит до 7 секунд.</p>}
     <Message/><BatchStatus/>
     <label class="search"><I.Search size={18}/><input aria-label="Найти в плейлисте" type="search" value={T.filter} placeholder="Найти в плейлисте" onInput={e=>patch({filter:e.currentTarget.value})}/></label>
     <div class="head pl-select"><span>Выбрано {T.keys.size} из {list.tracks.length}</span>

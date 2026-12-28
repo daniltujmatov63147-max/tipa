@@ -12,7 +12,9 @@ import { norm, time } from './text.js';
 import { followed } from './news.js';
 import { artistId, artistGroups, countText, playsOf } from './catalog-tools.js';
 import { ArtistFace, ArtistCards, SortMenu, orderFor, ordered, JamendoAccess } from './catalog-ui.jsx';
-import { web } from './web-player.js';
+import { web, onWidget } from './web-player.js';
+import { onlineSongs, playSong } from './songs.js';
+import { songId } from './playlist-model.js';
 import { WebCover, WebNow, WebQueue, AppleAccess } from './web-ui.jsx';
 import { stepIndex } from './online-plan.js';
 import { OnlineVisual } from './online-visual.jsx';
@@ -37,9 +39,10 @@ import * as I from './icons.jsx';
 import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
 import { TransferTab } from './transfer-ui.jsx';
 import { T, showSaved, reset, openLink, resumeSpotify } from './transfer-state.js';
-import { nameFor, search, results, savedOnline } from './discovery.js';
+import { nameFor, search, results, savedOnline, listen } from './discovery.js';
 
 const { tracksWord } = A;
+onWidget(listen);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 if (IOS && STANDALONE) document.documentElement.dataset.app = 'ios';
@@ -86,7 +89,7 @@ function Panel({ id, on, tab, children }) {
 const openPage = (page) => go({ tab: route().tab, page });
 const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
 
-let ui = { now: false, words: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null, mood: false };
+let ui = { now: false, words: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null, song: null, mood: false };
 const show = (patch) => { ui = { ...ui, ...patch }; emit(); };
 const expand = value => {
   const p=web();
@@ -180,7 +183,7 @@ function Listen() {
       <section class="hero">
         {online ? <div class="now-scene"><OnlineVisual p={online} idle={ui.now || web()?.expanded} />{web() && <Poke />}</div> : <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) === 'wave') && <Ghost />}<Poke /></div>}
         {online ? <><h2>{online.track.title}</h2><p class="dim">{online.track.artist || 'Сейчас в плеере'}</p></>
-          : <><h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p></>}
+          : <><h2>Вся музыка</h2><p class="dim">{onlineSongs().length ? `${all.length} на устройстве, ещё ${onlineSongs().length} онлайн` : tracksWord(all.length)}</p></>}
         {web() ? <button class="btn main open-now" onClick={()=>expand(true)}><I.Disc size={20}/>Открыть плеер</button> : <PlayBar tracks={all} title="Вся музыка" />}
         <button class="search find" onClick={() => findMusic()}><I.Search size={20} />Найти музыку в сети</button>
         <button class="search find" onClick={() => openTransfer()}><I.Migrate size={20} />Перенести плейлист</button>
@@ -243,7 +246,7 @@ function groupBy(tracks, key) {
 const albumKey = (t) => norm(t.album);
 const inAlbumOrder = (a, b) => a.disc - b.disc || a.no - b.no || byTitle(a, b);
 
-const libView = { seg: 'tracks', q: '' };
+const libView = { seg: 'tracks', q: '', where: 'all' };
 const setLib = (p) => { Object.assign(libView, p); emit(); };
 
 function openTransfer(list, link) {
@@ -295,13 +298,71 @@ function LibraryTab() {
 }
 
 
+const WHERE = [['all', 'Все'], ['device', 'На устройстве'], ['online', 'Онлайн']];
 function Tracks({ all, hit }) {
-  const list = ordered(all.filter(t => hit(t.title, t.artist, t.album)), 'library');
+  const songs = onlineSongs(), where = songs.length ? libView.where : 'all';
+  const pool = where === 'device' ? all : where === 'online' ? songs : [...all, ...songs];
+  const list = ordered(pool.filter(t => hit(t.title, t.artist, t.album)), 'library');
+  const order = orderFor('library');
   return (
     <>
+      {songs.length > 0 && <div class="chips where" role="group" aria-label="Где лежит песня">{WHERE.map(([id, name]) => (
+        <button key={id} aria-pressed={where === id} onClick={() => setLib({ where: id })}>{name}</button>))}</div>}
       <div class="head small"><span>{tracksWord(list.length)}</span>
         <SortMenu scope="library" /></div>
-      {list.length ? <TrackList tracks={list} title="Медиатека" order={orderFor('library')} /> : <p class="none">Ничего не нашлось</p>}
+      {songs.length > 0 && <p class="fine where-count">{all.length} на устройстве, ещё {songs.length} онлайн</p>}
+      {!list.length ? <p class="none">Ничего не нашлось</p> : !songs.length ? <TrackList tracks={list} title="Медиатека" order={order} />
+        : <SongList list={list} title="Медиатека" order={order} />}
+    </>
+  );
+}
+
+// Файлы и онлайн-песни вместе: у каждой видно, где она.
+function SongList({ list, title, order }) {
+  return (
+    <ul class="rows">
+      <Lazy key={title + libView.where} items={list} render={(t) => {
+        const extra = trackNote(t, order), play = () => playSong(t, list, title);
+        if (!t.online) return <Row key={t.id} t={t} note={['На устройстве', extra].filter(Boolean).join(' · ')} onPlay={play} />;
+        const p = web(), on = p?.requested.key === t.id;
+        return (
+          <li key={t.id} class={`row ${on ? 'on' : ''}`}>
+            <button class="row-main" onClick={play}>
+              <Cover />
+              <span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span>
+                <small class="library-note">{['Онлайн', t.duration > 0 && time(t.duration)].filter(Boolean).join(' · ')}</small></span>
+              {on && <Bars live={p.playing} />}
+            </button>
+            <button class="icon" aria-label={`Действия: ${t.title}`} onClick={() => show({ song: t })}><I.More size={20} /></button>
+          </li>
+        );
+      }} />
+    </ul>
+  );
+}
+
+function SongMenu({ t }) {
+  if (!t) return null;
+  const act = (f) => () => { show({ song: null }); f(); };
+  const own = async (e) => {
+    const files = [...e.currentTarget.files];
+    e.currentTarget.value = '';
+    show({ song: null });
+    const r = await A.addFiles(files.slice(0, 1));
+    // Теги файла могут не совпасть с названием в списке, поэтому связываем напрямую.
+    if (r.ids?.[0]) updateTrack(r.ids[0], { song: songId(t), at: Date.now() });
+  };
+  const source = t.url || t.page;
+  return (
+    <>
+      <div class="menu-head"><Cover /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
+      <div class="menu">
+        <button onClick={act(() => playSong(t, [t], t.title))}>Слушать онлайн</button>
+        <label>Загрузить свой файл<input type="file" accept={ACCEPT} class="hidden-input" onChange={own} /></label>
+        <button onClick={act(() => findFile(t))}>Искать файл, который разрешено скачать</button>
+        {t.artist && <button onClick={act(() => openArtist(t.artist))}>Карточка артиста</button>}
+        {source && <a class="source-credit" href={source} target="_blank" rel="noopener noreferrer">Открыть оригинал<I.External size={16} /></a>}
+      </div>
     </>
   );
 }
@@ -338,12 +399,13 @@ function AlbumCover({ a, class: cls }) {
 }
 
 function Artists({ all, hit }) {
-  const items = [...all, ...savedOnline()].filter(t => hit(t.artist));
+  const items = [...all, ...onlineSongs()].filter(t => hit(t.artist));
   return <ArtistCards items={items} grid onArtist={openArtist}/>;
 }
 
 function Profile({ page }) {
   const all = library();
+  const songs = ordered(onlineSongs().filter(t => !t.entry && artistId(t) === page.id), 'artist');
   const items = [...all, ...results(), ...savedOnline()].filter(t => artistId(t) === page.id);
   const group = artistGroups(items)[0] || { name:page.name, id:page.id, tracks:[], albums:new Set() };
   const tracks = ordered(group.tracks.filter(t=>!t.source), 'artist');
@@ -356,7 +418,7 @@ function Profile({ page }) {
     <header class="page-head artist-profile">
       <ArtistFace group={group}/>
       <h1>{name}</h1>
-      <p>{[tracksWord(group.tracks.length),group.albums.size > 0 && 'Альбомов · ' + group.albums.size,plays > 0 && countText(plays)].filter(Boolean).join('  ·  ')}</p>
+      <p>{[tracksWord(group.tracks.length + songs.length),group.albums.size > 0 && 'Альбомов · ' + group.albums.size,plays > 0 && countText(plays)].filter(Boolean).join('  ·  ')}</p>
       <div class="playbar">
         <button class="btn main" onClick={()=>findMusic(name)}><I.Search size={17}/>Найти треки</button>
         <button class="btn" aria-pressed={follows} onClick={()=>follows ? A.unfollow(name) : A.follow(name)}>{follows ? 'Отписаться' : 'Подписаться'}</button>
@@ -366,6 +428,10 @@ function Profile({ page }) {
       <div class="head small"><span>На устройстве · {tracks.length}</span><SortMenu scope="artist"/></div>
       <PlayBar tracks={tracks} title={name} />
       <TrackList tracks={tracks} title={name} order={orderFor('artist')} />
+    </>}
+    {songs.length > 0 && <>
+      <div class="head small"><span>Из плейлистов · {songs.length}</span></div>
+      <SongList list={songs} title={name} />
     </>}
     {online.length > 0 && <>
       <div class="head small"><span>Онлайн · {online.length}</span><SortMenu scope="profile"/></div>
@@ -906,7 +972,7 @@ function Install({ onSkip }) {
 function App() {
   useStore();
   const [skip, setSkip] = useState(false);
-  const last = { menu: useLast(ui.menu), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu) };
+  const last = { menu: useLast(ui.menu), song: useLast(ui.song), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu) };
   if (IOS && !STANDALONE && !skip) return <Install onSkip={() => setSkip(true)} />;
   if (!S.ready) return null;
   return <Shell last={last} />;
@@ -956,6 +1022,7 @@ function Shell({ last }) {
       <Sheet open={ui.eq} onClose={() => show({ eq: false })} title="Эквалайзер"><div class="sheet-body" data-scroll><h2>Эквалайзер</h2><Equalizer /></div></Sheet>
       <Sheet open={!!ui.fill} onClose={close('fill')} title="Добавить треки" bare><div class="sheet-body" data-scroll><Fill id={last.fill} /></div></Sheet>
       <Sheet open={!!ui.menu} onClose={close('menu')} title="Действия с треком"><div class="sheet-body" data-scroll><TrackMenu m={last.menu} /></div></Sheet>
+      <Sheet open={!!ui.song} onClose={close('song')} title="Действия с песней"><div class="sheet-body" data-scroll><SongMenu t={last.song} /></div></Sheet>
       <Sheet open={!!ui.albumMenu} onClose={close('albumMenu')} title="Действия с альбомом"><div class="sheet-body" data-scroll><AlbumMenu key={last.albumMenu} id={last.albumMenu} /></div></Sheet>
       <Sheet open={!!ui.pick} onClose={close('pick')} title="Добавить в альбом"><div class="sheet-body" data-scroll><PickAlbum id={last.pick} /></div></Sheet>
       <Sheet open={!!ui.edit} onClose={close('edit')} title="Изменить трек"><div class="sheet-body" data-scroll><EditTrack key={last.edit} id={last.edit} /></div></Sheet>

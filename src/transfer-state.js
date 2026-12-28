@@ -1,4 +1,4 @@
-import { S, emit, toast } from './store.js';
+import { S, emit, toast, changed, forgetHere, saveKv } from './store.js';
 import * as db from './db.js';
 import { parsePlaylist, parseTrackList, LIST_TEXT_LIMIT } from './playlist-input.js';
 import { parsePlaylistHtml } from './playlist-html.js';
@@ -71,8 +71,10 @@ export async function saveSelected() {
     const next=[item,...S.playlists.filter(x=>x.id!==item.id)];
     await db.put('kv','playlists',next);
     S.playlists=next;
+    if (S.gone.includes(item.id)) { S.gone=S.gone.filter(k=>k!==item.id);saveKv('gone'); }
+    changed();
     const n=item.tracks.length-(prev?.tracks.length||0);
-    patch({notice:n ? 'Добавлено в «Медиатека → Онлайн» · '+n+'. В плейлисте '+item.tracks.length+'.' : 'Плейлист уже в медиатеке. Повторов нет.', error:''});
+    patch({notice:n ? 'Добавлено в медиатеку · '+n+'. В плейлисте '+item.tracks.length+'.' : 'Плейлист уже в медиатеке. Повторов нет.', error:''});
   } catch (e) { patch({error:e.message?.startsWith('В плейлисте') ? e.message : 'Не удалось сохранить плейлист. Проверь свободное место.'}); }
   finally {lock('');}
 }
@@ -86,6 +88,8 @@ export async function removeSaved() {
     const next=S.playlists.filter(x=>x.id!==list.id);
     await db.put('kv','playlists',next);
     S.playlists=next;
+    forgetHere(list.id);
+    changed();
     lock('');
     reset();
     toast('Плейлист удалён');
