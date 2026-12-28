@@ -94,11 +94,11 @@ function Listen() {
   return (
     <>
       <h1 class="sr">Слушать</h1>
-      <button class="hero" onClick={() => player.play(ids(all), { title: 'Вся музыка', shuffle: true })}>
-        <span class="stage"><Wave idle={ui.now} /><Ghost /></span>
-        <span class="hero-text"><b>Умный шаффл</b><span>{tracksWord(all.length)} из твоей медиатеки</span></span>
-        <span class="hero-play"><I.Play size={26} /></span>
-      </button>
+      <section class="hero">
+        <div class="stage"><Wave idle={ui.now} /><Ghost /></div>
+        <h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p>
+        <PlayBar tracks={all} title="Вся музыка" />
+      </section>
       <Shelf title="Любимое" tracks={liked} />
       <Shelf title="Часто слушаешь" tracks={often} />
       <Shelf title="Давно не включал" tracks={old} />
@@ -327,6 +327,10 @@ function Settings() {
       <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в iPhone']]} />
       <h2>Цвет приложения</h2>
       <Segments label="Цвет приложения" value={S.tint} onChange={A.setTint} options={[['cover', 'По обложке трека'], ['own', 'Всегда Hollow']]} />
+      <h2>Анимации</h2>
+      <div class="card"><label class="switch-row"><span>Убрать анимации</span>
+        <input type="checkbox" role="switch" checked={S.still} onChange={(e) => A.setStill(e.currentTarget.checked)} aria-label="Убрать анимации" /></label></div>
+      <p class="plain dim">Пропадут волна, прыгающее свечение и плавные переходы. Телефон будет меньше греться.</p>
       <h2>Эквалайзер</h2>
       <Equalizer />
       <h2>Музыка на телефоне</h2>
@@ -426,7 +430,7 @@ function Now() {
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
       <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /></span>}</div>
-      <Wave />
+      <Wave idle={ui.eq || ui.queue} />
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
       <p class="why">{(S.shuffle && item?.reason) || '\u00a0'}</p>
@@ -639,7 +643,7 @@ function App() {
       <Sheet open={ui.now && !!current()} onClose={() => show({ now: false })} title="Сейчас играет" full><Now /></Sheet>
       <Sheet open={ui.queue} onClose={() => show({ queue: false })} title="Очередь"><div class="sheet-body" data-scroll><QueueView /></div></Sheet>
       <Sheet open={ui.eq} onClose={() => show({ eq: false })} title="Эквалайзер"><div class="sheet-body" data-scroll><h2>Эквалайзер</h2><Equalizer /></div></Sheet>
-      <Sheet open={!!ui.fill} onClose={close('fill')} title="Добавить треки"><div class="sheet-body" data-scroll><Fill id={last.fill} /></div></Sheet>
+      <Sheet open={!!ui.fill} onClose={close('fill')} title="Добавить треки" bare><div class="sheet-body" data-scroll><Fill id={last.fill} /></div></Sheet>
       <Sheet open={!!ui.menu} onClose={close('menu')} title="Действия с треком"><div class="sheet-body" data-scroll><TrackMenu m={last.menu} /></div></Sheet>
       <Sheet open={!!ui.albumMenu} onClose={close('albumMenu')} title="Действия с альбомом"><div class="sheet-body" data-scroll><AlbumMenu key={last.albumMenu} id={last.albumMenu} /></div></Sheet>
       <Sheet open={!!ui.pick} onClose={close('pick')} title="Добавить в альбом"><div class="sheet-body" data-scroll><PickAlbum id={last.pick} /></div></Sheet>

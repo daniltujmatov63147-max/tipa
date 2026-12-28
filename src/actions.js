@@ -74,6 +74,12 @@ export function setTint(tint) {
   emit();
 }
 
+export function setStill(still) {
+  S.still = still;
+  saveKv('still');
+  emit();
+}
+
 let eqTimer;
 export function setEq(patch) {
   S.eq = { ...S.eq, ...patch };

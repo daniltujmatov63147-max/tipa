@@ -21,6 +21,7 @@ export function toneOf(color) {
 
 export function applyTheme() {
   if (!S.ready) return;
+  root.toggleAttribute('data-still', S.still);
   const dark = S.theme === 'dark' || (S.theme === 'system' && systemDark.matches);
   const t = current();
   const { h, k } = (S.tint === 'cover' && t?.cover && toneOf(t.color)) || { h: OWN[dark ? 'dark' : 'light'], k: 1 };

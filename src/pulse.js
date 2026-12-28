@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import { S, current } from './store.js';
-import { inTurn } from './eq.js';
+import { inParts, inTurn } from './eq.js';
 import { audio } from './player.js';
 
 /*
@@ -16,14 +16,15 @@ const RATES = [16000, 44100]; // старые версии iOS не приним
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const at = (sorted, p) => sorted[Math.floor((sorted.length - 1) * p)] || 0;
 
-function levels(samples, rate, n) {
+async function levels(samples, rate, n) {
   const edge = (i) => Math.floor((i * rate) / FPS); // без округления шага, иначе к концу трека анимация отстанет
   const power = new Float32Array(n + 2);
-  for (let i = 0; i < n; i++) {
-    let sum = 0;
-    for (let j = edge(i), end = edge(i + 1); j < end; j++) sum += samples[j] * samples[j];
-    power[i + 1] = (sum * FPS) / rate;
-  }
+  await inParts(edge(n), (from, to) => {
+    for (let j = from, i = Math.floor((from * FPS) / rate); j < to; j++) {
+      while (j >= edge(i + 1)) i++;
+      power[i + 1] += (samples[j] * samples[j] * FPS) / rate;
+    }
+  });
   // Соседние замеры сглаживают рябь: период баса длиннее одного замера.
   const level = new Float32Array(n);
   for (let i = 0; i < n; i++) level[i] = Math.sqrt((power[i] + 2 * power[i + 1] + power[i + 2]) / 4);
@@ -45,9 +46,9 @@ function hits(level) {
   return raw.map((h) => (tail = Math.max(clamp(h * k), tail * 0.86)));
 }
 
-export function features(low, mid, high, rate) {
+export async function features(low, mid, high, rate) {
   const n = Math.floor((low.length * FPS) / rate);
-  const [b, m, h] = [low, mid, high].map((s) => levels(s, rate, n));
+  const b = await levels(low, rate, n), m = await levels(mid, rate, n), h = await levels(high, rate, n);
   const kick = hits(b), snap = hits(h);
   const out = new Uint8Array(n * N);
   for (let i = 0; i < n; i++) {

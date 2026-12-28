@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { coverUrl, S, subscribe } from './store.js';
 import { onPulse, KICK } from './pulse.js';
+import { Close } from './icons.jsx';
 import { createWave } from './wave.js';
 import { tone } from './theme.js';
 
@@ -17,7 +18,10 @@ export function useStore() {
 // Призрак, свечение которого подпрыгивает от баса.
 export function Ghost({ class: cls = '' }) {
   const ref = useRef();
-  useEffect(() => onPulse((level) => ref.current?.style.setProperty('--b', level(KICK).toFixed(3))), []);
+  useEffect(() => {
+    if (S.still) { ref.current.style.removeProperty('--b'); return; }
+    return onPulse((level) => ref.current?.style.setProperty('--b', level(KICK).toFixed(3)));
+  }, [S.still]);
   return (
     <span class={`ghost ${cls}`} ref={ref} aria-hidden="true">
       <img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} />
@@ -26,18 +30,17 @@ export function Ghost({ class: cls = '' }) {
   );
 }
 
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-const silent = () => 0;
 
 // Волна, нарисованная из звука трека. idle: её сейчас закрывает другой экран.
 export function Wave({ class: cls = '', idle }) {
   const ref = useRef();
   useEffect(() => {
-    if (idle) return;
+    if (idle || S.still) return;
     const wave = createWave(ref.current.lastChild, ref.current.firstChild, tone);
-    const off = onPulse((level, dt) => wave.draw(still.matches ? silent : level, dt));
+    const off = onPulse((level, dt) => wave.draw(level, dt));
     return () => { off(); wave.stop(); };
-  }, [idle]);
+  }, [idle, S.still]);
+  if (S.still) return null;
   return <span class={`wave ${cls}`} ref={ref} aria-hidden="true"><canvas class="halo" /><canvas /></span>;
 }
 
@@ -73,7 +76,7 @@ export function Lazy({ items, step = 60, render }) {
 }
 
 // Перетаскивание листа вниз: следует за пальцем, решение по скорости и направлению.
-export function useDismiss(onClose) {
+export function useDismiss(onClose, mounted) {
   const ref = useRef();
   const g = useRef(null);
   const down = (e) => {
@@ -108,13 +111,24 @@ export function useDismiss(onClose) {
     el.style.transform = '';
     if (close) onClose();
   };
+  // Без этого iPhone принимает движение вниз за прокрутку листа и отбирает жест: лист не закрыть.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const hold = (e) => {
+      const s = g.current, t = e.touches[0];
+      if (s && e.cancelable && (s.on || (t.clientY > s.y && t.clientY - s.y >= Math.abs(t.clientX - s.x)))) e.preventDefault();
+    };
+    el.addEventListener('touchmove', hold, { passive: false });
+    return () => el.removeEventListener('touchmove', hold);
+  }, [mounted]);
   return { ref, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up };
 }
 
-export function Sheet({ open, onClose, title, children, full }) {
+export function Sheet({ open, onClose, title, children, full, bare }) {
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
-  const drag = useDismiss(onClose);
+  const drag = useDismiss(onClose, mounted);
   useEffect(() => {
     if (open) {
       setMounted(true);
@@ -122,7 +136,7 @@ export function Sheet({ open, onClose, title, children, full }) {
       return () => clearTimeout(r);
     }
     setShown(false);
-    const t = setTimeout(() => setMounted(false), 380);
+    const t = setTimeout(() => setMounted(false), S.still ? 0 : 380);
     return () => clearTimeout(t);
   }, [open]);
   useEffect(() => {
@@ -136,9 +150,11 @@ export function Sheet({ open, onClose, title, children, full }) {
   if (!mounted) return null;
   return (
     <div class={`sheet-wrap ${shown ? 'shown' : ''}`}>
-      <div class="scrim" onClick={onClose} />
+      {/* touchend надёжнее click: iPhone отменяет click, если экран успел измениться под пальцем. */}
+      <div class="scrim" onClick={onClose} onTouchEnd={(e) => { if (e.cancelable) e.preventDefault(); onClose(); }} />
       <section class={`sheet ${full ? 'full' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} {...drag}>
-        <div class="grab" />
+        {!full && <div class="grab" />}
+        {!full && !bare && <button class="icon sheet-x" aria-label="Закрыть" onClick={onClose}><Close size={20} /></button>}
         {children}
       </section>
     </div>

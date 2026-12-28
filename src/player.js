@@ -34,7 +34,7 @@ function prepare(id) {
     if (!blob) throw new Error('missing');
     if (sig) {
       const gains = S.eq.gains;
-      blob = await inTurn(() => (entry.dead ? blob : renderEq(blob, gains))).catch(() => {
+      blob = await inTurn(() => (entry.dead ? blob : renderEq(blob, gains, () => !entry.dead))).catch(() => {
         toast('К этому треку эквалайзер не применился');
         return blob;
       });

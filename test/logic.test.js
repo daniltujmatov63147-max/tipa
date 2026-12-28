@@ -62,8 +62,8 @@ test('мелочи', () => {
   for (const s of ['Drift', 'AC/DC', 'Tyler, The Creator']) assert.equal(mainArtist(s), s);
 });
 
-test('WAV не клиппует при перегрузе', () => {
-  const buf = encodeWav([Float32Array.of(0, 2, -2), Float32Array.of(0, 1, -1)], 44100);
+test('WAV не клиппует при перегрузе', async () => {
+  const buf = await encodeWav([Float32Array.of(0, 2, -2), Float32Array.of(0, 1, -1)], 44100);
   assert.equal(buf.byteLength, 44 + 12);
   assert.deepEqual([...new Int16Array(buf, 44)], [0, 0, 32767, 16383, -32767, -16383]);
 });
