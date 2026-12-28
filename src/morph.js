@@ -24,7 +24,7 @@ export function createMorph(el) {
     const m = mini(), at = m?.getBoundingClientRect(), k = el.querySelector('.now-cover'), pic = k?.querySelector('.cover');
     const style = k?.style.transform;
     if (k) k.style.transform = '';
-    const f = el.getBoundingClientRect(), small = m?.querySelector('.cover').getBoundingClientRect(), big = pic?.getBoundingClientRect();
+    const f = el.getBoundingClientRect(), small = m?.querySelector('.cover')?.getBoundingClientRect(), big = pic?.getBoundingClientRect();
     if (k) k.style.transform = style;
     box = {
       f, k, r: m ? parseFloat(getComputedStyle(m).borderTopLeftRadius) || 0 : 30,

@@ -1,7 +1,8 @@
+import { embedFromLink } from './playlist-model.js';
 import { searchApple, appleLink, deezerLink } from './search-catalog.js';
 import { searchCommons } from './search-commons.js';
 import { searchArchive } from './search-archive.js';
-import { searchAudius } from './search-audius.js';
+import { searchAudius, validAudiusStream } from './search-audius.js';
 
 import { searchLoc, locURL, validLoc } from './search-loc.js';
 import { searchFreePD, freePDURL, validFreePD } from './search-freepd.js';
@@ -9,7 +10,7 @@ import { searchOpenverse, openverseURL, validOpenverse } from './search-openvers
 import { searchJamendo, jamendoURL, validJamendo, jamendoId } from './search-jamendo.js';
 
 export const available = key => key !== 'jamendo' || !!jamendoId();
-export const LABELS = { local: 'Мой файл', freepd: 'FreePD', loc: 'National Jukebox', openverse: 'Openverse', jamendo: 'Jamendo', apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
+export const LABELS = { spotify:'Spotify', youtube:'YouTube Music', soundcloud:'SoundCloud', local: 'Мой файл', freepd: 'FreePD', loc: 'National Jukebox', openverse: 'Openverse', jamendo: 'Jamendo', apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
 const providers = { apple: searchApple, audius: searchAudius, jamendo: searchJamendo, archive: searchArchive, commons: searchCommons, openverse: searchOpenverse, freepd: searchFreePD, loc: searchLoc };
 export const SOURCES = Object.keys(providers);
 export const FILES = SOURCES.filter(k => !['apple', 'audius'].includes(k));
@@ -49,12 +50,18 @@ export function validTrack(t) {
     case 'jamendo': return validJamendo(t);
     case 'commons': return validURL(t.page, /^commons\.wikimedia\.org$/, /^\/wiki\/File:/) && downloadable(t);
     case 'archive': return validURL(t.page, /^archive\.org$/, /^\/details\//) && downloadable(t);
+    case 'spotify':
+    case 'youtube':
+    case 'soundcloud': {
+      const expected = embedFromLink({...t,url:t.page});
+      return t.kind === 'embed' && !t.download && expected?.id === t.id && expected.stream === t.stream;
+    }
     case 'apple':
     case 'deezer': {
       const item = (t.source === 'apple' ? appleLink : deezerLink)(t.page);
       return t.kind === 'embed' && !t.download && item?.id === t.id && item.stream === t.stream;
     }
-    case 'audius': return t.kind === 'embed' && !t.download &&
+    case 'audius': return validAudiusStream(t) || t.kind === 'embed' && !t.download &&
       validURL(t.page, /^audius\.co$/, /^\//) && validURL(t.stream, /^audius\.co$/, /^\/embed\/track\/[\w-]+\/?$/);
     default: return false;
   }
@@ -70,9 +77,12 @@ export function pasted(query) {
 // запрос, чтобы при медленной сети его результаты не затёрли новый поиск.
 export function createSearch(catalogs = providers, timeout = 18000) {
   let active;
-  return (q, keys, onResult) => {
+  return (q, keys, onResult, signal) => {
     active?.abort();
     const search = active = new AbortController();
+    if (signal?.aborted) return Promise.resolve([]);
+    const stop = () => search.abort();
+    signal?.addEventListener('abort',stop,{once:true});
     return Promise.all(keys.map(async (source) => {
       const controller = new AbortController();
       const abort = () => controller.abort();
@@ -86,7 +96,7 @@ export function createSearch(catalogs = providers, timeout = 18000) {
       } catch { error = true; }
       finally { clearTimeout(timer); search.signal.removeEventListener('abort', abort); }
       if (!search.signal.aborted) onResult(source, { tracks, error });
-    }));
+    })).finally(()=>signal?.removeEventListener('abort',stop));
   };
 }
 

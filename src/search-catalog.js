@@ -59,6 +59,19 @@ export async function searchApple(query, signal) {
   if (!term) return [];
   const country = navigator.language?.match(/-([a-z]{2})$/i)?.[1].toUpperCase() || 'US';
   const params = new URLSearchParams({ term, country, media: 'music', entity: 'song', limit: '20', callback: 'hollowSongs' });
+  return appleRows('search',params,signal);
+}
+
+export async function lookupApple(track,signal) {
+  const song=appleLink(track?.page);
+  if (!song || song.id!==track.id) return null;
+  const country=new URL(song.page).pathname.split('/')[1].toUpperCase();
+  const params=new URLSearchParams({country,id:song.id.slice(6),entity:'song',callback:'hollowSongs'});
+  return (await appleRows('lookup',params,signal)).find(x=>x.id===song.id) || null;
+}
+
+async function appleRows(path,params,signal) {
+  if (signal?.aborted) throw new DOMException('Поиск отменён','AbortError');
   const rows = await new Promise((resolve, reject) => {
     const frame = document.createElement('iframe');
     frame.hidden = true;
@@ -82,7 +95,7 @@ export async function searchApple(query, signal) {
     window.addEventListener('message', receive);
     frame.srcdoc = '<script>function hollowSongs(data){parent.postMessage({catalog:"apple",rows:data?.results},"*")}' +
       'const s=document.createElement("script");s.onerror=()=>hollowSongs(null);s.referrerPolicy="no-referrer";' +
-      's.src="https://itunes.apple.com/search?' + params + '";document.head.append(s);<\/script>';
+      's.src="https://itunes.apple.com/' + path + '?' + params + '";document.head.append(s);<\/script>';
     document.body.append(frame);
   });
   return songs(rows);

@@ -309,6 +309,7 @@ export function pauseForOnline() {
 
 export function toggle() {
   if (!current()) return;
+  S.onlinePlayer?.close();
   if (wanted || S.playing) { wanted = false; audio.pause(); S.playing = false; emit(); saveSession(); return; }
   if (loadedKey !== S.queue[S.qi].key) { start(S.position); return; }
   wanted = true;
@@ -507,7 +508,7 @@ const tick = () => tickers.forEach((f) => f());
 
 const ms = navigator.mediaSession;
 async function setMetadata() {
-  if (!ms) return;
+  if (!ms || S.onlinePlayer) return;
   const t = current();
   if (!t) { ms.metadata = null; return; }
   const base = { title: t.title, artist: t.artist || 'Неизвестный исполнитель', album: t.album };
@@ -518,26 +519,35 @@ async function setMetadata() {
   if (!blob) return;
   const r = new FileReader();
   r.onload = () => {
-    if (current()?.id === t.id) ms.metadata = new MediaMetadata({ ...base, artwork: [{ src: r.result, sizes: '600x600', type: 'image/jpeg' }] });
+    if (!S.onlinePlayer && current()?.id === t.id) ms.metadata = new MediaMetadata({ ...base, artwork: [{ src: r.result, sizes: '600x600', type: 'image/jpeg' }] });
   };
   r.readAsDataURL(blob);
 }
 function positionState() {
+  if (S.onlinePlayer) return;
   try {
     if (S.duration) ms?.setPositionState({ duration: S.duration, position: Math.min(S.position, S.duration), playbackRate: 1 });
   } catch { /* не поддерживается */ }
 }
 // iOS забывает обработчики, заданные до начала звука, и рисует вместо них ±10 секунд. Поэтому задаём их при каждом старте.
-function lockButtons() {
+export function lockButtons() {
   if (!ms) return;
   const on = (a, f) => { try { ms.setActionHandler(a, f); } catch { /* не поддерживается */ } };
   on('seekbackward', null);
   on('seekforward', null);
-  on('play', () => { if (!wanted || audio.paused) { wanted = false; S.playing = false; toggle(); } });
-  on('pause', () => { if (wanted || S.playing) toggle(); });
-  on('nexttrack', next);
-  on('previoustrack', prev);
-  on('seekto', (e) => seek(e.seekTime));
+  const route=fn=>event=>{
+    const p=S.onlinePlayer;
+    if (p) { if (p.native) fn(p,event);return; }
+    fn(null,event);
+  };
+  on('play', route(p=>{
+    if (p) { if (!p.playing && !p.loading) p.toggle();return; }
+    if (!wanted || audio.paused) { wanted=false;S.playing=false;toggle(); }
+  }));
+  on('pause',route(p=>{ if (p ? p.playing : wanted || S.playing) p ? p.toggle() : toggle(); }));
+  on('nexttrack',route(p=>p ? p.next() : next()));
+  on('previoustrack',route(p=>p ? p.prev() : prev()));
+  on('seekto',route((p,e)=>p ? p.seek(e.seekTime) : seek(e.seekTime)));
 }
 lockButtons();
 export { setMetadata as refreshMetadata };

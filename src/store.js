@@ -5,6 +5,7 @@ export const S = {
   ready: false,
   tracks: new Map(),
   onlineTracks: [],  // Ссылки хранятся отдельно, чтобы не смешать их с локальной очередью.
+  playlists: [],
   onlineStats: {}, sortOrders: {},
   albums: [],
   eq: { on: false, gains: [0, 0, 0, 0, 0, 0, 0] },
@@ -12,7 +13,7 @@ export const S = {
   tint: 'cover', // цвет приложения: 'cover' по обложке трека, 'own' всегда свой
   still: false, // без анимаций
   look: 'auto', // анимация музыки: gramophone, cassette, pixels, wave или auto (по году трека)
-  tabs: ['listen', 'library', 'news', 'settings'], // порядок вкладок, диджей всегда посередине
+  tabs: ['listen', 'library', 'transfer', 'news', 'settings'], // DJ занимает третье место
   volume: 1,
   news: { follow: [], muted: [], unseen: [] }, // на кого подписан и что ещё не видел
   feed: { stories: [], storiesAt: 0, artists: {}, own: {}, recs: [], asked: [] },
@@ -57,11 +58,12 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, playlists] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders','playlists'].map((k) => db.get('kv', k)),
   ]);
   if (onlineStats && typeof onlineStats === 'object') S.onlineStats = onlineStats;
   if (sortOrders && typeof sortOrders === 'object') S.sortOrders = sortOrders;
+  if (Array.isArray(playlists)) S.playlists = playlists.filter(x=>x?.id && Array.isArray(x.tracks));
   if (Array.isArray(online)) S.onlineTracks = online;
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);
@@ -73,7 +75,11 @@ export async function load() {
   S.hintOff = !!hintOff;
   if (volume >= 0) S.volume = volume;
   if (['wave', 'pixels', 'cassette', 'gramophone', 'auto'].includes(look)) S.look = look;
-  if (tabs?.length === 4 && S.tabs.every((x) => tabs.includes(x))) S.tabs = tabs;
+  if (Array.isArray(tabs)) {
+    const next = tabs.slice();
+    if (next.length === 4 && !next.includes('transfer')) next.splice(next.indexOf('library')+1, 0, 'transfer');
+    if (next.length === S.tabs.length && S.tabs.every(x=>next.includes(x))) S.tabs = next;
+  }
   // Системную «уменьшить движение» не слушаем: Данила просил анимации и там, где она включена. Выключатель в настройках.
   S.still = still ?? false;
   if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };

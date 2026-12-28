@@ -185,9 +185,10 @@ const silent = () => 0;
 // У прямой записи время останавливается вместе с плеером. У виджетов часов нет.
 export function ambientFrame(p, seconds) {
   const { audio, track } = p;
-  if (S.still || p.problem || (track.kind !== 'embed' &&
+  const widget = track.kind === 'embed' && !p.native;
+  if (S.still || p.problem || (!widget &&
     (!audio || audio.paused || audio.ended || audio.seeking || audio.readyState < 2))) return null;
-  const t = track.kind === 'embed' ? seconds : audio.currentTime;
+  const t = widget ? seconds : audio.currentTime;
   const lift = (x, phase) => 0.5 + 0.5 * Math.sin(x * 2.45 + phase + 0.75 * Math.cos(x * 1.53 + phase));
   const strength = [0.27,0.5,0.45,0.32];
   return {

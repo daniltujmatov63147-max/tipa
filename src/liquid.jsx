@@ -75,7 +75,7 @@ export function Segments({ label, value, options, onChange }) {
   );
 }
 
-/* Порядок вкладок: значок едет за пальцем, соседи расступаются. Диджей всегда посередине. */
+/* Порядок вкладок: значок едет за пальцем, соседи расступаются. Диджей занимает третье место. */
 export function TabOrder({ tabs, names, onChange }) {
   const box = useRef(), g = useRef(null), was = useRef(new Map());
   const slot = (i) => (i < 2 ? i : i + 1);
@@ -90,7 +90,7 @@ export function TabOrder({ tabs, names, onChange }) {
   }, [tabs.join()]);
   const shift = (id, to) => {
     const from = tabs.indexOf(id);
-    if (to < 0 || to > 3 || to === from) return;
+    if (to < 0 || to >= tabs.length || to === from) return;
     const next = tabs.filter((x) => x !== id);
     next.splice(to, 0, id);
     onChange(next);
@@ -107,7 +107,7 @@ export function TabOrder({ tabs, names, onChange }) {
     const el = cell(s.id), w = el.offsetWidth, room = box.current.clientWidth;
     s.at = Math.max(0, Math.min(room - w, s.x0 + e.clientX - s.px));
     el.style.transform = `translateX(${s.at - el.offsetLeft}px) scale(1.1)`;
-    const place = Math.round(s.at / (room / 5)), to = place === 2 ? -1 : place > 2 ? place - 1 : place;
+    const place = Math.round(s.at / (room / (tabs.length + 1))), to = place === 2 ? -1 : place > 2 ? place - 1 : place;
     if (to >= 0 && to !== tabs.indexOf(s.id)) shift(s.id, to);
   };
   const up = () => {
@@ -124,7 +124,7 @@ export function TabOrder({ tabs, names, onChange }) {
     <div class="order" ref={box} data-nodrag>
       {tabs.map((id, i) => {
         const [, label, Icon] = names.find((n) => n[0] === id);
-        return <button key={id} type="button" data-id={id} style={{ gridColumn: slot(i) + 1 }} aria-label={`${label}, место ${i + 1} из 4. Стрелки меняют место`}
+        return <button key={id} type="button" data-id={id} style={{ gridColumn: slot(i) + 1 }} aria-label={`${label}, место ${i + 1} из ${tabs.length}. Стрелки меняют место`}
           onPointerDown={down(id)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(id)}><Icon />{label}</button>;
       })}
       <span class="dj-dot" aria-hidden="true">DJ</span>

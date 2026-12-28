@@ -20,7 +20,7 @@ function useScene(draw, idle, needBars, online) {
   useEffect(() => {
     if (idle || S.still) return;
     // У виджета площадки нет доступа к звуку. Его мотор медленно крутится вхолостую.
-    const speed = () => !online ? Number(S.playing) : online.track.kind === 'embed' ? 0.38
+    const speed = () => !online ? Number(S.playing) : online.track.kind === 'embed' && !online.native ? 0.38
       : Number(!online.audio?.paused && !online.audio?.ended && !online.problem && online.audio?.readyState >= 2);
     const el = ref.current, part = {}, m = { run: speed(), time: 0 };
     el.querySelectorAll('[data-p]').forEach((n) => { (part[n.dataset.p] ||= []).push(n); });

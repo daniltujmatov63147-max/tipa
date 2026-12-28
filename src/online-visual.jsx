@@ -6,7 +6,7 @@ import { Ghost, Wave } from './ui.jsx';
 // Дуга у самой записи показывает позицию в аудио. Внешний виджет закрыт для
 // измерений, поэтому у него только декоративная орбита без показаний прогресса.
 export function OnlineVisual({ p, compact = false, idle = false }) {
-  const ring = useRef(), look = lookOf(p?.track), embed = p?.track?.kind === 'embed';
+  const ring = useRef(), look = lookOf(p?.track), embed = p?.track?.kind === 'embed' && !p.native;
   const orbit = !S.still && (look === 'wave' || (look === 'pixels' && compact));
   useEffect(() => {
     if (!orbit || idle || !p?.audio || embed || !ring.current) return;

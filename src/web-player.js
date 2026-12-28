@@ -1,0 +1,298 @@
+import { S, emit, library, toast, saveKv, updateTrack } from './store.js';
+import * as db from './db.js';
+import * as local from './player.js';
+import { stopPreview } from './preview.js';
+import { createSearch, available, FILES, listened, fingerprint, validTrack, LABELS } from './search-core.js';
+import { refreshAudius } from './search-audius.js';
+import { queryFor, indexLocal, localCopy, playlistEntry } from './playlist-model.js';
+import { fullTrack, findRecording, setOrder, stepIndex } from './online-plan.js';
+import { attachMotion } from './online-motion.js';
+import { appleReady, createAppleAudio } from './apple-player.js';
+import { loudness } from './gain.js';
+import { artwork } from './catalog-tools.js';
+
+export const web = () => S.onlinePlayer?.native ? S.onlinePlayer : null;
+export const playable = t => fullTrack(t,appleReady());
+export const activeTrack = t => !!web() && [web().track.id,web().requested.id].includes(t.id);
+export const webName = p => p.track.deviceId ? 'На устройстве' : LABELS[p.track.source] || 'Hollow Music';
+const live = p => web()===p;
+let deck;
+const getDeck = () => {
+  // Один элемент на всю очередь. Повторно разрешать звук в Safari не нужно.
+  if (!deck) {
+    deck=new Audio();
+    deck.setAttribute('playsinline','');
+    deck.hidden=true;
+    document.body.append(deck);
+  }
+  return deck;
+};
+
+function release(p) {
+  p.controller.abort();
+  clearTimeout(p.timer);
+  p.motion?.stop();
+  if (p.audio) {
+    p.audio.pause();
+    p.audio.removeAttribute('src');
+    p.audio.removeAttribute?.('crossorigin');
+    p.audio.load();
+  }
+  if (p.blob) URL.revokeObjectURL(p.blob);
+}
+
+function stop(p) {
+  if (!live(p)) return;
+  S.onlinePlayer=null;
+  release(p);
+  local.lockButtons();
+  local.refreshMetadata();
+  emit();
+}
+
+function problem(p, message) {
+  if (!live(p) || p.problem) return;
+  clearTimeout(p.timer);
+  p.controller.abort();
+  p.hint='';
+  p.problem=message;
+  p.loading=p.playing=false;
+  p.audio?.pause();
+  p.motion?.stop();
+  // При автопереходе не останавливаем весь список из-за одного пропуска.
+  // После трёх ошибок ждём пользователя, исключая бесконечные повторы.
+  const next=stepIndex(p.session,1);
+  if (p.automatic && navigator.onLine && next>p.session.index && p.automatic<3) {
+    toast('«'+p.requested.title+'» недоступен. Перехожу к следующему треку.');
+    change(p.session,next,p.expanded,p.automatic+1);
+    return;
+  }
+  p.expanded=true;
+  emit();
+}
+
+function updateDuration(p) {
+  const d=p.audio?.duration;
+  if (Number.isFinite(d) && d>0) p.duration=d;
+}
+
+function timeState(p) {
+  const a=p.audio;
+  if (!a || !live(p)) return;
+  try {
+    if (p.duration>0) navigator.mediaSession?.setPositionState({duration:p.duration,
+      position:Math.min(p.duration,Math.max(0,a.currentTime)),playbackRate:1});
+  } catch {}
+}
+
+function displayMetadata(p) {
+  const ms=navigator.mediaSession;
+  if (!ms || !globalThis.MediaMetadata) return;
+  const t=p.track, art=artwork(t.art);
+  try {
+    ms.metadata=new MediaMetadata({title:t.title, artist:t.artist, album:t.album || p.session.title,
+      artwork:[{src:art || new URL('hollow-512.png',location.href).href}]});
+  } catch {}
+}
+
+function start(p) {
+  if (!live(p) || !p.audio || p.problem) return;
+  const a=p.audio;
+  if (a.ended) p.seek(0);
+  p.loading=true;
+  emit();
+  clearTimeout(p.timer);
+  p.timer=setTimeout(()=>{if (p.loading) problem(p,'Источник долго не отвечает. Повтори попытку или выбери другую запись.');},25000);
+  const attempt=++p.attempt;
+  const failed=e=>{
+    if (!live(p) || attempt!==p.attempt || p.problem) return;
+    if (e.name==='NotAllowedError' || e.name==='AbortError') {
+      clearTimeout(p.timer);
+      p.loading=p.playing=false;
+      p.hint='Нажми ▶, чтобы продолжить';
+      emit();
+    } else problem(p,p.apple?'Apple Music не открыл трек. Проверь подписку и доступ к записи.':'Запись недоступна. Попробуй другую версию.');
+  };
+  try { a.play().catch(failed); } catch (e) { failed(e); }
+}
+
+function bindAudio(p,track,url) {
+  if (!live(p)) return;
+  p.track=track;
+  p.duration=track.duration||0;
+  p.apple=track.source==='apple';
+  const a=p.audio=p.apple ? createAppleAudio(track) : getDeck();
+  p.volume();
+  if (!p.apple) attachMotion(p);
+  const on=(event,callback)=>a.addEventListener(event,()=>{ if (live(p) && !p.problem) callback(); },{signal:p.controller.signal});
+  let retried=false, last=0, heard=0, counted=false;
+  on('error',()=>{
+    if (!p.apple && !retried && a.crossOrigin==='anonymous') {
+      retried=true;
+      p.motion?.stop();
+      a.removeAttribute('crossorigin');
+      a.src=url;
+      start(p);
+      return;
+    }
+    problem(p,p.apple ? 'Полная версия недоступна. Проверь подключение Apple Music и подписку.' : 'Не удалось воспроизвести запись целиком. Проверь сеть или выбери другую версию.');
+  });
+  const duration=()=>{ updateDuration(p);timeState(p);emit(); };
+  on('loadedmetadata',duration);
+  on('durationchange',duration);
+  on('playing',()=>{
+    clearTimeout(p.timer);
+    p.loading=false;p.playing=true;p.hint='';
+    last=a.currentTime;
+    updateDuration(p);
+    local.lockButtons();
+    displayMetadata(p);
+    timeState(p);
+    emit();
+  });
+  on('pause',()=>{
+    if (a.ended) return;
+    p.playing=p.loading=false;
+    timeState(p);
+    emit();
+  });
+  on('seeked',()=>{last=a.currentTime;timeState(p);});
+  on('timeupdate',()=>{
+    const now=a.currentTime, dt=now-last;
+    last=now;
+    if (p.playing && !a.seeking && !a.muted && a.volume>0 && dt>0 && dt<=2) heard+=dt;
+    if (!p.heard && track.download && listened(a,track)) {
+      p.heard=fingerprint(track);
+      emit();
+    }
+    if (!counted && p.duration>0 && heard>=Math.min(240,p.duration/2)) {
+      counted=true;
+      if (track.deviceId) {
+        const t=S.tracks.get(track.deviceId);
+        if (t) updateTrack(t.id,{plays:(t.plays||0)+1,lastPlayed:Date.now()});
+      } else {
+        S.onlineStats[track.id]={plays:(S.onlineStats[track.id]?.plays||0)+1,lastPlayed:Date.now()};
+        saveKv('onlineStats');
+      }
+      emit();
+    }
+  });
+  on('ended',()=>{
+    if (track.download && listened(a,track)) p.heard=fingerprint(track);
+    p.playing=p.loading=false;
+    const i=stepIndex(p.session,1,true);
+    if (i<0) { heard=last=0;counted=false;timeState(p);emit();return; }
+    change(p.session,i,p.expanded,1);
+  });
+  if (!p.apple) a.src=url;
+  displayMetadata(p);
+  start(p);
+}
+
+// Проверяем только полные записи. Совпадения по одному названию недостаточно.
+async function resolve(p) {
+  const {requested:t,controller:{signal},session:s}=p;
+  const direct=playable(t);
+  const copy=t.deviceId ? S.tracks.get(t.deviceId) :
+    (!direct || !navigator.onLine ? localCopy(indexLocal(library()),t) : null);
+  if (copy) {
+    const blob=await db.get('files',copy.id);
+    if (!live(p) || p.problem) return;
+    if (blob) {
+      p.blob=URL.createObjectURL(blob);
+      bindAudio(p,playlistEntry(t,null,copy),p.blob);
+      return;
+    }
+  }
+  if (!navigator.onLine) return problem(p,'Нет сети. Открой скачанную запись в медиатеке.');
+  if (direct) return bindAudio(p,t,t.stream);
+  p.hint='Ищу полную запись…';
+  p.timer=setTimeout(()=>problem(p,'Поиск занял слишком много времени. Повтори попытку.'),16000);
+  const found=track=>{
+    if (!track || !live(p) || p.problem) return false;
+    clearTimeout(p.timer);
+    p.hint='';
+    bindAudio(p,track,track.stream);
+    return true;
+  };
+  if (t.source==='audius' && found(await refreshAudius(t,signal))) return;
+  if (!live(p) || p.problem) return;
+  if (found(findRecording([...s.candidates,...S.onlineTracks],t,appleReady()))) return;
+  if (t.artist && t.title) {
+    const search=createSearch(undefined,7500);
+    const keys=['audius',...FILES,...(appleReady()?['apple']:[])].filter(available);
+    const lookup=new AbortController();
+    const cancel=()=>lookup.abort();
+    signal.addEventListener('abort',cancel,{once:true});
+    try {
+      await search(queryFor(t),keys,(_,result)=>{
+        if (!p.audio && found(findRecording(result.tracks,t,appleReady()))) cancel();
+      },lookup.signal);
+    } finally { signal.removeEventListener('abort',cancel); }
+    if (p.audio || !live(p)) return;
+  }
+  problem(p,t.source==='apple' && !appleReady() ?
+    'Полная версия не найдена. Для Apple Music подключи подписку в настройках.' :
+    'Полной записи для плеера Hollow не нашлось. Можно выбрать другую версию.');
+}
+
+function change(s,i,expanded,automatic=0) {
+  if (i<0 || i>=s.order.length) return;
+  const prev=web();
+  if (prev) release(prev);
+  const t=s.list[s.order[i]];
+  s.index=i;
+  const p=S.onlinePlayer={
+    native:true,track:t,requested:t,session:s,expanded,automatic,loading:true,playing:false,
+    controller:new AbortController(),attempt:0,problem:'',hint:'',duration:t.duration||0,heard:'',
+    close:()=>stop(p),
+    toggle:()=>{
+      if (!live(p)) return;
+      if (p.problem) return change(s,s.index,true);
+      if (!p.audio) return;
+      p.automatic=0;
+      if (p.playing || !p.audio.paused) { p.attempt++;p.audio.pause();p.playing=p.loading=false;emit(); }
+      else start(p);
+    },
+    volume:()=>{
+      if (!p.audio) return;
+      try {p.audio.volume=loudness(S.volume);if (!p.apple) p.audio.muted=S.volume<=0;} catch {}
+    },
+    seek:sec=>{
+      if (!live(p) || !p.audio || !Number.isFinite(sec)) return;
+      try {p.audio.currentTime=Math.max(0,Math.min(sec,p.duration||sec));timeState(p);emit();}
+      catch {toast('Перемотка пока недоступна');}
+    },
+    prev:()=>{if (live(p)) {
+      const i=stepIndex(s,-1);
+      if (p.audio?.currentTime>4 || i<0) p.seek(0);else change(s,i,p.expanded);
+    }},
+    next:()=>{if (live(p)) change(s,stepIndex(s,1),p.expanded);},
+    jump:i=>{if (live(p)) change(s,i,p.expanded);},
+    shuffle:()=>{setOrder(s,!s.shuffle);emit();},
+    repeat:()=>{s.repeat=({off:'all',all:'one',one:'off'})[s.repeat];emit();},
+  };
+  emit();
+  resolve(p).catch(()=>problem(p,'Не удалось открыть полную запись. Выбери другую версию или повтори попытку.'));
+}
+
+// Сессия живёт отдельно от локального диджея и не меняет его очередь.
+export function playOnline(t,items=[t],title='Онлайн',playlist=false) {
+  if (!t || (!validTrack(t) && !['lookup','device'].includes(t.kind))) return;
+  if (activeTrack(t) && web().session.title===title && (!playlist || t.key===web().requested.key)) {
+    const p=web();
+    p.expanded=true;
+    if (!p.playing && !p.loading) p.toggle();
+    emit();return;
+  }
+  S.onlinePlayer?.close();
+  stopPreview();
+  local.pauseForOnline();
+  const match=!playlist && !playable(t) ? findRecording(items,t,appleReady()) : null;
+  const list=items.filter(x=>playable(x) || playlist && ['device','lookup','embed'].includes(x.kind));
+  if (!list.includes(t)) {
+    if (match) list[list.indexOf(match)]=t;
+    else list.unshift(t);
+  }
+  change({list,title,order:list.map((_,i)=>i),shuffle:false,repeat:'off',candidates:items},list.indexOf(t),true);
+}

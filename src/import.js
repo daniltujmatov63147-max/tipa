@@ -75,7 +75,7 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
         artist: tag(common.artist) || tag(common.albumartist) || sourceTrack?.artist || (title ? '' : guess.artist),
         ...(sourceTrack && { onlineId: sourceTrack.id, sourcePage: sourceTrack.page,
           onlineFile: ['openverse','commons'].includes(sourceTrack.source) ? sourceTrack.stream : '',
-          license: sourceTrack.license, licenseUrl: sourceTrack.licenseUrl, sourceArtist: sourceTrack.artist }),
+          license: sourceTrack.license, licenseUrl: sourceTrack.licenseUrl, sourceArtist: sourceTrack.artist, sourceTitle: sourceTrack.title }),
         album: tag(common.album) || sourceTrack?.album || '',
         genre: tag(common.genre?.[0]),
         no: common.track?.no || 0,

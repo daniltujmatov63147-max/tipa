@@ -108,6 +108,7 @@ export function setStill(still) {
 let volumeTimer;
 export function setVolume(volume, done) {
   S.volume = Math.max(0, Math.min(1, volume));
+  S.onlinePlayer?.volume?.();
   if (player.LIVE_VOLUME) player.applyVolume();
   clearTimeout(volumeTimer);
   volumeTimer = setTimeout(() => { saveKv('volume'); if (!player.LIVE_VOLUME) player.applyVolume(); }, done ? 0 : 250);

@@ -7,9 +7,20 @@ import { createSearch, available, heardSeconds, SOURCES, FILES, pasted, interlea
 
 import { otherQueries, matchQuality, wantedFromQuery } from './catalog-tools.js';
 import { fromFileName } from './text.js';
+import { lookupApple } from './search-catalog.js';
+import { deezer } from './news.js';
 import { attachMotion } from './online-motion.js';
 
-let generation = 0;
+let generation = 0, metadata;
+async function describe(t,signal) {
+  if (t.source==='apple') return lookupApple(t,signal);
+  if (t.source!=='deezer') return null;
+  const id=t.id.slice(7);
+  const x=await deezer('track/'+id);
+  if (String(x?.id)!==id || typeof x.title!=='string' || typeof x.artist?.name!=='string') return null;
+  return {...t,title:x.title.trim().slice(0,300),artist:x.artist.name.trim().slice(0,300),
+    duration:Number.isFinite(x.duration)?x.duration:0};
+}
 export const view = { text: '', query: '', filter: 'all', sources: [], groups: {}, pending: [], problem: '', recent: [], writing: false };
 const lookup = createSearch();
 const choose = filter => (filter === 'files' ? FILES : filter === 'all' ? SOURCES : [filter]).filter(available);
@@ -25,6 +36,7 @@ export function results() {
 
 export async function search(input, filter = 'all', shorter = '', wanted = null) {
   const turn = ++generation;
+  metadata?.abort();
   if (!available(filter)) filter = 'all';
   const q = input.trim().replace(/\s+/g, ' ');
   const link = pasted(q);
@@ -44,6 +56,17 @@ export async function search(input, filter = 'all', shorter = '', wanted = null)
     view.recent = [q, ...view.recent.filter(x => x !== q)].slice(0, 5);
   }
   emit();
+  if (link?.length && navigator.onLine) {
+    metadata=new AbortController();
+    try {
+      const song=await describe(link[0],metadata.signal);
+      if (turn===generation && validTrack(song)) {
+        view.groups[song.source]={tracks:[song]};
+        emit();
+      }
+    } catch { /* Сама ссылка работает и без данных о записи. */ }
+    if (turn!==generation) return;
+  }
   const alternate = !problem && !link && filter === 'files' ? otherQueries(q, shorter) : [];
   let active = [...view.pending];
   for (const term of [q, ...alternate]) {
@@ -96,6 +119,7 @@ export async function toggleSave(t) {
 function closePlayer() {
   const p = S.onlinePlayer;
   if (!p) return;
+  if (p.native) return p.close();
   S.onlinePlayer = null;
   p.motion?.stop();
   if (p.file) URL.revokeObjectURL(p.track.stream);
@@ -127,12 +151,12 @@ export function previewOwn(file) {
 }
 
 export function listen(t) {
-  if (validTrack(t)) startListening(t);
+  if (validTrack(t) && t.kind!=='stream') startListening(t);
 }
 
 function startListening(t, file) {
   const prev = S.onlinePlayer;
-  if (prev?.track.id === t.id && prev.track.stream === t.stream && !prev.problem) {
+  if (!prev?.native && prev?.track.id === t.id && prev.track.stream === t.stream && !prev.problem) {
     if (!prev.audio) return;
     if (prev.audio.paused) prev.audio.play().catch(() => playError(prev));
     else prev.audio.pause();
