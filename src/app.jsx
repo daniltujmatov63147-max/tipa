@@ -12,6 +12,8 @@ import { norm, time } from './text.js';
 import { artistKey } from './shuffle.js';
 import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
+import { Backdrop } from './backdrop.jsx';
+import { applyUpdate, resumeAfterUpdate, watchUpdates } from './update.js';
 import { Lyrics } from './lyrics.jsx';
 import { forgetLyrics, loadLyrics } from './lyrics.js';
 import { MOODS, learnMoods, moodOf } from './mood.js';
@@ -140,6 +142,7 @@ function Listen() {
   return (
     <>
       <h1 class="sr">Слушать</h1>
+      <Backdrop />
       <section class="hero">
         <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) === 'wave') && <Ghost />}</div>
         <h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p>
@@ -578,6 +581,7 @@ function Now() {
   if (!t) return null;
   return (
     <div class="now">
+      <Backdrop class="whole" />
       <div class="now-top"><button class="icon" aria-label="Свернуть" onClick={() => show({ now: false })}><I.Down /></button>
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
@@ -815,6 +819,7 @@ function Shell({ last }) {
       </div>
       <div class="dock">
         {wide && nav}
+        {S.update && <button class="glass update" onClick={applyUpdate}><span>Вышла новая версия</span><b>Обновить</b></button>}
         <Transfer />
         <OnlinePlayer />
         <Bar tab={r.tab} wide={wide} pages={pages}>{!wide && nav}</Bar>
@@ -847,14 +852,9 @@ addEventListener('keydown', (e) => {
 
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { refreshFeed(); startLink(); learnMoods(); player.applyVolume(); })
+  .then(() => { refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
-  const sw = navigator.serviceWorker, updating = !!sw?.controller;
-  sw?.register('sw.js').then((r) => {
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
-  }).catch(() => {});
-  // Новая версия включается сразу, если это не прервёт музыку или загрузку файлов.
-  sw?.addEventListener('controllerchange', () => { if (updating && !S.playing && !S.onlinePlayer && !S.transfer && !S.importing && !S.sync.get && !S.sync.give && !S.pair) location.reload(); });
+  watchUpdates();
 }
