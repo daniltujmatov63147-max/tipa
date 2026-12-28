@@ -1,0 +1,661 @@
+import { render } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import * as db from './db.js';
+import { S, emit, load, library, current, toast, saveKv, updateTrack, saveAlbum, deleteAlbum, dropCover } from './store.js';
+import * as player from './player.js';
+import * as A from './actions.js';
+import { squareImage } from './import.js';
+import { followed } from './news.js';
+import { BANDS, PRESETS, MAX_DB, MAX_SECONDS } from './eq.js';
+import { norm, time } from './text.js';
+import { artistKey } from './shuffle.js';
+import { mainArtist } from './text.js';
+import { useStore, Cover, TrackCover, Lazy, Sheet, trackColor } from './ui.jsx';
+import * as I from './icons.jsx';
+
+const { tracksWord } = A;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aiff';
+const byTitle = (a, b) => a.title.localeCompare(b.title, 'ru');
+const ids = (ts) => ts.map((t) => t.id);
+
+/* ---------- Навигация: страницы лежат в истории, поэтому работает свайп назад ---------- */
+
+const route = () => history.state?.route || { tab: 'listen' };
+const go = (r, replace) => { history[replace ? 'replaceState' : 'pushState']({ route: r }, ''); emit(); scrollTo(0, 0); };
+addEventListener('popstate', () => emit());
+const openPage = (page) => go({ tab: route().tab, page });
+const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
+
+let ui = { now: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null };
+const show = (patch) => { ui = { ...ui, ...patch }; emit(); };
+
+/* ---------- Общие части ---------- */
+
+function FileButton({ class: cls, children, albumId }) {
+  return (
+    <label class={cls}>
+      {children}
+      <input type="file" multiple accept={ACCEPT} class="hidden-input"
+        onChange={(e) => { A.addFiles(e.currentTarget.files, albumId); e.currentTarget.value = ''; }} />
+    </label>
+  );
+}
+
+function Row({ t, onPlay, menu, note }) {
+  const on = current()?.id === t.id;
+  return (
+    <li class={`row ${on ? 'on' : ''}`}>
+      <button class="row-main" onClick={onPlay}>
+        <TrackCover t={t} />
+        <span class="row-text">
+          <b>{t.title}</b>
+          <span>{t.artist || 'Неизвестный исполнитель'}{note && <i>{note}</i>}</span>
+        </span>
+        {on && <Bars live={S.playing} />}
+      </button>
+      <button class="icon" aria-label={`Действия: ${t.title}`} onClick={() => show({ menu: { id: t.id, ...menu } })}><I.More size={20} /></button>
+    </li>
+  );
+}
+const Bars = ({ live }) => <span class={`bars ${live ? 'live' : ''}`} aria-hidden="true"><i /><i /><i /></span>;
+
+function TrackList({ tracks, title, menu }) {
+  const all = ids(tracks);
+  return (
+    <ul class="rows">
+      <Lazy items={tracks} render={(t) => (
+        <Row key={t.id} t={t} menu={menu} onPlay={() => player.play(all, { startId: t.id, title })} />
+      )} />
+    </ul>
+  );
+}
+
+function PlayBar({ tracks, title }) {
+  if (!tracks.length) return null;
+  return (
+    <div class="playbar">
+      <button class="btn main" onClick={() => player.play(ids(tracks), { title, shuffle: true })}><I.Shuffle size={20} />Умный шаффл</button>
+      <button class="btn" onClick={() => player.play(ids(tracks), { title, shuffle: false })}><I.Play size={18} />По порядку</button>
+    </div>
+  );
+}
+
+/* ---------- Слушать ---------- */
+
+function Listen() {
+  const all = library();
+  if (!all.length) return <Empty />;
+  const old = all.filter((t) => t.lastPlayed && Date.now() - t.lastPlayed > 21 * 864e5).sort((a, b) => a.lastPlayed - b.lastPlayed);
+  const fresh = all.filter((t) => !t.plays && !t.skips);
+  const liked = all.filter((t) => t.liked);
+  const often = all.filter((t) => t.plays > 1).sort((a, b) => b.plays - a.plays);
+  return (
+    <>
+      <h1>Слушать</h1>
+      <button class="hero" onClick={() => player.play(ids(all), { title: 'Вся музыка', shuffle: true })}>
+        <span class={`hero-bars ${S.playing ? 'live' : ''}`} aria-hidden="true">{[62, 38, 84, 50, 100, 44, 72, 30, 56].map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</span>
+        <span class="hero-text"><b>Умный шаффл</b><span>По всей медиатеке, {tracksWord(all.length)}</span></span>
+        <span class="hero-play"><I.Play size={26} /></span>
+      </button>
+      <Shelf title="Любимое" tracks={liked} />
+      <Shelf title="Часто слушаешь" tracks={often} />
+      <Shelf title="Давно не включал" tracks={old} />
+      <Shelf title="Ещё не слушал" tracks={fresh} />
+    </>
+  );
+}
+
+function Shelf({ title, tracks }) {
+  if (!tracks.length) return null;
+  return (
+    <section>
+      <div class="head"><h2>{title}</h2>
+        <button class="link" onClick={() => player.play(ids(tracks), { title, shuffle: true })}>Включить</button></div>
+      <ul class="shelf">
+        {tracks.slice(0, 20).map((t) => (
+          <li key={t.id}><button onClick={() => player.play(ids(tracks), { startId: t.id, title })}>
+            <TrackCover t={t} /><b>{t.title}</b><span>{t.artist || 'Неизвестный'}</span>
+          </button></li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Empty() {
+  return (
+    <div class="empty">
+      <Mark />
+      <h1>Загрузи свою музыку</h1>
+      <p>Выбери аудиофайлы на телефоне, в iCloud Drive или на другом подключённом диске. Они сохранятся внутри приложения и будут играть без интернета.</p>
+      <FileButton class="btn main"><I.Plus size={20} />Выбрать файлы</FileButton>
+      <p class="fine">Подходят MP3, M4A, FLAC, WAV и AAC. Можно отметить сразу много файлов.</p>
+    </div>
+  );
+}
+const Mark = () => (
+  <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+    {[26, 26, 74, 26, 26].map((h, i) => <rect key={i} x={13 + i * 16} y="13" width="10" height={h} rx="5" />)}
+  </svg>
+);
+
+/* ---------- Медиатека ---------- */
+
+function groupBy(tracks, key) {
+  const m = new Map();
+  for (const t of tracks) { const k = key(t); if (k) m.has(k) ? m.get(k).push(t) : m.set(k, [t]); }
+  return m;
+}
+const albumKey = (t) => norm(t.album);
+const inAlbumOrder = (a, b) => a.disc - b.disc || a.no - b.no || byTitle(a, b);
+
+const libView = { seg: 'tracks', q: '', sort: 'added' };
+const setLib = (p) => { Object.assign(libView, p); emit(); };
+
+function LibraryTab() {
+  const { seg, q, sort } = libView;
+  const all = library();
+  if (!all.length && !S.albums.length) return <Empty />;
+  const nq = norm(q);
+  const hit = (...s) => !nq || norm(s.join(' ')).includes(nq);
+  return (
+    <>
+      <div class="head top"><h1>Медиатека</h1>
+        <FileButton class="icon solid"><I.Plus /><span class="sr">Добавить файлы</span></FileButton></div>
+      <label class="search"><I.Search size={20} />
+        <input type="search" placeholder="Трек, исполнитель, альбом" value={q} onInput={(e) => setLib({ q: e.currentTarget.value })} enterkeyhint="search" /></label>
+      <Segments value={seg} onChange={(v) => setLib({ seg: v })} options={[['tracks', 'Треки'], ['albums', 'Альбомы'], ['artists', 'Исполнители']]} />
+      {seg === 'tracks' && <Tracks all={all} hit={hit} sort={sort} />}
+      {seg === 'albums' && <Albums all={all} hit={hit} />}
+      {seg === 'artists' && <Artists all={all} hit={hit} />}
+    </>
+  );
+}
+
+function Segments({ value, onChange, options, label }) {
+  return (
+    <div class="segments" role="group" aria-label={label}>
+      {options.map(([v, l]) => <button key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}
+    </div>
+  );
+}
+
+const SORTS = { added: 'Сначала новые', title: 'По названию', artist: 'По исполнителю' };
+function Tracks({ all, hit, sort }) {
+  const list = all.filter((t) => hit(t.title, t.artist, t.album));
+  if (sort === 'title') list.sort(byTitle);
+  if (sort === 'artist') list.sort((a, b) => a.artist.localeCompare(b.artist, 'ru') || byTitle(a, b));
+  const keys = Object.keys(SORTS);
+  return (
+    <>
+      <div class="head small"><span>{tracksWord(list.length)}</span>
+        <button class="link" onClick={() => setLib({ sort: keys[(keys.indexOf(sort) + 1) % keys.length] })}>{SORTS[sort]}</button></div>
+      {list.length ? <TrackList tracks={list} title="Медиатека" /> : <p class="none">Ничего не нашлось</p>}
+    </>
+  );
+}
+
+function Albums({ all, hit }) {
+  const liked = all.filter((t) => t.liked);
+  const mine = S.albums.filter((a) => hit(a.name));
+  const tagged = [...groupBy(all, albumKey)].filter(([, ts]) => hit(ts[0].album, ts[0].artist)).sort((a, b) => a[1][0].album.localeCompare(b[1][0].album, 'ru'));
+  return (
+    <>
+      <h2>Мои альбомы</h2>
+      <ul class="grid">
+        <li><button onClick={() => show({ name: { title: 'Новый альбом', value: '', save: (v) => openPage({ type: 'mine', id: A.newAlbum(v).id }) } })}>
+          <span class="cover new"><I.Plus size={34} /></span><b>Новый альбом</b><span>Собери свой</span></button></li>
+        {hit('любимое') && <li><button onClick={() => openPage({ type: 'liked' })}>
+          <span class="cover liked"><I.HeartOn size={40} /></span><b>Любимое</b><span>{tracksWord(liked.length)}</span></button></li>}
+        {mine.map((a) => (
+          <li key={a.id}><button onClick={() => openPage({ type: 'mine', id: a.id })}>
+            <AlbumCover a={a} /><b>{a.name}</b><span>{tracksWord(a.ids.length)}</span></button></li>
+        ))}
+      </ul>
+      {tagged.length > 0 && <><h2>Из файлов</h2>
+        <ul class="grid"><Lazy items={tagged} step={40} render={([k, ts]) => (
+          <li key={k}><button onClick={() => openPage({ type: 'album', id: k })}>
+            <TrackCover t={ts.find((t) => t.cover) || ts[0]} /><b>{ts[0].album}</b><span>{mainArtist(ts[0].artist)}</span></button></li>
+        )} /></ul></>}
+    </>
+  );
+}
+function AlbumCover({ a, class: cls }) {
+  const first = a.ids.map((id) => S.tracks.get(id)).find((t) => t?.cover);
+  if (a.cover) return <Cover key={a.cover} id={a.id} has class={cls} />;
+  return first ? <TrackCover t={first} class={cls} /> : <Cover seed={a.name} class={cls} />;
+}
+
+function Artists({ all, hit }) {
+  const list = [...groupBy(all, artistKey)].filter(([, ts]) => hit(ts[0].artist)).sort((a, b) => a[1][0].artist.localeCompare(b[1][0].artist, 'ru'));
+  if (!list.length) return <p class="none">{all.length ? 'Исполнители не найдены' : 'Здесь появятся исполнители из твоих файлов'}</p>;
+  return (
+    <ul class="rows"><Lazy items={list} render={([k, ts]) => (
+      <li class="row" key={k}><button class="row-main" onClick={() => openPage({ type: 'artist', id: k })}>
+        <TrackCover t={ts.find((t) => t.cover) || ts[0]} class="round" />
+        <span class="row-text"><b>{mainArtist(ts[0].artist)}</b><span>{tracksWord(ts.length)}</span></span></button></li>
+    )} /></ul>
+  );
+}
+
+function Page({ page }) {
+  const all = library();
+  let title, tracks, cover, sub, menu, mine;
+  if (page.type === 'mine') {
+    mine = S.albums.find((a) => a.id === page.id);
+    if (!mine) return <><BackBar /><p class="none">Этого альбома больше нет</p></>;
+    title = mine.name; tracks = mine.ids.map((id) => S.tracks.get(id)).filter(Boolean);
+    cover = <AlbumCover a={mine} class="big" />; menu = { album: mine.id };
+  } else if (page.type === 'liked') {
+    title = 'Любимое'; tracks = all.filter((t) => t.liked);
+    cover = <span class="cover liked big"><I.HeartOn size={72} /></span>;
+  } else if (page.type === 'artist') {
+    tracks = all.filter((t) => artistKey(t) === page.id).sort((a, b) => a.album.localeCompare(b.album, 'ru') || inAlbumOrder(a, b));
+    title = mainArtist(tracks[0]?.artist);
+  } else {
+    tracks = all.filter((t) => albumKey(t) === page.id).sort(inAlbumOrder);
+    title = tracks[0]?.album; sub = [tracks[0]?.artist, tracks[0]?.year].filter(Boolean).join(', ');
+  }
+  if (!cover && tracks.length) cover = <TrackCover t={tracks.find((t) => t.cover) || tracks[0]} class={`big ${page.type === 'artist' ? 'round' : ''}`} />;
+  return (
+    <>
+      <BackBar>{mine && <button class="icon" aria-label="Действия с альбомом" onClick={() => show({ albumMenu: mine.id })}><I.More /></button>}</BackBar>
+      <header class="page-head">{cover}<h1>{title || 'Пусто'}</h1><p>{sub ? `${sub}. ` : ''}{tracksWord(tracks.length)}{tracks.length > 0 && `, ${time(tracks.reduce((s, t) => s + t.duration, 0))}`}</p></header>
+      <PlayBar tracks={tracks} title={title} />
+      {mine && <div class="playbar"><button class="btn" onClick={() => show({ fill: mine.id })}><I.Plus size={20} />Из медиатеки</button>
+        <FileButton class="btn" albumId={mine.id}><I.Plus size={20} />Из файлов</FileButton></div>}
+      {page.type === 'liked' && !tracks.length && <p class="none">Нажми на сердечко у трека, и он появится здесь. Умный шаффл будет ставить такие треки чаще.</p>}
+      <TrackList tracks={tracks} title={title} menu={menu} />
+    </>
+  );
+}
+const BackBar = ({ children }) => <div class="backbar"><button class="icon" aria-label="Назад" onClick={goBack}><I.Back /></button>{children}</div>;
+
+/* ---------- Новинки ---------- */
+
+const day = (d) => {
+  const [y, m, dd] = d.split('-').map(Number);
+  if (!m) return String(y);
+  const opts = { day: dd ? 'numeric' : undefined, month: 'long', year: y === new Date().getFullYear() ? undefined : 'numeric' };
+  return new Date(y, m - 1, dd || 1).toLocaleDateString('ru', opts);
+};
+
+function NewsTab() {
+  const [name, setName] = useState('');
+  const artists = followed(library(), S.news.follow, S.news.muted);
+  // Метка «новое» остаётся, пока вкладка открыта, а счётчик гаснет сразу.
+  const [marks] = useState(() => new Set(S.news.unseen || []));
+  useEffect(() => { A.refreshNews(); }, []);
+  useEffect(() => { if (S.news.unseen?.length) { S.news.unseen.forEach((x) => marks.add(x)); S.news = { ...S.news, unseen: [] }; saveKv('news'); emit(); } });
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <>
+      <div class="head top"><h1>Новинки</h1>
+        {artists.length > 0 && <button class="link" disabled={!!S.newsBusy} onClick={() => A.refreshNews(true)}>{S.newsBusy ? `${S.newsBusy.done} из ${S.newsBusy.total}` : 'Обновить'}</button>}</div>
+      {S.newsError && <p class="notice">Не удалось загрузить новинки. Проверь интернет и нажми «Обновить».</p>}
+      {!S.news.items.length && !S.newsBusy && !S.newsError && (
+        <p class="none">{artists.length ? 'За последние полгода у этих исполнителей ничего не вышло.' : 'Добавь исполнителя, и здесь появятся его свежие релизы. Исполнители из медиатеки подключатся сами.'}</p>)}
+      <ul class="news">
+        <Lazy items={S.news.items} step={30} render={(r) => (
+          <li key={r.id}><a href={r.link || undefined} target="_blank" rel="noopener noreferrer">
+            <span class="cover">{r.cover ? <img src={r.cover} alt="" loading="lazy" /> : <Cover seed={r.title} />}</span>
+            <span class="row-text"><b>{r.title}</b><span>{r.artist}</span>
+              <span>{r.kind}, {r.date > today ? `выйдет ${day(r.date)}` : day(r.date)}</span></span>
+            {marks.has(r.id) && <em>новое</em>}
+          </a></li>)} />
+      </ul>
+      <h2>За кем следить</h2>
+      <form class="search" onSubmit={(e) => { e.preventDefault(); A.follow(name); setName(''); document.activeElement?.blur(); }}>
+        <I.Plus size={20} /><input placeholder="Имя исполнителя" value={name} onInput={(e) => setName(e.currentTarget.value)} enterkeyhint="done" aria-label="Имя исполнителя" />
+        {name && <button class="link">Добавить</button>}
+      </form>
+      <ul class="chips">{artists.map((a) => (
+        <li key={a.name}>{a.name}<button aria-label={`Не следить: ${a.name}`} onClick={() => A.unfollow(a.name)}><I.Close size={14} /></button></li>))}</ul>
+    </>
+  );
+}
+
+/* ---------- Настройки ---------- */
+
+function Settings() {
+  const [space, setSpace] = useState(null);
+  useEffect(() => { navigator.storage?.estimate?.().then(setSpace).catch(() => {}); }, [S.tracks.size]);
+  const used = library().reduce((s, t) => s + t.size, 0);
+  const gb = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} ГБ` : `${Math.round(b / 1e6)} МБ`);
+  return (
+    <>
+      <h1>Настройки</h1>
+      <h2>Тема</h2>
+      <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в iPhone']]} />
+      <h2>Эквалайзер</h2>
+      <Equalizer />
+      <h2>Музыка на телефоне</h2>
+      <p class="plain">{tracksWord(S.tracks.size)}, {gb(used)}.{space?.quota ? ` Доступно ещё примерно ${gb(Math.max(0, space.quota - space.usage))}.` : ''}</p>
+      <p class="plain dim">Файлы лежат только в этом приложении. Если удалить его иконку, музыка сотрётся, поэтому оригиналы держи на компьютере.</p>
+      <FileButton class="btn"><I.Plus size={20} />Добавить файлы</FileButton>
+    </>
+  );
+}
+
+const hz = (f) => (f >= 1000 ? `${String(f / 1000).replace('.', ',')}к` : f);
+function Equalizer() {
+  const { on, gains } = S.eq;
+  const preset = Object.entries(PRESETS).find(([, g]) => g.join() === gains.join())?.[0];
+  const long = current()?.duration > MAX_SECONDS;
+  return (
+    <div class={`eq ${on ? '' : 'off'}`}>
+      <label class="switch-row"><span>{on ? 'Включён' : 'Выключен'}{S.eqBusy && <i>, применяю к треку</i>}</span>
+        <input type="checkbox" role="switch" checked={on} onChange={(e) => A.setEq({ on: e.currentTarget.checked })} aria-label="Эквалайзер" /></label>
+      <div class="eq-bands">{BANDS.map((f, i) => <Band key={f} f={f} value={gains[i]} onChange={(v) => A.setEq({ on: true, gains: gains.with(i, v) })} />)}</div>
+      <div class="chips presets">{Object.keys(PRESETS).map((p) => (
+        <button key={p} aria-pressed={on && p === preset} onClick={() => A.setEq({ on: true, gains: PRESETS[p] })}>{p}</button>))}</div>
+      {on && long && <p class="plain dim">Этот трек длиннее 15 минут, он играет без эквалайзера.</p>}
+    </div>
+  );
+}
+
+function Band({ f, value, onChange }) {
+  const ref = useRef();
+  const g = useRef(null);
+  const set = (v) => { v = Math.max(-MAX_DB, Math.min(MAX_DB, Math.round(v))); if (Math.abs(v) < 1) v = 0; if (v !== value) onChange(v); };
+  const key = (e) => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (d) { e.preventDefault(); set(value + d); }
+  };
+  return (
+    <div class="band" ref={ref} role="slider" tabIndex={0} aria-label={`${f} Гц`} aria-orientation="vertical"
+      aria-valuemin={-MAX_DB} aria-valuemax={MAX_DB} aria-valuenow={value} aria-valuetext={`${value} дБ`} onKeyDown={key}
+      onPointerDown={(e) => { ref.current.setPointerCapture(e.pointerId); g.current = { y: e.clientY, v: value }; }}
+      onPointerMove={(e) => { if (g.current) set(g.current.v + ((g.current.y - e.clientY) / (ref.current.querySelector('.track').offsetHeight)) * 2 * MAX_DB); }}
+      onPointerUp={() => { g.current = null; }} onPointerCancel={() => { g.current = null; }}>
+      <span class="db">{value > 0 ? `+${value}` : value}</span>
+      <span class="track"><i style={{ height: `${((value + MAX_DB) / (2 * MAX_DB)) * 84 + 16}%` }} /></span>
+      <span>{hz(f)}</span>
+    </div>
+  );
+}
+
+/* ---------- Плеер ---------- */
+
+function useTick() {
+  const [, set] = useState(0);
+  useEffect(() => player.onTick(() => set((n) => n + 1)), []);
+}
+
+function Mini() {
+  useTick();
+  const t = current();
+  if (!t) return null;
+  return (
+    <div class="mini" style={{ '--c': trackColor(t) }}>
+      <button class="mini-main" onClick={() => show({ now: true })} aria-label={`Открыть плеер: ${t.title}`}>
+        <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></button>
+      <PlayButton size={24} />
+      <button class="icon" aria-label="Следующий" onClick={player.next}><I.Next size={22} /></button>
+      <span class="mini-line" style={{ transform: `scaleX(${S.duration ? S.position / S.duration : 0})` }} />
+    </div>
+  );
+}
+const PlayButton = ({ size, class: cls = 'icon' }) => (
+  <button class={`${cls} ${S.loading ? 'busy' : ''}`} aria-label={S.playing ? 'Пауза' : 'Играть'} onClick={player.toggle}>
+    {S.playing ? <I.Pause size={size} /> : <I.Play size={size} />}</button>
+);
+
+function Scrubber() {
+  useTick();
+  const [drag, setDrag] = useState(null);
+  const at = drag ?? S.position, d = S.duration || 0;
+  const commit = () => { if (drag !== null) { player.seek(drag); setDrag(null); } };
+  return (
+    <div class="scrub" data-nodrag>
+      <input type="range" min="0" max={d || 1} step="0.1" value={Math.min(at, d)} aria-label="Позиция" aria-valuetext={`${time(at)} из ${time(d)}`}
+        style={{ '--p': `${d ? (at / d) * 100 : 0}%` }}
+        onInput={(e) => setDrag(+e.currentTarget.value)} onChange={commit} onPointerUp={commit} />
+      <div><span>{time(at)}</span><span>-{time(d - at)}</span></div>
+    </div>
+  );
+}
+
+function Now() {
+  const t = current();
+  const item = S.queue[S.qi];
+  if (!t) return null;
+  return (
+    <div class="now" style={{ '--c': trackColor(t) }}>
+      <div class="now-top"><button class="icon" aria-label="Свернуть" onClick={() => show({ now: false })}><I.Down /></button>
+        <span>{S.ctx?.title}</span>
+        <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
+      <div class={`now-cover ${S.playing ? '' : 'paused'}`}><TrackCover t={t} class="big" /></div>
+      <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
+        <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
+      <p class="why">{(S.shuffle && item?.reason) || '\u00a0'}</p>
+      <Scrubber />
+      <div class="now-controls">
+        <button class={`icon ${S.shuffle ? 'lit' : ''}`} aria-pressed={S.shuffle} aria-label="Умный шаффл" onClick={player.toggleShuffle}><I.Shuffle /></button>
+        <button class="icon" aria-label="Предыдущий" onClick={player.prev}><I.Prev size={34} /></button>
+        <PlayButton size={34} class="play-big" />
+        <button class="icon" aria-label="Следующий" onClick={player.next}><I.Next size={34} /></button>
+        <button class={`icon ${S.repeat !== 'off' ? 'lit' : ''}`} aria-label={{ off: 'Повтор выключен', all: 'Повторять всё', one: 'Повторять трек' }[S.repeat]} onClick={player.cycleRepeat}><I.Repeat />{S.repeat === 'one' && <sup>1</sup>}</button>
+      </div>
+      <div class="now-foot">
+        <button class={`btn quiet ${S.eq.on ? 'lit' : ''}`} onClick={() => show({ eq: true })}><I.Sliders size={20} />Эквалайзер</button>
+        <button class="btn quiet" onClick={() => show({ queue: true })}><I.Queue size={20} />Очередь</button>
+      </div>
+    </div>
+  );
+}
+
+function QueueView() {
+  const rest = S.queue.slice(S.qi + 1).filter((q) => S.tracks.has(q.id));
+  return (
+    <>
+      <h2>Дальше</h2>
+      <p class="plain dim">{S.shuffle ? 'Умный шаффл учитывает, что ты любишь, дослушиваешь и пропускаешь.' : 'Треки идут по порядку.'}</p>
+      {!rest.length && <p class="none">После этого трека музыка остановится. Включи шаффл, и она продолжится.</p>}
+      <ul class="rows"><Lazy items={rest} render={(q) => {
+        const t = S.tracks.get(q.id);
+        return (
+          <li class="row" key={q.key}><button class="row-main" onClick={() => player.jumpTo(q.key)}>
+            <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span>{q.reason && <span class={`tag ${q.added ? 'sug' : ''}`}>{q.reason}</span>}</span></button>
+            <button class="icon" aria-label={`Убрать из очереди: ${t.title}`} onClick={() => player.removeFromQueue(q.key)}><I.Close size={18} /></button></li>);
+      }} /></ul>
+    </>
+  );
+}
+
+/* ---------- Листы с действиями ---------- */
+
+function TrackMenu({ m }) {
+  const t = S.tracks.get(m?.id);
+  const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [m?.id]);
+  if (!t) return null;
+  const close = () => show({ menu: null });
+  const act = (f) => () => { close(); f(); };
+  const album = S.albums.find((a) => a.id === m.album);
+  const move = (d) => {
+    const i = album.ids.indexOf(t.id), j = i + d;
+    if (j < 0 || j >= album.ids.length) return;
+    const next = [...album.ids];
+    [next[i], next[j]] = [next[j], next[i]];
+    saveAlbum({ ...album, ids: next });
+  };
+  return (
+    <>
+      <div class="menu-head"><TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
+      <div class="menu">
+        <button onClick={act(() => player.enqueue(t.id, true))}>Играть следующим</button>
+        <button onClick={act(() => player.enqueue(t.id))}>Добавить в очередь</button>
+        <button onClick={act(() => A.like(t))}>{t.liked ? 'Убрать из любимых' : 'В любимое'}</button>
+        <button onClick={act(() => show({ pick: t.id }))}>Добавить в альбом</button>
+        {album && <><button onClick={() => move(-1)}>Поднять выше</button><button onClick={() => move(1)}>Опустить ниже</button>
+          <button onClick={act(() => saveAlbum({ ...album, ids: album.ids.filter((x) => x !== t.id) }))}>Убрать из этого альбома</button></>}
+        <button onClick={act(() => show({ edit: t.id }))}>Изменить название и обложку</button>
+        <button class="danger" onClick={sure ? act(() => A.deleteTrack(t)) : () => setSure(true)}>{sure ? 'Точно удалить с телефона?' : 'Удалить с телефона'}</button>
+      </div>
+    </>
+  );
+}
+
+function AlbumMenu({ id }) {
+  const a = S.albums.find((x) => x.id === id);
+  const [sure, setSure] = useState(false);
+  if (!a) return null;
+  const close = () => show({ albumMenu: null });
+  return (
+    <div class="menu">
+      <button onClick={() => { close(); show({ name: { title: 'Название альбома', value: a.name, save: (v) => v.trim() && saveAlbum({ ...a, name: v.trim() }) } }); }}>Переименовать</button>
+      <label>Выбрать обложку<input type="file" accept="image/*" class="hidden-input" onChange={async (e) => {
+        const f = e.currentTarget.files[0];
+        close();
+        if (f && await setCover(a.id, f)) saveAlbum({ ...S.albums.find((x) => x.id === id), cover: Date.now() });
+      }} /></label>
+      <button class="danger" onClick={() => { if (!sure) return setSure(true); close(); goBack(); deleteAlbum(id); toast(`Альбом «${a.name}» удалён, треки остались`); }}>{sure ? 'Точно удалить альбом?' : 'Удалить альбом'}</button>
+    </div>
+  );
+}
+
+async function setCover(id, file) {
+  try {
+    const c = await squareImage(file);
+    await db.put('covers', id, c.blob);
+    dropCover(id);
+    return c;
+  } catch { toast('Эта картинка не открылась, попробуй другую'); return null; }
+}
+
+function PickAlbum({ id }) {
+  return (
+    <>
+      <h2>В какой альбом?</h2>
+      <div class="menu">
+        <button onClick={() => { show({ pick: null, name: { title: 'Новый альбом', value: '', save: (v) => { const a = A.newAlbum(v, [id]); toast(`Добавлено в «${a.name}»`); } } }); }}><I.Plus size={20} />Новый альбом</button>
+        {S.albums.map((a) => <button key={a.id} onClick={() => { show({ pick: null }); A.addToAlbum(a.id, [id]); }}><AlbumCover a={a} />{a.name}</button>)}
+      </div>
+    </>
+  );
+}
+
+function Fill({ id }) {
+  const [q, setQ] = useState('');
+  const a = S.albums.find((x) => x.id === id);
+  if (!a) return null;
+  const nq = norm(q), inside = new Set(a.ids);
+  const list = library().filter((t) => !nq || norm(`${t.title} ${t.artist} ${t.album}`).includes(nq));
+  const flip = (t) => saveAlbum({ ...a, ids: inside.has(t.id) ? a.ids.filter((x) => x !== t.id) : [...a.ids, t.id] });
+  return (
+    <>
+      <div class="head"><h2>{a.name}</h2><button class="link" onClick={() => show({ fill: null })}>Готово</button></div>
+      <label class="search"><I.Search size={20} /><input type="search" placeholder="Найти трек" value={q} onInput={(e) => setQ(e.currentTarget.value)} /></label>
+      <ul class="rows"><Lazy items={list} render={(t) => (
+        <li class="row" key={t.id}><button class="row-main" aria-pressed={inside.has(t.id)} onClick={() => flip(t)}><TrackCover t={t} />
+          <span class="row-text"><b>{t.title}</b><span>{t.artist}</span></span><span class={`tick ${inside.has(t.id) ? 'yes' : ''}`}>{inside.has(t.id) && <I.Check size={18} />}</span></button></li>)} /></ul>
+    </>
+  );
+}
+
+function NameForm({ n }) {
+  const [v, setV] = useState(n.value);
+  const ref = useRef();
+  useEffect(() => { const x = setTimeout(() => ref.current?.focus(), 60); return () => clearTimeout(x); }, []);
+  return (
+    <form class="form" onSubmit={(e) => { e.preventDefault(); show({ name: null }); n.save(v); }}>
+      <h2>{n.title}</h2><input ref={ref} value={v} onInput={(e) => setV(e.currentTarget.value)} placeholder="Например, В дорогу" aria-label="Название" maxLength={80} />
+      <button class="btn main">Сохранить</button></form>
+  );
+}
+
+function EditTrack({ id }) {
+  const t = S.tracks.get(id);
+  if (!t) return null;
+  const save = (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(['title', 'artist', 'album'].map((k) => [k, e.currentTarget.elements[k].value.trim()]));
+    updateTrack(id, { ...f, title: f.title || t.title });
+    if (current()?.id === id) player.refreshMetadata();
+    show({ edit: null });
+  };
+  return (
+    <form class="form" onSubmit={save}>
+      <label class="cover-pick"><TrackCover key={t.color + t.cover} t={t} class="big" /><span class="link">Выбрать обложку</span>
+        <input type="file" accept="image/*" class="hidden-input" onChange={async (e) => {
+          const f = e.currentTarget.files[0];
+          const c = f && await setCover(id, f);
+          if (c) { await updateTrack(id, { cover: false }); setTimeout(() => updateTrack(id, { cover: true, color: c.color }), 30); }
+        }} /></label>
+      <label>Название<input name="title" defaultValue={t.title} /></label>
+      <label>Исполнитель<input name="artist" defaultValue={t.artist} /></label>
+      <label>Альбом<input name="album" defaultValue={t.album} /></label>
+      <button class="btn main">Сохранить</button>
+    </form>
+  );
+}
+
+// Держит содержимое листа, пока он уезжает вниз.
+function useLast(v) { const r = useRef(v); if (v) r.current = v; return r.current; }
+
+/* ---------- Каркас ---------- */
+
+const TABS = [['listen', 'Слушать', I.Listen], ['library', 'Медиатека', I.Library], ['news', 'Новинки', I.News], ['settings', 'Настройки', I.Gear]];
+
+function Install({ onSkip }) {
+  return (
+    <main class="install">
+      <Mark /><h1>Поставь «Типа» на экран «Домой»</h1>
+      <ol>
+        <li><span>Нажми «Поделиться» <I.Share size={20} /> внизу Safari. Если кнопки не видно, она под «•••».</span></li>
+        <li><span>Выбери «На экран „Домой“» и нажми «Добавить».</span></li>
+        <li><span>Открой «Типа» с новой иконки и загружай музыку уже там.</span></li>
+      </ol>
+      <p class="plain dim">В Safari и в установленном приложении хранилища разные: музыка, загруженная здесь, туда не попадёт.</p>
+      <button class="link" onClick={onSkip}>Просто посмотреть в браузере</button>
+    </main>
+  );
+}
+
+function App() {
+  useStore();
+  const [skip, setSkip] = useState(false);
+  const last = { menu: useLast(ui.menu), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu) };
+  if (IOS && !STANDALONE && !skip) return <Install onSkip={() => setSkip(true)} />;
+  if (!S.ready) return null;
+  const r = route();
+  const unseen = S.news.unseen?.length || 0;
+  const close = (k) => () => show({ [k]: null });
+  return (
+    <>
+      <main class={current() ? 'with-mini' : ''}>
+        {r.page ? <Page key={r.page.id} page={r.page} />
+          : r.tab === 'listen' ? <Listen /> : r.tab === 'library' ? <LibraryTab /> : r.tab === 'news' ? <NewsTab /> : <Settings />}
+      </main>
+      <div class="dock">
+        {S.importing && <div class="importing" role="status"><span>Добавляю {Math.min(S.importing.done + 1, S.importing.total)} из {S.importing.total}</span><small>{S.importing.name}</small><i style={{ transform: `scaleX(${S.importing.done / S.importing.total})` }} /></div>}
+        <Mini />
+        <nav aria-label="Разделы">{TABS.map(([id, label, Icon]) => (
+          <button key={id} aria-current={r.tab === id ? 'page' : undefined} onClick={() => go({ tab: id }, r.tab === id && !r.page)}>
+            <Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>))}</nav>
+      </div>
+      <Sheet open={ui.now && !!current()} onClose={() => show({ now: false })} title="Сейчас играет" full><Now /></Sheet>
+      <Sheet open={ui.queue} onClose={() => show({ queue: false })} title="Очередь"><div class="sheet-body" data-scroll><QueueView /></div></Sheet>
+      <Sheet open={ui.eq} onClose={() => show({ eq: false })} title="Эквалайзер"><div class="sheet-body" data-scroll><h2>Эквалайзер</h2><Equalizer /></div></Sheet>
+      <Sheet open={!!ui.fill} onClose={close('fill')} title="Добавить треки"><div class="sheet-body" data-scroll><Fill id={last.fill} /></div></Sheet>
+      <Sheet open={!!ui.menu} onClose={close('menu')} title="Действия с треком"><div class="sheet-body" data-scroll><TrackMenu m={last.menu} /></div></Sheet>
+      <Sheet open={!!ui.albumMenu} onClose={close('albumMenu')} title="Действия с альбомом"><div class="sheet-body" data-scroll><AlbumMenu key={last.albumMenu} id={last.albumMenu} /></div></Sheet>
+      <Sheet open={!!ui.pick} onClose={close('pick')} title="Добавить в альбом"><div class="sheet-body" data-scroll><PickAlbum id={last.pick} /></div></Sheet>
+      <Sheet open={!!ui.edit} onClose={close('edit')} title="Изменить трек"><div class="sheet-body" data-scroll><EditTrack key={last.edit} id={last.edit} /></div></Sheet>
+      <Sheet open={!!ui.name} onClose={close('name')} title={last.name?.title}><div class="sheet-body" data-scroll>{last.name && <NameForm key={last.name} n={last.name} />}</div></Sheet>
+      {S.toast && <div class={`toast ${ui.now ? '' : 'low'}`} role="status">{S.toast.text}</div>}
+    </>
+  );
+}
+
+render(<App />, document.getElementById('app'));
+load()
+  .then(() => { A.applyTheme(); if (S.tracks.size || S.news.follow.length) A.refreshNews(); })
+  .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище телефона. Закрой приложение и открой снова.'; });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
+  navigator.serviceWorker?.register('sw.js').catch(() => {});
+}

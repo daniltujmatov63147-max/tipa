@@ -1,0 +1,21 @@
+const VERSION = "093687faaf", FILES = ["./","app.css","app.js","icon-180.png","icon-192.png","icon-512.png","manifest.webmanifest","unbounded-cyrillic.woff2","unbounded-latin.woff2"];
+// Приложение целиком лежит в кэше и открывается без интернета. FILES и VERSION подставляет build.mjs.
+const CACHE = `tipa-${VERSION}`;
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('tipa-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.open(CACHE).then(async (c) => {
+    const hit = await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true });
+    return hit || fetch(e.request);
+  }));
+});

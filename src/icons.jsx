@@ -1,0 +1,27 @@
+const I = (body, fill) => ({ size = 24 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"
+    fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'}
+    stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{body}</svg>
+);
+export const Play = I(<path d="M7 4.6v14.8c0 .8.9 1.3 1.6.9l11.8-7.4c.7-.4.7-1.4 0-1.8L8.6 3.700C7.9 3.3 7 3.8 7 4.600z" />, true);
+export const Pause = I(<><rect x="5.5" y="4" width="4.5" height="16" rx="1.4" /><rect x="14" y="4" width="4.5" height="16" rx="1.4" /></>, true);
+export const Next = I(<><path d="M4 5.600v12.800c0 .8.9 1.3 1.6.9L15.5 13c.7-.5.7-1.5 0-2L5.6 4.700C4.9 4.3 4 4.8 4 5.600z" /><rect x="17" y="4.5" width="3" height="15" rx="1.2" /></>, true);
+export const Prev = I(<><path d="M20 5.600v12.800c0 .8-.9 1.3-1.6.9L8.5 13c-.7-.5-.7-1.5 0-2l9.9-6.300c.7-.4 1.6.1 1.6.9z" /><rect x="4" y="4.5" width="3" height="15" rx="1.2" /></>, true);
+export const Shuffle = I(<><path d="M3 7h3.500c2 0 3.3 1 4.3 2.700l2.4 4.600C14.2 16 15.5 17 17.5 17H21" /><path d="M3 17h3.500c1.6 0 2.7-.6 3.6-1.700M13.9 8.700C14.8 7.6 15.9 7 17.5 7H21" /><path d="M18.5 4.5 21 7l-2.5 2.500M18.5 14.5 21 17l-2.5 2.5" /></>);
+export const Repeat = I(<><path d="M4 11V9.500A3.5 3.5 0 0 1 7.5 6H20M20 13v1.500a3.5 3.5 0 0 1-3.5 3.500H4" /><path d="M17 3l3 3-3 3M7 15l-3 3 3 3" /></>);
+export const Heart = I(<path d="M12 20s-7.5-4.6-7.5-10.200A4.3 4.3 0 0 1 12 7.200a4.3 4.3 0 0 1 7.5 2.600C19.5 15.4 12 20 12 20z" />);
+export const HeartOn = I(<path d="M12 21S3.5 16 3.5 9.800A5.2 5.2 0 0 1 12 5.900a5.2 5.2 0 0 1 8.5 3.900C20.5 16 12 21 12 21z" />, true);
+export const More = I(<><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></>, true);
+export const Plus = I(<path d="M12 5v14M5 12h14" />);
+export const Back = I(<path d="M15 5l-7 7 7 7" />);
+export const Down = I(<path d="M5 9l7 7 7-7" />);
+export const Close = I(<path d="M6 6l12 12M18 6 6 18" />);
+export const Search = I(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.3-4.3" /></>);
+export const Queue = I(<path d="M4 6h16M4 12h16M4 18h9" />);
+export const Sliders = I(<path d="M6 4v7M6 15v5M12 4v2M12 10v10M18 4v10M18 18v2M3.8 13h4.400M9.8 8h4.400M15.8 16h4.4" />);
+export const Listen = I(<path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14.500A1.5 1.5 0 0 1 5.5 13H7v7H5.500A1.5 1.5 0 0 1 4 18.500zM20 14.500a1.5 1.5 0 0 0-1.5-1.500H17v7h1.500a1.5 1.5 0 0 0 1.5-1.500z" />);
+export const Library = I(<path d="M5 4v16M10 4v16M14.5 4.600l4.8 15" />);
+export const News = I(<path d="M12 3.500l2.5 5.4 5.9.7-4.4 4 1.2 5.8-5.2-2.9-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z" />);
+export const Gear = I(<><circle cx="12" cy="12" r="3" /><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.5 12H21M5.6 5.600l1.8 1.800M16.6 16.600l1.8 1.800M18.4 5.600l-1.8 1.800M7.4 16.600l-1.8 1.8" /></>);
+export const Check = I(<path d="M5 12.500l4.5 4.500L19 7.5" />);
+export const Share = I(<path d="M12 15V3.500M8 7l4-4 4 4M6.5 11H5v9.500h14V11h-1.5" />);
