@@ -70,9 +70,13 @@ addEventListener('click', () => {
 }, { capture: true, once: true });
 
 let resumeAt = 0;
+let swapping = false; // пауза ради смены файла, а не от пользователя
 function load(url, position) {
   resumeAt = position;
+  swapping = true;
+  audio.pause(); // пауза не закрывает аудиосессию iOS, в отличие от конца трека
   audio.src = url;
+  mark(position);
   if (position) audio.currentTime = position;
 }
 
@@ -98,14 +102,13 @@ async function start(position = 0, autoplay = true) {
     if (my !== token) return;
   }
   loadedKey = item.key;
-  audio.loop = false;
+  audio.loop = IOS;
   load(url, position);
   S.loading = false;
   if (wanted) audio.play().catch((e) => { if (e.name === 'NotAllowedError') { wanted = false; S.playing = false; emit(); } });
   emit();
   saveSession();
   prepareNext();
-  guardLock();
 }
 
 function fail() {
@@ -276,7 +279,7 @@ export function prev() {
 
 export function seek(sec) {
   S.position = Math.max(0, Math.min(sec, S.duration || sec));
-  if (loadedKey === S.queue[S.qi]?.key) { ownSeek = true; audio.currentTime = S.position; }
+  if (loadedKey === S.queue[S.qi]?.key) { audio.currentTime = S.position; mark(S.position); }
   emit();
   positionState();
 }
@@ -329,21 +332,22 @@ function noteSkip(rebuild = true) {
 
 /* ---------- События <audio> ---------- */
 
-let ownSeek = false;
 let lastSave = 0;
 const live = () => loadedKey && loadedKey === S.queue[S.qi]?.key;
 
 function finished() {
   notePlay();
   failures = 0;
-  if (S.repeat === 'one') { counted = false; S.position = 0; audio.currentTime = 0; audio.play().catch(() => {}); return; }
+  if (S.repeat === 'one') { counted = false; S.position = 0; audio.currentTime = 0; mark(0); audio.play().catch(() => {}); return; }
   advance();
 }
 
 audio.addEventListener('ended', () => { if (live()) finished(); });
 audio.addEventListener('timeupdate', () => {
-  if (!live() || S.loading) return;
+  if (!live() || S.loading || wrapped()) return;
   S.position = audio.currentTime;
+  mark(S.position);
+  if (audio.loop && document.hidden && S.duration > 3 && S.duration - S.position < 0.35) return finished();
   if (S.duration && S.position > Math.min(S.duration * 0.5, 240)) notePlay();
   tick();
   if (Date.now() - lastSave > 10000) { lastSave = Date.now(); saveSession(); }
@@ -351,11 +355,13 @@ audio.addEventListener('timeupdate', () => {
 audio.addEventListener('loadedmetadata', () => {
   if (resumeAt && Math.abs(audio.currentTime - resumeAt) > 1) audio.currentTime = resumeAt;
   resumeAt = 0;
+  swapping = false;
   if (live() && Number.isFinite(audio.duration)) { S.duration = audio.duration; positionState(); emit(); }
 });
-audio.addEventListener('playing', () => { if (live()) { failures = 0; S.playing = true; positionState(); emit(); } });
+audio.addEventListener('playing', () => { if (live() && !wrapped()) { swapping = false; mark(audio.currentTime); lockButtons(); failures = 0; S.playing = true; positionState(); emit(); } });
 audio.addEventListener('pause', () => {
-  if (!live() || audio.ended || S.loading) return;
+  if (!live() || audio.ended || S.loading || swapping) return;
+  mark(audio.currentTime);
   // Пауза снаружи: звонок, наушники, другой плеер.
   S.playing = false;
   if (audio.readyState > 2) wanted = false;
@@ -364,15 +370,22 @@ audio.addEventListener('pause', () => {
 audio.addEventListener('error', () => { if (live()) fail(); });
 
 /*
- * При заблокированном экране iOS на событии ended отпускает аудиосессию, и следующий трек
- * может не начаться. Поэтому в фоне трек зациклен: на перемотке к началу успеваем подставить следующий.
+ * Когда трек заканчивается сам, iOS закрывает аудиосессию, и при заблокированном экране следующий уже не начнётся.
+ * Поэтому на iPhone трек зациклен и до конца не доходит, а возврат к началу мы замечаем и ставим следующий.
+ * Событиям одним верить нельзя, в фоне они теряются и запаздывают: сверяем место с тем, где трек должен быть по часам.
  */
-function guardLock() { audio.loop = IOS && document.hidden && !!live(); }
-document.addEventListener('visibilitychange', () => { guardLock(); if (document.hidden) saveSession(); });
-audio.addEventListener('seeking', () => {
-  if (ownSeek) { ownSeek = false; return; }
-  if (audio.loop && live() && audio.currentTime < 0.5 && S.duration - S.position < 3) finished();
-});
+const last = { t: 0, at: 0, moving: false };
+function mark(t) { last.t = t; last.at = performance.now(); last.moving = !audio.paused; }
+function wrapped() {
+  if (!audio.loop || !live() || S.loading || swapping) return false;
+  const t = audio.currentTime, d = audio.duration;
+  const expected = last.t + (last.moving ? (performance.now() - last.at) / 1000 : 0);
+  if (!(d > 3) || t > last.t - 1 || expected < d - 1.5) return false;
+  finished();
+  return true;
+}
+for (const e of ['seeking', 'seeked']) audio.addEventListener(e, wrapped);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); else wrapped(); });
 
 const tickers = new Set();
 export const onTick = (f) => { tickers.add(f); return () => tickers.delete(f); };
@@ -402,12 +415,17 @@ function positionState() {
     if (S.duration) ms?.setPositionState({ duration: S.duration, position: Math.min(S.position, S.duration), playbackRate: 1 });
   } catch { /* не поддерживается */ }
 }
-if (ms) {
+// iOS забывает обработчики, заданные до начала звука, и рисует вместо них ±10 секунд. Поэтому задаём их при каждом старте.
+function lockButtons() {
+  if (!ms) return;
   const on = (a, f) => { try { ms.setActionHandler(a, f); } catch { /* не поддерживается */ } };
+  on('seekbackward', null);
+  on('seekforward', null);
   on('play', () => { if (!wanted || audio.paused) { wanted = false; S.playing = false; toggle(); } });
   on('pause', () => { if (wanted || S.playing) toggle(); });
   on('nexttrack', next);
   on('previoustrack', prev);
   on('seekto', (e) => seek(e.seekTime));
 }
+lockButtons();
 export { setMetadata as refreshMetadata };
