@@ -46,7 +46,7 @@ const probeDuration = (file) => new Promise((resolve) => {
   a.src = url;
 });
 
-export async function importFiles(files, existing, { onTrack, onProgress }) {
+export async function importFiles(files, existing, { onTrack, onProgress, sourceTrack }) {
   const result = { added: 0, duplicates: 0, failed: [] };
   const seen = new Set(existing.map((t) => `${t.size}|${norm(t.fileName)}`));
   let done = 0;
@@ -54,7 +54,7 @@ export async function importFiles(files, existing, { onTrack, onProgress }) {
     onProgress(done++, files.length, file.name);
     if (!AUDIO.test(file.name) && !file.type.startsWith('audio/')) { result.failed.push(file.name); continue; }
     const key = `${file.size}|${norm(file.name)}`;
-    if (seen.has(key)) { result.duplicates++; continue; }
+    if (seen.has(key) || (sourceTrack && existing.some((t) => t.onlineId === sourceTrack.id))) { result.duplicates++; continue; }
     try {
       let common = {}, duration = 0;
       try {
@@ -71,8 +71,9 @@ export async function importFiles(files, existing, { onTrack, onProgress }) {
       const title = tag(common.title);
       const track = {
         id: crypto.randomUUID(),
-        title: title || guess.title,
-        artist: tag(common.artist) || tag(common.albumartist) || (title ? '' : guess.artist),
+        title: title || sourceTrack?.title || guess.title,
+        artist: tag(common.artist) || tag(common.albumartist) || sourceTrack?.artist || (title ? '' : guess.artist),
+        ...(sourceTrack && { onlineId: sourceTrack.id, sourcePage: sourceTrack.page, license: sourceTrack.license }),
         album: tag(common.album),
         genre: tag(common.genre?.[0]),
         no: common.track?.no || 0,

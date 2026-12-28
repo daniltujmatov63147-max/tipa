@@ -25,6 +25,8 @@ export const Library = I(<path d="M5 4v16M10 4v16M14.5 4.600l4.8 15" />);
 export const News = I(<path d="M12 3.500l2.5 5.4 5.9.7-4.4 4 1.2 5.8-5.2-2.9-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z" />);
 export const Gear = I(<><circle cx="12" cy="12" r="3" /><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.5 12H21M5.6 5.600l1.8 1.800M16.6 16.600l1.8 1.800M18.4 5.600l-1.8 1.800M7.4 16.600l-1.8 1.8" /></>);
 export const Check = I(<path d="M5 12.500l4.5 4.500L19 7.5" />);
+export const Download = I(<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />);
+export const External = I(<path d="M13 4h7v7m0-7L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5" />);
 export const Share = I(<path d="M12 15V3.500M8 7l4-4 4 4M6.5 11H5v9.500h14V11h-1.5" />);
 export const Disc = I(<><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="2.2" /><path d="M12 6.500a5.500 5.500 0 0 1 5.500 5.500" /></>);
 export const Quiet = I(<path d="M5 9.500h3.500L13 5.500v13l-4.500-4H5zM16.500 9.500a4 4 0 0 1 0 5" />);

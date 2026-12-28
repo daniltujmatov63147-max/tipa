@@ -156,6 +156,7 @@ function smart(ids, more = {}) {
 }
 
 export function play(ids, { startId, title = 'Медиатека', shuffle = S.shuffle, dj = false } = {}) {
+  S.onlinePlayer?.close();
   if (!ids.length) return;
   noteSkip(false);
   sessionSkips = {};
@@ -288,6 +289,15 @@ export function forget(id) {
 }
 
 /* ---------- Управление ---------- */
+
+// Смена источника должна отменять и отложенный старт после подготовки звука.
+export function pauseForOnline() {
+  wanted = false;
+  audio.pause();
+  S.playing = false;
+  saveSession();
+  emit();
+}
 
 export function toggle() {
   if (!current()) return;

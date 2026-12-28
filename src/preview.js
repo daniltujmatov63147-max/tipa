@@ -11,6 +11,7 @@ const set = (v) => { S.preview = v; emit(); };
 export function stopPreview() { if (S.preview) { audio.pause(); set(null); } }
 
 export async function togglePreview(key, what) {
+  S.onlinePlayer?.close();
   if (S.preview?.key === key) return stopPreview();
   if (S.playing) player.toggle();
   set({ key, state: 'busy' });

@@ -24,6 +24,8 @@ import { usePager } from './pager.js';
 import { createSpring, tracker } from './motion.js';
 import { hand } from './morph.js';
 import * as I from './icons.jsx';
+import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer } from './discovery.jsx';
+import { nameFor, search } from './discovery.js';
 
 const { tracksWord } = A;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -64,7 +66,7 @@ function Panel({ id, on, tab, children }) {
   }, []);
   return (
     <div class="scroll" data-scroll data-page={id} data-on={on ? '' : undefined} inert={!on} ref={ref} onScroll={(e) => { if (e.target === ref.current) tops.set(id, ref.current.scrollTop); }}>
-      <main class={current() ? 'with-mini' : ''} data-tab={tab}>{children}</main>
+      <main class={S.onlinePlayer ? 'with-online' : current() ? 'with-mini' : ''} data-tab={tab} data-transfer={S.transfer ? 'yes' : undefined}>{children}</main>
     </div>
   );
 }
@@ -141,6 +143,7 @@ function Listen() {
         <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) !== 'pixels') && <Ghost />}</div>
         <h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p>
         <PlayBar tracks={all} title="Вся музыка" />
+        <button class="search find" onClick={() => findMusic()}><I.Search size={20} />Найти музыку в сети</button>
         {all.length > 5 && <button class={`btn dj ${S.dj ? 'lit' : ''}`} onClick={player.startDj}><I.Disc size={26} /><span><b>Диджей</b><small>{S.dj && player.djLine() ? player.djLine() : 'Сам выбирает музыку и меняет настроение'}</small></span></button>}
         {S.listening && <p class="dim fine" role="status">Узнаю настроение треков: {S.listening.done} из {S.listening.total}</p>}
       </section>
@@ -181,6 +184,8 @@ function Empty() {
         {!PHONE && !S.link && <button class="btn main" onClick={() => show({ pair: true })}>Взять музыку с iPhone</button>}
         <FileButton class={PHONE ? 'btn main' : 'btn'}><I.Plus size={20} />Выбрать файлы</FileButton>
       </div>
+      <button class="btn" onClick={() => findMusic()}><I.Search size={20} />Найти музыку онлайн</button>
+      {!!S.onlineTracks.length && <button class="link" onClick={openOnline}>Мои онлайн-треки</button>}
       <p class="fine">Подходят MP3, M4A, FLAC, WAV и AAC. Можно отметить сразу много файлов.{PHONE && ' Потом эту же музыку можно слушать и на компьютере: он подключается в «Настройках».'}</p>
     </div>
   );
@@ -200,19 +205,35 @@ const inAlbumOrder = (a, b) => a.disc - b.disc || a.no - b.no || byTitle(a, b);
 const libView = { seg: 'tracks', q: '', sort: 'added' };
 const setLib = (p) => { Object.assign(libView, p); emit(); };
 
+// Поиск это страница поверх вкладки: внизу остаются четыре вкладки и диджей ровно посередине.
+const onSearch = () => route().page?.type === 'search';
+function findMusic(query, filter, shorter) {
+  if (!onSearch()) openPage({ type: 'search' });
+  if (query?.trim()) search(query, filter, shorter);
+  pageBox()?.scrollTo(0, 0);
+}
+const findFile = t => findMusic(nameFor(t), 'files', t.title);
+function openOnline() {
+  setLib({ seg: 'online', q: '' });
+  go({ tab: 'library' });
+}
+
 function LibraryTab() {
   const { seg, q, sort } = libView;
   const all = library();
-  if (!all.length && !S.albums.length) return <Empty />;
+  if (!all.length && !S.albums.length && !S.onlineTracks.length && seg !== 'online') return <Empty />;
   const nq = norm(q);
   const hit = (...s) => !nq || norm(s.join(' ')).includes(nq);
   return (
     <>
-      <div class="head top"><h1>Медиатека</h1>
-        <FileButton class="icon solid"><I.Plus /><span class="sr">Добавить файлы</span></FileButton></div>
+      <div class="head top"><h1>Медиатека</h1><span class="top-acts">
+        <button class="icon" aria-label="Найти музыку в сети" onClick={() => findMusic()}><I.Search /></button>
+        <FileButton class="icon solid"><I.Plus /><span class="sr">Добавить файлы</span></FileButton></span></div>
       <label class="search"><I.Search size={20} />
         <input type="search" placeholder="Трек, исполнитель, альбом" value={q} onInput={(e) => setLib({ q: e.currentTarget.value })} enterkeyhint="search" /></label>
-      <Segments value={seg} onChange={(v) => setLib({ seg: v })} options={[['tracks', 'Треки'], ['albums', 'Альбомы'], ['artists', 'Исполнители']]} />
+      <Segments value={seg} onChange={(v) => setLib({ seg: v })} options={[['tracks', 'Треки'], ['albums', 'Альбомы'], ['artists', 'Артисты'], ['online', 'Онлайн']]} />
+      {seg === 'online' && <OnlineLibrary query={q} onFind={findMusic} onFiles={findFile} />}
+      {seg !== 'online' && !!q.trim() && <button class="link search-elsewhere" onClick={() => findMusic(q)}><I.Search size={17} />Искать на площадках</button>}
       {seg === 'tracks' && <Tracks all={all} hit={hit} sort={sort} />}
       {seg === 'albums' && <Albums all={all} hit={hit} />}
       {seg === 'artists' && <Artists all={all} hit={hit} />}
@@ -281,6 +302,7 @@ function Artists({ all, hit }) {
 
 function Page({ page }) {
   const all = library();
+  if (page.type === 'search') return <><BackBar /><SearchTab onFiles={findFile} onSaved={openOnline} /></>;
   let title, tracks, cover, sub, menu, mine;
   if (page.type === 'mine') {
     mine = S.albums.find((a) => a.id === page.id);
@@ -397,7 +419,7 @@ function Mini() {
   useTick();
   const t = current();
   const g = useRef(null);
-  if (!t) return null;
+  if (!t || S.onlinePlayer) return null;
   // Плеер вытягивается из плашки пальцем вверх.
   const down = (e) => { if (!e.target.closest('input')) g.current = { y: e.clientY, x: e.clientX, id: e.pointerId, on: false, track: tracker() }; };
   const move = (e) => {
@@ -446,10 +468,10 @@ function Nav({ tab, onTab, api }) {
   useLayoutEffect(() => { api.current = drop.current; }, []);
   const cells = S.tabs.map((id) => {
     const [, label, Icon] = TABS.find((x) => x[0] === id);
-    return <button key={id} data-item data-tab={id} aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)}><Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>;
+    return <button key={id} data-item data-tab={id} aria-current={tab === id && !(WIDE.matches && onSearch()) ? 'page' : undefined} onClick={() => onTab(id)}><Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>;
   });
   cells.splice(2, 0, <button key="dj" data-item class={`dj-tab ${S.dj ? 'lit' : ''}`} aria-label="Диджей" onClick={djButton}><I.Disc /><span class="dj-dot">DJ</span><span class="wide-only">Диджей</span></button>);
-  return <nav aria-label="Разделы" ref={box}>{cells}<i class="drop" /></nav>;
+  return <nav aria-label="Разделы" ref={box}><button class="wide-only" aria-current={onSearch() ? 'page' : undefined} onClick={() => findMusic()}><I.Search />Поиск</button>{cells}<i class="drop" /></nav>;
 }
 
 /* Общая плашка: перенос файлов, мини-плеер и вкладки. --c от 0 (вся) до 1 (маленькая строчка), размеры из него считает CSS. */
@@ -511,7 +533,7 @@ function Bar({ tab, wide, pages, children }) {
         <Mini />
         {children}
       </div>
-      {!t && !wide && <span class="bar-tab" aria-hidden="true"><Icon size={20} />{label}</span>}
+      {(!t || S.onlinePlayer) && !wide && <span class="bar-tab" aria-hidden="true"><Icon size={20} />{label}</span>}
       {small && <button class="bar-open" aria-label="Развернуть плашку" onClick={() => api.current.to(0)} />}
     </div>
   );
@@ -622,6 +644,8 @@ function TrackMenu({ m }) {
     <>
       <div class="menu-head"><TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
       <div class="menu">
+        {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/)/.test(t.sourcePage) &&
+          <a class="source-credit" href={t.sourcePage} target="_blank" rel="noopener noreferrer">Источник записи · {t.license}<I.External size={16} /></a>}
         <button onClick={act(() => player.enqueue(t.id, true))}>Играть следующим</button>
         <button onClick={act(() => player.enqueue(t.id))}>Добавить в очередь</button>
         <button onClick={act(() => A.like(t))}>{t.liked ? 'Убрать из любимых' : 'В любимое'}</button>
@@ -787,6 +811,8 @@ function Shell({ last }) {
       </div>
       <div class="dock">
         {wide && nav}
+        <Transfer />
+        <OnlinePlayer />
         <Bar tab={r.tab} wide={wide} pages={pages}>{!wide && nav}</Bar>
       </div>
       </div>
@@ -800,14 +826,14 @@ function Shell({ last }) {
       <Sheet open={!!ui.edit} onClose={close('edit')} title="Изменить трек"><div class="sheet-body" data-scroll><EditTrack key={last.edit} id={last.edit} /></div></Sheet>
       <Sheet open={!!ui.name} onClose={close('name')} title={last.name?.title}><div class="sheet-body" data-scroll>{last.name && <NameForm key={last.name} n={last.name} />}</div></Sheet>
       <Sheet open={!!ui.pair} onClose={() => show({ pair: false })} title="Подключить устройство"><div class="sheet-body" data-scroll><Pair onClose={() => show({ pair: false })} /></div></Sheet>
-      {S.toast && <div class={`toast ${ui.now ? '' : 'low'}`} role="status">{S.toast.text}</div>}
+      {S.toast && <div class={`toast ${ui.now || S.onlinePlayer ? '' : 'low'}`} role="status">{S.toast.text}</div>}
     </>
   );
 }
 
 // На компьютере пробел включает и ставит на паузу, стрелки с Ctrl переключают треки.
 addEventListener('keydown', (e) => {
-  if (e.defaultPrevented || e.target.closest?.('input, textarea, [role=slider]') || !current()) return;
+  if (e.defaultPrevented || e.target.closest?.('input, textarea, [role=slider], audio, a') || S.onlinePlayer || !current()) return;
   if (e.code === 'Space' && !e.repeat) { e.preventDefault(); player.toggle(); }
   if (e.code === 'ArrowUp' && e.ctrlKey) { e.preventDefault(); A.setVolume(S.volume + 0.05); }
   if (e.code === 'ArrowDown' && e.ctrlKey) { e.preventDefault(); A.setVolume(S.volume - 0.05); }
@@ -826,5 +852,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
     document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
   }).catch(() => {});
   // Новая версия включается сразу, если это не прервёт музыку или загрузку файлов.
-  sw?.addEventListener('controllerchange', () => { if (updating && !S.playing && !S.importing && !S.sync.get && !S.sync.give && !S.pair) location.reload(); });
+  sw?.addEventListener('controllerchange', () => { if (updating && !S.playing && !S.onlinePlayer && !S.transfer && !S.importing && !S.sync.get && !S.sync.give && !S.pair) location.reload(); });
 }

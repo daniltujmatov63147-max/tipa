@@ -10,15 +10,16 @@ import { plural } from './text.js';
 
 export const tracksWord = (n) => plural(n, 'трек', 'трека', 'треков');
 
-export async function addFiles(fileList, albumId) {
+export async function addFiles(fileList, albumId, sourceTrack) {
   const files = [...fileList];
-  if (!files.length || S.importing) return;
+  if (!files.length || S.importing) return { busy: true };
   navigator.storage?.persist?.().catch(() => {});
   const ids = [];
   S.importing = { done: 0, total: files.length, name: '' };
   emit();
   try {
     const r = await importFiles(files, library(), {
+      sourceTrack,
       onTrack: (t) => { ids.push(t.id); S.tracks = new Map([[t.id, t], ...S.tracks]); S.gone = S.gone.filter((k) => k !== fileKey(t)); changed(); emit(); },
       onProgress: (done, total, name) => { S.importing = { done, total, name }; emit(); },
     });
@@ -29,8 +30,10 @@ export async function addFiles(fileList, albumId) {
     if (r.failed.length) parts.push(`не подошли: ${r.failed.length}`);
     if (r.full) parts.push('место кончилось');
     toast(parts.join(', ') || 'Ничего не добавлено');
+    return { ...r, ids };
   } catch {
     toast('Не получилось добавить файлы. Попробуй ещё раз');
+    return { failed: files.map((f) => f.name) };
   } finally {
     S.importing = null;
     saveKv('gone');

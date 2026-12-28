@@ -3,6 +3,7 @@ import * as db from './db.js';
 export const S = {
   ready: false,
   tracks: new Map(),
+  onlineTracks: [],  // Ссылки хранятся отдельно, чтобы не смешать их с локальной очередью.
   albums: [],
   eq: { on: false, gains: [0, 0, 0, 0, 0, 0, 0] },
   theme: 'system',
@@ -54,9 +55,10 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks'].map((k) => db.get('kv', k)),
   ]);
+  if (Array.isArray(online)) S.onlineTracks = online;
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);
   if (eq) S.eq = eq;
