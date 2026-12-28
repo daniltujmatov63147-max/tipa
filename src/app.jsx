@@ -14,7 +14,7 @@ import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
 import { Lyrics } from './lyrics.jsx';
 import { forgetLyrics, loadLyrics } from './lyrics.js';
-import { LinkBar, LinkSettings, Pair } from './link.jsx';
+import { ComputerHint, LinkBar, LinkSettings, Pair } from './link.jsx';
 import { start as startLink } from './link.js';
 import * as I from './icons.jsx';
 
@@ -105,6 +105,7 @@ function Listen() {
         <h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p>
         <PlayBar tracks={all} title="Вся музыка" />
       </section>
+      <ComputerHint onPair={() => show({ pair: true })} />
       <Shelf title="Любимое" tracks={liked} />
       <Shelf title="Часто слушаешь" tracks={often} />
       <Shelf title="Давно не включал" tracks={old} />
@@ -141,7 +142,7 @@ function Empty() {
         {!PHONE && !S.link && <button class="btn main" onClick={() => show({ pair: true })}>Взять музыку с iPhone</button>}
         <FileButton class={PHONE ? 'btn main' : 'btn'}><I.Plus size={20} />Выбрать файлы</FileButton>
       </div>
-      <p class="fine">Подходят MP3, M4A, FLAC, WAV и AAC. Можно отметить сразу много файлов.</p>
+      <p class="fine">Подходят MP3, M4A, FLAC, WAV и AAC. Можно отметить сразу много файлов.{PHONE && ' Потом эту же музыку можно слушать и на компьютере: он подключается в «Настройках».'}</p>
     </div>
   );
 }

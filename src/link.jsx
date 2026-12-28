@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { S, emit } from './store.js';
+import { S, emit, saveKv } from './store.js';
 import { showPairCode, enterPairCode, stopPairing, unlink } from './link.js';
 import { cleanCode, showCode } from './sync.js';
-import { Check } from './icons.jsx';
+import { Check, Close } from './icons.jsx';
 
 const PHONE = /iPhone|iPad|iPod|Android/.test(navigator.userAgent);
 const other = () => S.link?.name || (PHONE ? 'Компьютер' : 'iPhone');
@@ -36,6 +36,19 @@ export function LinkSettings({ onPair }) {
         <button class="btn main" onClick={onPair}>{PHONE ? 'Подключить компьютер' : 'Подключить iPhone'}</button>
       </>}
     </>
+  );
+}
+
+// Подсказка на главной телефона, пока компьютер не подключён. Крестик убирает её навсегда.
+export function ComputerHint({ onPair }) {
+  if (!PHONE || S.link || S.hintOff) return null;
+  return (
+    <aside class="hint">
+      <button class="icon" aria-label="Скрыть подсказку" onClick={() => { S.hintOff = true; saveKv('hintOff'); emit(); }}><Close size={18} /></button>
+      <b>Слушай и на компьютере</b>
+      <p class="dim">Все треки, альбомы и лайки можно перенести туда по коду.</p>
+      <button class="link" onClick={onPair}>Подключить компьютер</button>
+    </aside>
   );
 }
 

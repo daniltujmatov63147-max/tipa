@@ -21,6 +21,7 @@ export const S = {
   gone: [], // что удалено здесь и не должно вернуться со второго устройства
   sync: { state: 'off', get: null, give: null, error: '' },
   pair: null,
+  hintOff: false, // подсказку про компьютер закрыли
 };
 
 const subs = new Set();
@@ -49,8 +50,8 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff'].map((k) => db.get('kv', k)),
   ]);
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);
@@ -59,6 +60,7 @@ export async function load() {
   if (tint) S.tint = tint;
   if (link) S.link = link;
   if (gone) S.gone = gone;
+  S.hintOff = !!hintOff;
   S.still = still ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };
   if (feed) S.feed = { ...S.feed, ...feed };

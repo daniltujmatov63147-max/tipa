@@ -166,6 +166,7 @@ nav sup { position: absolute; top: 4px; left: calc(50% + 7px); min-width: 18px; 
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 26px 18px calc(env(safe-area-inset-bottom) + 22px); } .sheet-body > h2:first-child, .sheet-body .head h2, .form h2 { margin: 0 0 10px; }
 .menu-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .menu button, .menu label { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; font-size: 1.06rem; } .menu button:active, .menu label:active { opacity: .55; } .menu .cover { width: 40px; } .danger { color: var(--danger); }
+.hint { position: relative; margin-top: 22px; padding: 14px 50px 6px 16px; border-radius: 20px; background: var(--card); } .hint .icon { position: absolute; top: 4px; right: 4px; color: var(--dim); } .hint p { margin-top: 3px; line-height: 1.4; }
 .pair-code { font: 700 clamp(2.1rem, 11vw, 3.2rem)/1.1 Unbounded, sans-serif; font-variant-numeric: tabular-nums; margin: 18px 0 22px; -webkit-user-select: text; user-select: text; white-space: nowrap; }
 .steps { list-style: decimal; margin: 0 0 16px; padding-left: 1.4em; display: grid; gap: 8px; line-height: 1.4; } .steps b { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .form input.code-input:not(.hidden-input) { height: 64px; font-size: 1.7rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
