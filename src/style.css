@@ -111,8 +111,19 @@ input::placeholder { color: var(--dim); opacity: 1; }
 .backbar { display: flex; justify-content: space-between; margin: -10px -10px 0; }
 .page-head { display: grid; justify-items: center; text-align: center; gap: 8px; margin-bottom: 18px; } .page-head h1 { margin-top: 10px; font-size: 1.45rem; } .page-head p { color: var(--dim); }
 
-.news { margin-top: 12px; } .news a { display: flex; align-items: center; gap: 14px; padding: 8px 0; } .news a:active { opacity: .6; } .news .cover { width: 76px; border-radius: 12px; }
-.news em { font-style: normal; font-weight: 700; font-size: .78rem; background: var(--sun); color: var(--on-sun); padding: 3px 9px; border-radius: 10px; }
+.circles { display: flex; gap: 14px; overflow-x: auto; margin: 14px -18px 6px; padding: 4px 18px; scrollbar-width: none; } .circles::-webkit-scrollbar { display: none; }
+.circles button { display: grid; justify-items: center; gap: 6px; width: 68px; font-size: .75rem; } .circles button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.avatar { position: relative; flex: none; display: grid; place-items: center; width: 42px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: var(--press); color: var(--lit); font-weight: 700; } .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.circles .avatar { width: 64px; font-size: 1.3rem; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--sun); } .circles .avatar.add { box-shadow: none; border: 2px dashed var(--dim); background: none; }
+.circles [aria-pressed=true] .avatar { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 6px var(--ink); } .circles [aria-pressed=true] > span:last-child { color: var(--ink); font-weight: 700; }
+.feed { display: grid; gap: 14px; margin: 14px -18px 0; }
+.post { min-width: 0; padding: 14px 18px 16px; background: var(--card); } @media (min-width: 560px) { .post { border-radius: 20px; } .feed { margin-inline: 0; } }
+.post header { display: flex; align-items: center; gap: 11px; } .post header .row-text > span { white-space: normal; } .post em { font-style: normal; font-weight: 700; font-size: .78rem; background: var(--sun); color: var(--on-sun); padding: 3px 9px; border-radius: 10px; }
+.post > img { display: block; width: calc(100% + 36px); margin: 12px -18px 0; object-fit: cover; background: var(--press); } .post > .wide { aspect-ratio: 16 / 10; } .post > .square { aspect-ratio: 1; }
+.post h2 { margin: 13px 0 0; font-size: 1.16rem; line-height: 1.27; text-wrap: pretty; overflow-wrap: anywhere; } .post > p { margin-top: 7px; line-height: 1.45; } .post > .link { display: inline-block; padding: 12px 0 0; }
+.post.fact > p { font-size: 1.12rem; font-weight: 600; margin-top: 13px; }
+.post-act { display: flex; gap: 10px; margin-top: 14px; } .post-act .btn { flex: 1; min-width: 0; padding: 0 12px; background: var(--press); } .post-act .btn.main { background: var(--sun); } .post-act .btn.lit { color: var(--lit); } .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-line { margin: 22px 18px 8px; text-wrap: balance; } .fresh { position: sticky; z-index: 3; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); min-height: 42px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips li, .chips > button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--card); font-weight: 500; font-size: .94rem; }
 .chips li { padding-right: 0; } .chips li button { width: 38px; height: 40px; display: grid; place-items: center; color: var(--dim); }

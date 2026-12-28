@@ -70,7 +70,7 @@ function parse(xml, feed) {
     let text = plain(raw);
     if (feed.google) {
       source = plain(tag(x, 'source')) || title.split(' - ').at(-1);
-      title = title.replace(/ - [^-]+$/, '');
+      title = title.endsWith(` - ${source}`) ? title.slice(0, -source.length - 3) : title.replace(/ - [^-]+$/, '');
       text = '';
     }
     if (text.startsWith(title)) text = text.slice(title.length).trim();

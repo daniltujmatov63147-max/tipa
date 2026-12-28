@@ -32,7 +32,7 @@ function sandbox() {
 }
 
 let seq = 0;
-async function deezer(path) {
+export async function deezer(path) {
   const f = await sandbox(), id = ++seq;
   return new Promise((resolve, reject) => {
     const finish = (fn, v) => { clearTimeout(timer); removeEventListener('message', on); fn(v); };
@@ -48,34 +48,59 @@ async function deezer(path) {
 }
 
 const https = (u) => (typeof u === 'string' && u.startsWith('https://') ? u : '');
-const KIND = { single: 'Сингл', ep: 'EP', album: 'Альбом', compile: 'Сборник' };
+const KIND = { single: 'сингл', ep: 'EP', album: 'альбом', compile: 'сборник' };
+const since = () => new Date(Date.now() - FRESH_DAYS * 864e5).toISOString().slice(0, 10);
+const face = (a) => ({ id: Number(a.id), name: String(a.name), photo: https(a.picture_big) });
 
-async function fromDeezer(name) {
-  const found = await deezer(`search/artist?limit=15&q=${encodeURIComponent(name)}`);
-  const artist = (found.data || []).filter((a) => norm(a.name) === norm(name)).sort((a, b) => b.nb_fan - a.nb_fan)[0];
-  if (!artist) return [];
-  const { data = [] } = await deezer(`artist/${Number(artist.id)}/albums?limit=200`);
-  return data.map((a) => ({
-    id: `d${a.id}`, artist: String(artist.name), title: String(a.title), date: String(a.release_date || ''),
-    kind: KIND[a.record_type] || 'Релиз', cover: https(a.cover_medium), link: https(a.link),
+export async function releasesOf(artist) {
+  const { data = [] } = await deezer(`artist/${artist.id}/albums?limit=200`);
+  return data.filter((a) => a.release_date >= since()).map((a) => ({
+    id: `d${a.id}`, album: Number(a.id), artist: artist.name, title: String(a.title), date: String(a.release_date),
+    kind: KIND[a.record_type] || 'релиз', cover: https(a.cover_big),
   }));
+}
+
+// Карточка исполнителя: фото и свежие релизы. Если Deezer недоступен, релизы без картинок даёт MusicBrainz.
+export async function lookUp(name) {
+  try {
+    const found = await deezer(`search/artist?limit=15&q=${encodeURIComponent(name)}`);
+    const a = (found.data || []).filter((x) => norm(x.name) === norm(name)).sort((x, y) => y.nb_fan - x.nb_fan)[0];
+    if (!a) return { name, releases: [] };
+    const artist = { ...face(a), name };
+    return { ...artist, releases: await releasesOf(artist) };
+  } catch {
+    const releases = await fromMusicBrainz(name, since());
+    await wait(1100);
+    return { name, releases };
+  }
+}
+
+export const similar = async (id) => ((await deezer(`artist/${Number(id)}/related?limit=20`)).data || []).map(face);
+
+// Отрывок в 30 секунд, который Deezer отдаёт без подписки. Ссылка живёт недолго, поэтому берём её в момент нажатия.
+export async function previewOf({ album, artist }) {
+  for (const path of [album && `album/${Number(album)}/tracks?limit=20`, artist && `artist/${Number(artist)}/top?limit=10`].filter(Boolean)) {
+    const t = ((await deezer(path)).data || []).find((x) => https(x.preview));
+    if (t) return { url: t.preview, title: String(t.title) };
+  }
+  return null;
 }
 
 async function fromMusicBrainz(name, since) {
   const q = `artist:"${name.replace(/["\\]/g, ' ')}" AND firstreleasedate:[${since} TO *]`;
   const r = await fetch(`${MB}release-group?fmt=json&limit=25&query=${encodeURIComponent(q)}`);
   if (!r.ok) throw new Error('musicbrainz');
-  const types = { Single: 'Сингл', EP: 'EP', Album: 'Альбом' };
+  const types = { Single: 'сингл', EP: 'EP', Album: 'альбом' };
   return ((await r.json())['release-groups'] || [])
     .filter((g) => g['artist-credit']?.some((c) => norm(c.name) === norm(name)))
     .map((g) => ({
       id: `m${g.id}`, artist: name, title: g.title, date: g['first-release-date'] || '',
-      kind: types[g['primary-type']] || 'Релиз', cover: '', link: `https://musicbrainz.org/release-group/${g.id}`,
+      kind: types[g['primary-type']] || 'релиз', cover: '',
     }));
 }
 
 // Исполнители для новостей: сначала добавленные вручную, потом те, кого в медиатеке больше.
-export function followed(tracks, manual, muted) {
+export function followed(tracks, manual, muted, limit = 60) {
   const score = new Map();
   for (const t of tracks) {
     const name = mainArtist(t.artist), k = norm(name);
@@ -86,28 +111,5 @@ export function followed(tracks, manual, muted) {
   }
   for (const name of manual) score.set(norm(name), { name, n: Infinity, manual: true });
   const off = new Set(muted.map(norm));
-  return [...score].filter(([k]) => !off.has(k)).map(([, v]) => v).sort((a, b) => b.n - a.n).slice(0, 60);
-}
-
-export async function fetchNews(artists, onProgress = () => {}) {
-  const since = new Date(Date.now() - FRESH_DAYS * 864e5).toISOString().slice(0, 10);
-  const items = new Map();
-  let useMB = false, ok = 0;
-  for (const [i, { name }] of artists.entries()) {
-    onProgress(i, artists.length);
-    let list = null;
-    if (!useMB) {
-      try { list = await fromDeezer(name); } catch { if (!ok) useMB = true; }
-      await wait(150);
-    }
-    if (useMB) {
-      try { list = await fromMusicBrainz(name, since); } catch { /* этот исполнитель пропущен */ }
-      await wait(1100);
-    }
-    if (!list) { if (i >= 2 && !ok) break; continue; }
-    ok++;
-    for (const r of list) if (r.date >= since) items.set(r.id, r);
-  }
-  if (artists.length && !ok) throw new Error('offline');
-  return [...items.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 150);
+  return [...score].filter(([k]) => !off.has(k)).map(([, v]) => v).sort((a, b) => b.n - a.n).slice(0, limit);
 }

@@ -5,7 +5,8 @@ import { S, emit, load, library, current, toast, saveKv, updateTrack, saveAlbum,
 import * as player from './player.js';
 import * as A from './actions.js';
 import { squareImage } from './import.js';
-import { followed } from './news.js';
+import { NewsTab } from './news.jsx';
+import { refreshFeed } from './feed.js';
 import { BANDS, PRESETS, MAX_DB, MAX_SECONDS } from './eq.js';
 import { norm, time } from './text.js';
 import { artistKey } from './shuffle.js';
@@ -270,50 +271,6 @@ function Page({ page }) {
   );
 }
 const BackBar = ({ children }) => <div class="backbar"><button class="icon" aria-label="Назад" onClick={goBack}><I.Back /></button>{children}</div>;
-
-/* ---------- Новинки ---------- */
-
-const day = (d) => {
-  const [y, m, dd] = d.split('-').map(Number);
-  if (!m) return String(y);
-  const opts = { day: dd ? 'numeric' : undefined, month: 'long', year: y === new Date().getFullYear() ? undefined : 'numeric' };
-  return new Date(y, m - 1, dd || 1).toLocaleDateString('ru', opts);
-};
-
-function NewsTab() {
-  const [name, setName] = useState('');
-  const artists = followed(library(), S.news.follow, S.news.muted);
-  // Метка «новое» остаётся, пока вкладка открыта, а счётчик гаснет сразу.
-  const [marks] = useState(() => new Set(S.news.unseen || []));
-  useEffect(() => { A.refreshNews(); }, []);
-  useEffect(() => { if (S.news.unseen?.length) { S.news.unseen.forEach((x) => marks.add(x)); S.news = { ...S.news, unseen: [] }; saveKv('news'); emit(); } });
-  const today = new Date().toISOString().slice(0, 10);
-  return (
-    <>
-      <div class="head top"><h1>Новинки</h1>
-        {artists.length > 0 && <button class="link" disabled={!!S.newsBusy} onClick={() => A.refreshNews(true)}>{S.newsBusy ? `${S.newsBusy.done} из ${S.newsBusy.total}` : 'Обновить'}</button>}</div>
-      {S.newsError && <p class="notice">Не удалось загрузить новинки. Проверь интернет и нажми «Обновить».</p>}
-      {!S.news.items.length && !S.newsBusy && !S.newsError && (
-        <p class="none">{artists.length ? 'За последние полгода у этих исполнителей ничего не вышло.' : 'Добавь исполнителя, и здесь появятся его свежие релизы. Исполнители из медиатеки подключатся сами.'}</p>)}
-      <ul class="news">
-        <Lazy items={S.news.items} step={30} render={(r) => (
-          <li key={r.id}><a href={r.link || undefined} target="_blank" rel="noopener noreferrer">
-            <span class="cover">{r.cover ? <img src={r.cover} alt="" loading="lazy" /> : <Cover />}</span>
-            <span class="row-text"><b>{r.title}</b><span>{r.artist}</span>
-              <span>{r.kind}, {r.date > today ? `выйдет ${day(r.date)}` : day(r.date)}</span></span>
-            {marks.has(r.id) && <em>новое</em>}
-          </a></li>)} />
-      </ul>
-      <h2>За кем следить</h2>
-      <form class="search" onSubmit={(e) => { e.preventDefault(); A.follow(name); setName(''); document.activeElement?.blur(); }}>
-        <I.Plus size={20} /><input placeholder="Имя исполнителя" value={name} onInput={(e) => setName(e.currentTarget.value)} enterkeyhint="done" aria-label="Имя исполнителя" />
-        {name && <button class="link">Добавить</button>}
-      </form>
-      <ul class="chips">{artists.map((a) => (
-        <li key={a.name}>{a.name}<button aria-label={`Не следить: ${a.name}`} onClick={() => A.unfollow(a.name)}><I.Close size={14} /></button></li>))}</ul>
-    </>
-  );
-}
 
 /* ---------- Настройки ---------- */
 
@@ -661,7 +618,7 @@ function App() {
 
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { if (S.tracks.size || S.news.follow.length) A.refreshNews(); })
+  .then(() => { refreshFeed(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище телефона. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {

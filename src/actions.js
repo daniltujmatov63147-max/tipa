@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { S, emit, toast, library, saveAlbum, saveKv, dropCover, updateTrack } from './store.js';
 import { importFiles } from './import.js';
-import { fetchNews, followed } from './news.js';
+import { refreshFeed } from './feed.js';
 import * as player from './player.js';
 import { forgetLyrics } from './lyrics.js';
 import { plural } from './text.js';
@@ -90,37 +90,14 @@ export function setEq(patch) {
   eqTimer = setTimeout(() => { saveKv('eq'); player.eqChanged(); }, 350);
 }
 
-export async function refreshNews(force) {
-  if (S.newsBusy || !S.ready) return;
-  const artists = followed(library(), S.news.follow, S.news.muted);
-  if (!artists.length) { S.news = { ...S.news, items: [] }; emit(); return; }
-  if (!force && Date.now() - S.news.at < 12 * 3600e3) return;
-  S.newsBusy = { done: 0, total: artists.length };
-  S.newsError = false;
-  emit();
-  try {
-    const items = await fetchNews(artists, (done, total) => { S.newsBusy = { done, total }; emit(); });
-    const known = new Set(S.news.items.map((i) => i.id));
-    // Старые релизы только что добавленного исполнителя новыми не считаем.
-    const before = new Set(S.news.checked || []);
-    const unseen = new Set(S.news.unseen || []);
-    for (const i of items) if (!known.has(i.id) && before.has(i.artist.toLowerCase())) unseen.add(i.id);
-    S.news = { ...S.news, items, at: Date.now(), checked: artists.map((a) => a.name.toLowerCase()), unseen: [...unseen].filter((id) => items.some((i) => i.id === id)) };
-    saveKv('news');
-  } catch {
-    S.newsError = true;
-  }
-  S.newsBusy = null;
-  emit();
-}
-
 export function follow(name) {
   name = name.trim();
   if (!name) return;
   const same = (x) => x.toLowerCase() !== name.toLowerCase();
   S.news = { ...S.news, follow: [...S.news.follow.filter(same), name], muted: S.news.muted.filter(same) };
   saveKv('news');
-  refreshNews(true);
+  emit();
+  refreshFeed();
 }
 export function unfollow(name) {
   const same = (x) => x.toLowerCase() !== name.toLowerCase();
@@ -128,7 +105,6 @@ export function unfollow(name) {
     ...S.news,
     follow: S.news.follow.filter(same),
     muted: [...S.news.muted.filter(same), name],
-    items: S.news.items.filter((i) => same(i.artist)),
   };
   saveKv('news');
   emit();
