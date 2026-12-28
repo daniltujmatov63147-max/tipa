@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { S, emit, toast, current, library, updateTrack, saveSession } from './store.js';
-import { plan, artistKey } from './shuffle.js';
-import { moodOf, near, whenMoods } from './mood.js';
+import { plan, artistKey, DJ_MOODS } from './shuffle.js';
+import { energyOf, moodOf, near, whenMoods } from './mood.js';
 import { loudness, mp3Gain, steps } from './gain.js';
 import { eqActive, eqKey, inTurn, renderEq, MAX_SECONDS } from './eq.js';
 
@@ -153,7 +153,7 @@ const entry = (x) => ({ key: newKey(), ...x });
 const recent = () => S.queue.slice(Math.max(0, S.qi - 5), S.qi + 1).map((q) => S.tracks.get(q.id)).filter(Boolean);
 
 function smart(ids, more = {}) {
-  return plan(tracksOf(ids), { library: library(), recent: recent(), sessionSkips, moodOf, near, dj: S.dj, ...(S.dj ? { limit: 40 } : {}), ...more }).map(entry);
+  return plan(tracksOf(ids), { library: library(), recent: recent(), sessionSkips, moodOf, near, dj: S.dj, hold: S.djMood, energy: energyOf, ...(S.dj ? { limit: S.djMood ? 25 : 40 } : {}), ...more }).map(entry);
 }
 
 export function play(ids, { startId, title = 'Медиатека', shuffle = S.shuffle, dj = false } = {}) {
@@ -203,7 +203,9 @@ function ensureTail() {
     else S.queue.push(...ids.map((id) => entry({ id, reason: '' })));
   } else if (S.shuffle) {
     const played = new Set(S.queue.map((q) => q.id)), rest = [...S.tracks.keys()].filter((id) => !played.has(id));
-    const ids = rest.length >= 10 ? rest : [...S.tracks.keys()].filter((id) => id !== last);
+    // Выбранное настроение держим: недавние треки отдыхают, но ради новых в совсем другое настроение не уходим.
+    const lately = new Set(S.queue.slice(-Math.min(12, S.tracks.size / 2)).map((q) => q.id));
+    const ids = S.dj && S.djMood ? [...S.tracks.keys()].filter((id) => !lately.has(id)) : rest.length >= 10 ? rest : [...S.tracks.keys()].filter((id) => id !== last);
     S.queue.push(...smart(ids, { limit: S.dj ? 40 : 50 }));
   }
 }
@@ -212,14 +214,19 @@ function ensureTail() {
 export function startDj() {
   play([...S.tracks.keys()], { title: 'Диджей', shuffle: true, dj: true });
 }
-export function changeMood() {
-  if (!S.dj || !current()) return;
+// Выбрать настроение самому; '' возвращает выбор диджею. Нынешний трек доигрывает, меняется то, что после него.
+export function setDjMood(mood) {
+  S.djMood = mood;
   skipsInRow = 0;
-  replan({ avoid: moodOf(current()) });
-  advance();
+  if (!S.dj || !current()) { startDj(); return; }
+  replan();
+  prepareNext();
+  toast(mood ? `${DJ_MOODS[mood].say} со следующего трека` : 'Дальше настроение выбирает диджей');
+  saveSession();
 }
 export function djLine() {
   if (!S.dj) return '';
+  if (S.djMood) return DJ_MOODS[S.djMood].say;
   for (let i = S.qi; i >= 0; i--) if (S.queue[i].say) return S.queue[i].say;
   return '';
 }
@@ -384,7 +391,7 @@ function noteSkip(rebuild = true) {
   const a = artistKey(t);
   if (a) sessionSkips[a] = (sessionSkips[a] || 0) + 1;
   if (rebuild && S.shuffle && S.queue.length) {
-    if (S.dj && ++skipsInRow >= 2) { skipsInRow = 0; replan({ avoid: moodOf(t) }); toast('Понял, меняю настроение'); } else keepNext();
+    if (S.dj && !S.djMood && ++skipsInRow >= 2) { skipsInRow = 0; replan({ avoid: moodOf(t) }); toast('Понял, меняю настроение'); } else keepNext();
   }
 }
 

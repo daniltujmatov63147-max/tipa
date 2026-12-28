@@ -18,6 +18,16 @@ export function moodOf(t) {
   if (!cache.cuts || Math.abs(cache.n - known) > 20) cache = { ...cache, n: known, cuts: cuts(library().map((x) => score(x.mood)).filter((x) => x !== null)) };
   return moodBy(score(t?.mood), cache.cuts);
 }
+// Место трека в медиатеке по напору: 0 самый тихий, 1 самый качовый. Настроение, поставленное вручную, важнее замера.
+let ranks = { from: null, all: [] };
+export function energyOf(t) {
+  if (t?.feel) return { up: 0.9, mid: 0.5, low: 0.12 }[t.feel];
+  const s = score(t?.mood);
+  if (s === null) return null;
+  if (ranks.from !== S.tracks || ranks.n !== known) ranks = { from: S.tracks, n: known, all: library().map((x) => score(x.mood)).filter((x) => x !== null).sort((a, b) => a - b) };
+  const below = ranks.all.findIndex((x) => x >= s);
+  return ranks.all.length > 1 ? (below < 0 ? ranks.all.length : below) / (ranks.all.length - 1) : 0.5;
+}
 export const near = (a, b) => closeness(a.mood, b.mood);
 
 /* ---------- Разбор ---------- */

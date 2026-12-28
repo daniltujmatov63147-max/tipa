@@ -84,3 +84,28 @@ test('одинаковые блоки не стоят рядом, и хвост 
     assert.ok(longest(b) <= 9, `диджей ${up}/${mid}/${low}: ${b}`);
   }
 });
+
+/* ---------- Настроение, которое выбрали сами ---------- */
+const scale = (n) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, e: i / (n - 1), title: `t${i}`, artist: `a${(i * 7) % 11}`, album: '', genre: '', added: 0, plays: 1, skips: 0, lastPlayed: 0 }));
+const held = (pool, hold, o = {}) => plan(pool, { now: NOW, dj: true, hold, energy: (t) => t.e, limit: 12, ...o });
+const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+const es = (pool, q) => q.map((x) => pool.find((t) => t.id === x.id).e);
+
+test('четыре настроения подбирают разную музыку', () => {
+  const pool = scale(80), avg = {};
+  for (const m of ['low', 'mid', 'lift', 'fire']) avg[m] = mean(Array.from({ length: 30 }, (_, s) => mean(es(pool, held(pool, m, { rnd: rng(s + 1) })))));
+  assert.ok(avg.low < 0.2 && avg.fire > 0.8, JSON.stringify(avg));
+  assert.ok(avg.mid > 0.4 && avg.mid < 0.6 && avg.lift > avg.mid + 0.08 && avg.fire > avg.lift + 0.1, JSON.stringify(avg));
+});
+test('«Поднимаю настроение» разгоняется от трека к треку, даже после грустного', () => {
+  const pool = scale(80), rows = Array.from({ length: 30 }, (_, s) => es(pool, held(pool.slice(1), 'lift', { rnd: rng(s + 1), recent: [pool[0]] })));
+  assert.ok(mean(rows.map((r) => mean(r.slice(0, 3)))) + 0.15 < mean(rows.map((r) => mean(r.slice(-3)))));
+});
+test('подходящих мало: диджей добирает близкие и не повторяется', () => {
+  const pool = scale(24);
+  for (let s = 1; s < 20; s++) {
+    const got = es(pool, held(pool, 'low', { rnd: rng(s) }));
+    assert.equal(new Set(got).size, 12);
+    assert.ok(Math.max(...got) < 0.8, String(got));
+  }
+});

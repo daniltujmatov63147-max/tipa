@@ -35,6 +35,28 @@ test('Audius запрашивает только метаданные, отда�
   assert.equal(tracks[1].stream, 'https://audius.co/embed/track/De08Y?flavor=compact');
 });
 
+test('Audius различает фото артиста, обложку и число прослушиваний именно этой записи', async (t) => {
+  const cover = 'https://creator.audius.co/content/cover.jpg';
+  const portrait = 'https://image.audiuscdn.com/content/portrait.jpg';
+  answer(t, [
+    row({
+      user: { name: 'Шум', profile_picture: { '150x150': portrait }, play_count: 6000 },
+      artwork: { '480x480': cover }, release_date: '2021-12-01', play_count: 243, favorite_count: 9,
+    }),
+    row({ id: 'Plain', play_count: 0, artwork: { '480x480': 'http://example.org/a', '150x150': cover } }),
+    row({ id: 'Other', play_count: -1, favorite_count: 500, artwork: { '480x480': 'https://example.org/image' } }),
+  ]);
+  const [a, b, c] = await searchAudius('Тест');
+  assert.equal(a.art, cover);
+  assert.equal(a.portrait, portrait);
+  assert.equal(a.year, 2021);
+  assert.equal(a.platformPlays, 243);
+  assert.equal(b.art, cover);
+  assert.equal(b.platformPlays, 0);
+  assert.equal(c.art, '');
+  assert.equal(c.platformPlays, undefined);
+});
+
 test('Audius пропускает закрытые записи, некорректные поля и посторонние ссылки', async (t) => {
   const blocked = [
     { is_streamable: false }, { is_available: false }, { is_stream_gated: true }, { is_private: true },

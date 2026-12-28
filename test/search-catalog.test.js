@@ -71,6 +71,23 @@ test('каталог изолирует запрос, отсеивает дуб�
   assert.equal(browser.frames.size + browser.listeners.size, 0);
 });
 
+test('Apple Music берёт обложку в исходном размере и год релиза, пропускает внешние ссылки', async (t) => {
+  const browser = mockBrowser(t), task = searchApple('Тест');
+  const small = 'https://is1-ssl.mzstatic.com/image/thumb/60x60bb.jpg';
+  const large = 'https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg';
+  const entry = n => ({
+    kind: 'song', trackId: n, trackName: 'Трек', artistName: 'Артист',
+    trackViewUrl: 'https://music.apple.com/gb/song/' + n, releaseDate: '2003-10-04T00:00:00Z',
+    artworkUrl60: small, artworkUrl100: large,
+  });
+  browser.send([...browser.frames][0], [entry(1), { ...entry(2), artworkUrl100: 'https://mzstatic.com.example.org/art.jpg' }]);
+  const [a, b] = await task;
+  assert.equal(a.year, 2003);
+  assert.equal(a.art, large);
+  assert.equal(b.art, small);
+  assert.equal(a.platformPlays, undefined);
+});
+
 test('отмена и ошибка каталога освобождают iframe и слушатели', async (t) => {
   const browser = mockBrowser(t), controller = new AbortController();
   const pending = searchApple('первый', controller.signal);

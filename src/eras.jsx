@@ -10,20 +10,23 @@ const range = (n) => Array.from({ length: n }, (_, i) => i);
 const put = (el, v) => el?.setAttribute('transform', v);
 
 // Скорость набирается и гаснет плавно, как у настоящего мотора.
-function useScene(draw, idle, needBars) {
+function useScene(draw, idle, needBars, online) {
   const ref = useRef(), latest = useRef(draw);
   latest.current = draw;
   useEffect(() => {
     if (idle || S.still) return;
-    const el = ref.current, part = {}, m = { run: S.playing ? 1 : 0, time: 0 };
+    // У виджета площадки нет доступа к звуку. Его мотор медленно крутится вхолостую.
+    const speed = () => !online ? Number(S.playing) : online.track.kind === 'embed' ? 0.38
+      : Number(!online.audio?.paused && !online.audio?.ended && !online.problem && online.audio?.readyState >= 2);
+    const el = ref.current, part = {}, m = { run: speed(), time: 0 };
     el.querySelectorAll('[data-p]').forEach((n) => { (part[n.dataset.p] ||= []).push(n); });
     return onPulse((level, dt, band) => {
       if (!ref.current) return;
-      m.run += ((S.playing ? 1 : 0) - m.run) * Math.min(1, dt * 3.5);
+      m.run += (speed() - m.run) * Math.min(1, dt * 3.5);
       m.time += dt * m.run;
       latest.current(part, m, level, dt, band);
-    }, needBars);
-  }, [idle, S.still]);
+    }, needBars, online);
+  }, [idle, S.still, online]);
   return ref;
 }
 
@@ -43,7 +46,7 @@ const flower = (n, rx, ry) => range(n).map((i) => {
   return `${i ? '' : `M${a.map((v) => v.toFixed(1))}`}Q${c.map((v) => v.toFixed(1))} ${b.map((v) => v.toFixed(1))}`;
 }).join('') + 'Z';
 
-export function Gramophone({ idle }) {
+export function Gramophone({ idle, online }) {
   const notes = useRef(range(NOTES).map(() => ({ t: 9 }))), beat = useRef({ was: 0, wait: 0, n: 0 });
   const ref = useScene((p, m, level, dt) => {
     const kick = level(KICK), a = m.time * 3.4, x = Math.cos(a) * 8, y = Math.sin(a) * 14;
@@ -78,7 +81,7 @@ export function Gramophone({ idle }) {
       put(el, `translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${(Math.sin(t * 6) * 16 * n.spin).toFixed(1)}) scale(${(n.size * (0.3 + 0.9 * Math.min(1, t * 3))).toFixed(3)})`);
       el.style.opacity = Math.min(1, t * 7, (1 - t) * 2.6).toFixed(2);
     });
-  }, idle);
+  }, idle, false, online);
   return (
     <span class="scene gramophone" ref={ref}>
       <svg viewBox="0 0 393 240" overflow="visible">
@@ -124,10 +127,11 @@ export function Gramophone({ idle }) {
 
 const SIDE = 7, REELS = [[-54, 0], [54, 1]];
 
-export function Cassette({ idle }) {
-  const t = current(), tops = useRef(new Float32Array(SIDE));
+export function Cassette({ idle, online }) {
+  const t = online?.track || current(), tops = useRef(new Float32Array(SIDE));
   const ref = useScene((p, m, level, dt, band) => {
-    const kick = level(KICK), done = S.duration ? Math.min(1, S.position / S.duration) : 0;
+    const duration = online ? online.audio?.duration : S.duration, pos = online ? online.audio?.currentTime : S.position;
+    const kick = level(KICK), done = duration ? Math.min(1, pos / duration) : 0;
     // Плёнка перематывается слева направо: полная катушка крутится медленнее.
     [1 - done, done].forEach((full, i) => {
       const r = 15 + 17 * Math.sqrt(full);
@@ -144,7 +148,7 @@ export function Cassette({ idle }) {
       put(p.left[i], s); put(p.right[i], s);
     }
     p.led[0].style.opacity = (0.35 + 0.65 * Math.max(kick, level(HIGH) * 0.6)).toFixed(2);
-  }, idle, true);
+  }, idle, true, online);
   const bar = (i, x, side) => <g key={side + i} transform={`translate(${x} 70)`}><rect data-p={side} x="-3" y="-38" width="6" height="38" rx="1.500" class="f6" transform="scale(1 .08)" /></g>;
   return (
     <span class="scene cassette" ref={ref}>

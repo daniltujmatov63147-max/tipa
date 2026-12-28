@@ -42,6 +42,22 @@ test('Commons ищет аудиофайлы одним запросом, не з
   assert.equal(tracks[1].license, 'CC0');
 });
 
+test('Commons берёт дату оригинала и только настоящую миниатюру, когда она есть', async (t) => {
+  const thumburl = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Cover.jpg/250px-Cover.jpg';
+  const request = answer(t, [
+    recording(1, { DateTimeOriginal: '<span>1938-02-01</span>' }, { thumburl }),
+    recording(2, { DateTime: '2024-12-11' }, { thumburl: 'https://commons.wikimedia.org/static/audio.png' }),
+  ]);
+  const [a, b] = await searchCommons('Test');
+  const url = new URL(request.mock.calls[0].arguments[0]);
+  assert.match(url.searchParams.get('viextmetadatafilter'), /DateTimeOriginal/);
+  assert.equal(a.year, 1938);
+  assert.equal(a.art, thumburl);
+  assert.equal(b.year, undefined);
+  assert.equal(b.art, '');
+  assert.equal(b.platformPlays, undefined);
+});
+
 test('Commons исключает записи с неизвестной или противоречивой лицензией, речь и посторонние ссылки', async (t) => {
   answer(t, [
     recording(1, { License: 'cc-by-sa-4.0' }), recording(2, { Copyrighted: true }),

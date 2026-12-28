@@ -44,6 +44,6 @@ export function tracker() {
   let pts = [];
   return {
     add(t, x) { pts = [...pts.slice(-5), [t, x]]; },
-    speed(t) { const p = pts.filter((q) => t - q[0] < 110); return p.length < 2 ? 0 : ((p.at(-1)[1] - p[0][1]) / Math.max(1, p.at(-1)[0] - p[0][0])) * 1000; },
+    speed(t) { let p = pts.filter((q) => t - q[0] < 110); if (p.length === 1) p = pts.slice(-2).filter((q) => t - q[0] < 260); /* кадры редкие, а палец ещё ехал */ return p.length < 2 ? 0 : ((p.at(-1)[1] - p[0][1]) / Math.max(1, p.at(-1)[0] - p[0][0])) * 1000; },
   };
 }

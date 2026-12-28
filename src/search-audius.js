@@ -1,3 +1,5 @@
+import { artwork, yearNumber } from './catalog-tools.js';
+
 // Из API нужны только карточки. За доступ к записи и воспроизведение отвечает виджет Audius.
 const AUDIUS = 'https://audius.co';
 const audiusText = (s) => typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 250) : '';
@@ -21,8 +23,13 @@ function audiusTrack(t) {
   const artist = audiusText(t.user?.name) || audiusText(t.user?.handle);
   const page = audiusPage(t.permalink);
   if (!title || !artist || !page) return;
+  const art = artwork(t.artwork?.['480x480']) || artwork(t.artwork?.['150x150']) || artwork(t.artwork?.['1000x1000']);
+  const portrait = artwork(t.user?.profile_picture?.['150x150']);
+  const year = yearNumber(t.release_date);
   return {
-    id: 'audius:' + t.id, source: 'audius', title, artist, art: '', page,
+    id: 'audius:' + t.id, source: 'audius', title, artist, art, page,
+    ...(portrait && { portrait }), ...(year && { year }),
+    ...(Number.isSafeInteger(t.play_count) && t.play_count >= 0 && { platformPlays: t.play_count }),
     stream: AUDIUS + '/embed/track/' + t.id + '?flavor=compact',
     duration: Number.isFinite(t.duration) && t.duration > 0 ? t.duration : 0,
     license: '', download: false, kind: 'embed', album: '',

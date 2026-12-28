@@ -40,6 +40,23 @@ test('Archive: выбирает нужную запись из альбома и
   assert.equal(calls[1].u.pathname, '/metadata/summer');
 });
 
+test('Archive выбирает год трека перед годом альбома и использует миниатюру только при наличии открытой обложки', async t => {
+  fake(t, {
+    first: item([
+      { name: 'cover.PNG' }, { name: 'track.flac', year: '1973' }, { name: 'track.mp3', original: 'track.flac' },
+      { name: 'second.mp3' },
+    ], { date: '1984-05-04' }),
+    second: item([{ name: 'cover.jpg', private: 'true' }, { name: 'third.mp3' }], { publicdate: '2025-11-11', downloads: 123 }),
+  });
+  const tracks = await searchArchive('Лето');
+  assert.equal(tracks[0].art, 'https://archive.org/services/img/first');
+  assert.equal(tracks[0].year, 1973);
+  assert.equal(tracks[1].year, 1984);
+  assert.equal(tracks[2].art, '');
+  assert.equal(tracks[2].year, undefined);
+  assert.equal(tracks[2].platformPlays, undefined);
+});
+
 test('Archive: не доверяет лицензии из поиска и не подменяет запись фрагментом', async t => {
   const song = [{ name: 'song.mp3' }];
   const other = 'https://creativecommons.org/licenses/by/4.0/';

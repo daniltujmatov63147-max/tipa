@@ -102,15 +102,31 @@ function djSets(groups, { avoid, hour, rnd, limit }) {
   return sets;
 }
 
+/*
+ * Настроение, которое выбрал сам слушатель. range(k, from): какой напор нужен k-му треку, от 0 (самые тихие и грустные
+ * треки медиатеки) до 1 (самые качовые); from это напор трека, который уже играет.
+ */
+const near10 = (c) => [c - 0.1, c + 0.1];
+export const DJ_MOODS = {
+  lift: { say: 'Поднимаю настроение', about: 'Начну спокойнее и буду разгонять', range: (k, from) => near10(Math.min(0.75, Math.max(0.4, from ?? 0) + 0.05 * (k + 1))) },
+  fire: { say: 'Прибавляю огня', about: 'Только самое качовое', range: () => [0.8, 1] },
+  mid: { say: 'Держу ровный ритм', about: 'Спокойные треки, без скачков', range: () => [0.35, 0.65] },
+  low: { say: 'Время погрустить', about: 'Самые грустные и тихие', range: () => [0, 0.28] },
+};
+// Подходящие кончились: сначала берём самые близкие, и чем дальше трек от нужного, тем он реже.
+const fits = (e, [lo, hi]) => (e === null ? 0.05 : Math.exp(-Math.max(0, lo - e, e - hi) / 0.05));
+
 /**
  * Составляет очередь: взвешенный случайный порядок блоками по настроению, один исполнитель не идёт подряд,
  * а в альбом после каждых трёх треков подмешивается похожий из остальной медиатеки.
+ * hold: ключ из DJ_MOODS, если настроение диджея выбрали вручную; energy(t) от 0 до 1 или null, если трек ещё не разобран.
  * moodOf(t) отдаёт 'up', 'mid', 'low' или '' (ещё неизвестно), near(a, b) от 0 до 1: насколько треки близки по звуку.
  */
 export function plan(pool, { library = [], recent = [], sessionSkips = {}, now = Date.now(), rnd = Math.random, limit = 200,
-  moodOf = () => '', near = () => 1, dj = false, avoid = '', hour = new Date(now).getHours() } = {}) {
+  moodOf = () => '', near = () => 1, dj = false, avoid = '', hold = '', energy = () => null, hour = new Date(now).getHours() } = {}) {
+  const held = dj && DJ_MOODS[hold];
   const bags = new Map(), extras = new Map();
-  const fill = (map, list) => { for (const t of list) { const m = moodOf(t); if (!map.has(m)) map.set(m, []); map.get(m).push({ t, w: weight(t, now, sessionSkips) }); } };
+  const fill = (map, list) => { for (const t of list) { const m = held ? 'all' : moodOf(t); if (!map.has(m)) map.set(m, []); map.get(m).push({ t, w: weight(t, now, sessionSkips) }); } };
   fill(bags, pool);
   if (pool.length >= 3 && !dj) fill(extras, similar(pool, library));
   const history = recent.map((t) => ({ artist: artistKey(t), album: norm(t.album) }));
@@ -118,6 +134,7 @@ export function plan(pool, { library = [], recent = [], sessionSkips = {}, now =
   // Пока почти всё в медиатеке новое, эта пометка ничего не говорит.
   const mostlyNew = pool.filter((t) => !t.plays && !t.skips).length > pool.length / 2;
   let prev = recent.at(-1);
+  const from = held && prev ? energy(prev) : null;
 
   const draw = (items) => {
     const last = history.slice(-3);
@@ -127,7 +144,8 @@ export function plan(pool, { library = [], recent = [], sessionSkips = {}, now =
       const back = a ? last.map((h) => h.artist).lastIndexOf(a) : -1;
       if (back >= 0) w *= [0.3, 0.08, 0.005][back + 3 - last.length];
       else if (al && last.some((h) => h.album === al)) w *= 0.4;
-      if (prev) w *= 0.25 + 0.75 * near(prev, t) ** (dj ? 3 : 1);
+      if (prev) w *= 0.25 + 0.75 * near(prev, t) ** (dj && !held ? 3 : 1);
+      if (held) w *= fits(energy(t), held.range(out.length, from));
       total += w;
       return w;
     });
@@ -142,7 +160,7 @@ export function plan(pool, { library = [], recent = [], sessionSkips = {}, now =
   const sizes = new Map([...bags].map(([m, l]) => [m, l.length]));
   const lead = { mood: null, run: 0 };
   if (prev) { lead.mood = moodOf(prev); while (lead.run < recent.length && moodOf(recent.at(-1 - lead.run)) === lead.mood) lead.run++; }
-  const sets = dj ? djSets(sizes, { avoid: avoid || lead.mood, hour, rnd, limit }) : byTurns(sizes, lead, rnd);
+  const sets = held ? [{ mood: 'all', size: pool.length, say: held.say }] : dj ? djSets(sizes, { avoid: avoid || lead.mood, hour, rnd, limit }) : byTurns(sizes, lead, rnd);
   let left = pool.length;
   for (const set of sets) {
     const main = bags.get(set.mood), extra = extras.get(set.mood);

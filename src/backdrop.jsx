@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { S, coverUrl, current } from './store.js';
+import { artwork } from './catalog-tools.js';
 import { brightness, soften, veil } from './soften.js';
 
 const SIZE = 240, FADE = 700;
 const ready = new Map(); // последние обложки: главная и плеер берут одну и ту же картинку
 
-async function prepare(id) {
-  const url = await coverUrl(id);
+async function prepare(id, art) {
+  const url = art || await coverUrl(id);
   if (!url) return null;
   const img = new Image();
+  if (art) Object.assign(img, { crossOrigin: 'anonymous', referrerPolicy: 'no-referrer' }); // иначе холст не отдаст точки
   img.src = url;
   await img.decode();
   const canvas = document.createElement('canvas');
@@ -21,18 +23,19 @@ async function prepare(id) {
   const light = brightness(pic.data);
   return { pic, light, dark: veil(light) };
 }
-function softCover(key, id) {
+function softCover(key, id, art) {
   if (!ready.has(key)) {
-    ready.set(key, prepare(id).catch(() => null));
+    ready.set(key, prepare(id, art).catch(() => null));
     if (ready.size > 4) ready.delete(ready.keys().next().value);
   }
   return ready.get(key);
 }
 
 /* Обложка трека за персонажем: размытая и затемнённая. Новая проявляется поверх прежней, без обложки фон растворяется. */
-export function Backdrop({ class: cls = '' }) {
+export function Backdrop({ class: cls = '', online }) {
   const box = useRef();
-  const t = current(), key = t?.cover ? `${t.id}:${t.coverAt || 0}` : '';
+  const t = online || current(), art = online ? artwork(online.art) : '';
+  const key = online ? art : t?.cover ? `${t.id}:${t.coverAt || 0}` : '';
   useEffect(() => {
     let live = true;
     const el = box.current;
@@ -53,7 +56,7 @@ export function Backdrop({ class: cls = '' }) {
       layer.style.opacity = 1;
       leave(old);
     };
-    if (key) softCover(key, t.id).then(change); else change(null);
+    if (key) softCover(key, t.id, art).then(change); else change(null);
     return () => { live = false; };
   }, [key]);
   return <div class={`backdrop ${cls}`} ref={box} aria-hidden="true" />;
