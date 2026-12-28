@@ -16,6 +16,11 @@ export const S = {
   playing: false, loading: false, eqBusy: false, position: 0, duration: 0,
   lyrics: null, // текст текущего трека
   importing: null, toast: null,
+  // Связь телефона и компьютера: src/link.js
+  link: null, // { secret, name }
+  gone: [], // что удалено здесь и не должно вернуться со второго устройства
+  sync: { state: 'off', get: null, give: null, error: '' },
+  pair: null,
 };
 
 const subs = new Set();
@@ -26,6 +31,11 @@ export function emit() {
   scheduled = true;
   queueMicrotask(() => { scheduled = false; subs.forEach((f) => f()); });
 }
+
+// Медиатека поменялась: об этом узнаёт второе устройство.
+const watchers = new Set();
+export const onChange = (fn) => { watchers.add(fn); };
+export const changed = () => watchers.forEach((f) => f());
 
 let toastTimer;
 export function toast(text, action) {
@@ -39,16 +49,18 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone'].map((k) => db.get('kv', k)),
   ]);
   S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
   S.albums = albums.sort((a, b) => b.created - a.created);
   if (eq) S.eq = eq;
   if (theme) S.theme = theme;
   if (tint) S.tint = tint;
+  if (link) S.link = link;
+  if (gone) S.gone = gone;
   S.still = still ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [] };
+  if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };
   if (feed) S.feed = { ...S.feed, ...feed };
   if (session) {
     const queue = session.queue.filter((q) => S.tracks.has(q.id));
@@ -70,16 +82,25 @@ export function updateTrack(id, patch) {
   if (!t) return;
   const next = { ...t, ...patch };
   S.tracks.set(id, next);
+  changed();
   emit();
   return db.put('tracks', id, next).catch(() => {});
 }
-export function saveAlbum(album) {
+// quiet: альбом пришёл со второго устройства или поменялся только здесь, время правки не трогаем.
+export function saveAlbum(album, quiet) {
+  if (!quiet) album = { ...album, at: Date.now() };
   const i = S.albums.findIndex((a) => a.id === album.id);
   S.albums = i < 0 ? [album, ...S.albums] : S.albums.with(i, album);
+  changed();
   emit();
   return db.put('albums', album.id, album).catch(() => toast('Не удалось сохранить альбом'));
 }
+export function forgetHere(key) {
+  S.gone = [...new Set([...S.gone, key])];
+  saveKv('gone');
+}
 export function deleteAlbum(id) {
+  forgetHere(id);
   S.albums = S.albums.filter((a) => a.id !== id);
   emit();
   return Promise.all([db.del('albums', id), db.del('covers', id)]);

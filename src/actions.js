@@ -1,9 +1,10 @@
 import * as db from './db.js';
-import { S, emit, toast, library, saveAlbum, saveKv, dropCover, updateTrack } from './store.js';
+import { S, emit, toast, library, saveAlbum, saveKv, dropCover, updateTrack, changed, forgetHere } from './store.js';
 import { importFiles } from './import.js';
 import { refreshFeed } from './feed.js';
 import * as player from './player.js';
 import { forgetLyrics } from './lyrics.js';
+import { fileKey } from './sync.js';
 import { plural } from './text.js';
 
 export const tracksWord = (n) => plural(n, 'трек', 'трека', 'треков');
@@ -17,7 +18,7 @@ export async function addFiles(fileList, albumId) {
   emit();
   try {
     const r = await importFiles(files, library(), {
-      onTrack: (t) => { ids.push(t.id); S.tracks = new Map([[t.id, t], ...S.tracks]); emit(); },
+      onTrack: (t) => { ids.push(t.id); S.tracks = new Map([[t.id, t], ...S.tracks]); S.gone = S.gone.filter((k) => k !== fileKey(t)); changed(); emit(); },
       onProgress: (done, total, name) => { S.importing = { done, total, name }; emit(); },
     });
     if (albumId && ids.length) addToAlbum(albumId, ids, true);
@@ -25,17 +26,18 @@ export async function addFiles(fileList, albumId) {
     if (r.added) parts.push(`Добавлено: ${tracksWord(r.added)}`);
     if (r.duplicates) parts.push(`уже были: ${r.duplicates}`);
     if (r.failed.length) parts.push(`не подошли: ${r.failed.length}`);
-    if (r.full) parts.push('на телефоне кончилось место');
+    if (r.full) parts.push('место кончилось');
     toast(parts.join(', ') || 'Ничего не добавлено');
   } catch {
     toast('Не получилось добавить файлы. Попробуй ещё раз');
   } finally {
     S.importing = null;
+    saveKv('gone');
     emit();
   }
 }
 
-export function like(t) { updateTrack(t.id, { liked: !t.liked }); }
+export function like(t) { updateTrack(t.id, { liked: !t.liked, at: Date.now() }); }
 
 export function newAlbum(name, ids = []) {
   const album = { id: crypto.randomUUID(), name: name.trim() || 'Новый альбом', ids, cover: 0, created: Date.now() };
@@ -55,7 +57,8 @@ export async function deleteTrack(t) {
   player.forget(t.id);
   S.tracks.delete(t.id);
   S.tracks = new Map(S.tracks);
-  for (const a of S.albums) if (a.ids.includes(t.id)) saveAlbum({ ...a, ids: a.ids.filter((x) => x !== t.id) });
+  for (const a of S.albums) if (a.ids.includes(t.id)) saveAlbum({ ...a, ids: a.ids.filter((x) => x !== t.id) }, true);
+  forgetHere(fileKey(t));
   emit();
   await db.removeTrack(t.id);
   db.del('kv', `wave:${t.id}`).catch(() => {});
@@ -94,8 +97,9 @@ export function follow(name) {
   name = name.trim();
   if (!name) return;
   const same = (x) => x.toLowerCase() !== name.toLowerCase();
-  S.news = { ...S.news, follow: [...S.news.follow.filter(same), name], muted: S.news.muted.filter(same) };
+  S.news = { ...S.news, at: Date.now(), follow: [...S.news.follow.filter(same), name], muted: S.news.muted.filter(same) };
   saveKv('news');
+  changed();
   emit();
   refreshFeed();
 }
@@ -105,7 +109,9 @@ export function unfollow(name) {
     ...S.news,
     follow: S.news.follow.filter(same),
     muted: [...S.news.muted.filter(same), name],
+    at: Date.now(),
   };
+  changed();
   saveKv('news');
   emit();
 }

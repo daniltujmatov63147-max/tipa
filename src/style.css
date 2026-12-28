@@ -166,6 +166,10 @@ nav sup { position: absolute; top: 4px; left: calc(50% + 7px); min-width: 18px; 
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 26px 18px calc(env(safe-area-inset-bottom) + 22px); } .sheet-body > h2:first-child, .sheet-body .head h2, .form h2 { margin: 0 0 10px; }
 .menu-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .menu button, .menu label { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; font-size: 1.06rem; } .menu button:active, .menu label:active { opacity: .55; } .menu .cover { width: 40px; } .danger { color: var(--danger); }
+.pair-code { font: 700 clamp(2.1rem, 11vw, 3.2rem)/1.1 Unbounded, sans-serif; font-variant-numeric: tabular-nums; margin: 18px 0 22px; -webkit-user-select: text; user-select: text; white-space: nowrap; }
+.steps { list-style: decimal; margin: 0 0 16px; padding-left: 1.4em; display: grid; gap: 8px; line-height: 1.4; } .steps b { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.form input.code-input:not(.hidden-input) { height: 64px; font-size: 1.7rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.pair-done { display: grid; justify-items: center; gap: 6px; text-align: center; padding-block: 24px; color: var(--ink); }
 .form { display: grid; gap: 14px; } .form label { display: grid; gap: 5px; color: var(--dim); font-size: .9rem; }
 .form input:not(.hidden-input) { height: 50px; padding: 0 14px; border-radius: 14px; border: 0; background: var(--card); color: var(--ink); font-size: 1rem; width: 100%; -webkit-user-select: text; user-select: text; }
 .cover-pick { justify-items: center; } .cover-pick .cover.big { width: 130px; }
@@ -211,3 +215,22 @@ nav sup { position: absolute; top: 4px; left: calc(50% + 7px); min-width: 18px; 
 @media (max-height: 640px) { .now-controls { margin-bottom: 10px; } .play-big { width: 64px; height: 64px; } }
 :root[data-still], [data-still] *, [data-still] *::before, [data-still] *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-transparency: reduce) { .dock { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* Компьютер: разделы слева, места больше, листы посередине экрана. */
+@media (min-width: 900px) {
+  main { max-width: 1080px; padding-inline: 32px; margin-inline: max(208px, calc((100vw - 1080px) / 2 + 104px)) auto; }
+  main[data-tab=settings], main[data-tab=news] { max-width: 700px; margin-left: max(208px, calc((100vw - 700px) / 2 + 104px)); }
+  .dock { left: 208px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding-bottom: 14px; pointer-events: none; } .dock > * { pointer-events: auto; }
+  .dock nav { position: fixed; inset: 0 auto 0 0; width: 208px; flex-direction: column; gap: 4px; margin: 0 !important; padding: 28px 14px; background: color-mix(in oklab, var(--card) 55%, transparent); }
+  nav button { flex: none; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; font-size: 1rem; }
+  nav [aria-current] { background: var(--card); } nav [aria-current]::before { display: none; } nav sup { position: static; margin-left: auto; }
+  .mini, .importing { max-width: 700px; } .importing { background: var(--float); border-radius: 16px; overflow: hidden; }
+  main .row-main:hover, .menu button:hover, .menu label:hover, nav button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } .menu button, .menu label { border-radius: 12px; padding-inline: 10px; }
+  .btn:hover { filter: brightness(1.08); }
+  /* Мышью вбок не полистать, поэтому полки показывают столько, сколько влезло в два ряда. */
+  .shelf { display: grid; grid-template: auto auto / repeat(auto-fill, minmax(138px, 1fr)); grid-auto-rows: 0; gap: 0 16px; overflow: hidden; margin: 0; padding: 0; } .shelf li { width: auto; min-width: 0; padding-bottom: 14px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 22px 18px; }
+  .circles { flex-wrap: wrap; } .hero .playbar { max-width: 460px; }
+  .sheet-wrap { align-items: center; } .sheet:not(.full) { max-width: 520px; max-height: 84dvh; border-radius: 26px; transform: translateY(24px); opacity: 0; transition: transform .28s cubic-bezier(.22, 1, .36, 1), opacity .2s; } .shown .sheet:not(.full) { transform: none; opacity: 1; } .sheet:not(.full) .grab { display: none; }
+  .toast.low { bottom: 120px; }
+}

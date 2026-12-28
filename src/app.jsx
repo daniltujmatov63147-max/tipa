@@ -14,11 +14,14 @@ import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
 import { Lyrics } from './lyrics.jsx';
 import { forgetLyrics, loadLyrics } from './lyrics.js';
+import { LinkBar, LinkSettings, Pair } from './link.jsx';
+import { start as startLink } from './link.js';
 import * as I from './icons.jsx';
 
 const { tracksWord } = A;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const PHONE = IOS || /Android/.test(navigator.userAgent);
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aiff';
 const byTitle = (a, b) => a.title.localeCompare(b.title, 'ru');
 const ids = (ts) => ts.map((t) => t.id);
@@ -132,8 +135,12 @@ function Empty() {
     <div class="empty">
       <Mark />
       <h1>Загрузи свою музыку</h1>
-      <p>Выбери аудиофайлы на телефоне, в iCloud Drive или на другом подключённом диске. Они сохранятся внутри приложения и будут играть без интернета.</p>
-      <FileButton class="btn main"><I.Plus size={20} />Выбрать файлы</FileButton>
+      {PHONE ? <p>Выбери аудиофайлы на телефоне, в iCloud Drive или на другом подключённом диске. Они сохранятся внутри приложения и будут играть без интернета.</p>
+        : <p>{S.link ? 'Открой Hollow Music на iPhone, и треки начнут появляться здесь.' : 'Если она уже есть в Hollow Music на iPhone, её можно перенести сюда целиком. Или выбери файлы на компьютере.'}</p>}
+      <div class="playbar">
+        {!PHONE && !S.link && <button class="btn main" onClick={() => show({ pair: true })}>Взять музыку с iPhone</button>}
+        <FileButton class={PHONE ? 'btn main' : 'btn'}><I.Plus size={20} />Выбрать файлы</FileButton>
+      </div>
       <p class="fine">Подходят MP3, M4A, FLAC, WAV и AAC. Можно отметить сразу много файлов.</p>
     </div>
   );
@@ -210,7 +217,7 @@ function Albums({ all, hit }) {
           <span class="cover liked"><I.HeartOn size={40} /></span><b>Любимое</b><span>{tracksWord(liked.length)}</span></button></li>}
         {mine.map((a) => (
           <li key={a.id}><button onClick={() => openPage({ type: 'mine', id: a.id })}>
-            <AlbumCover a={a} /><b>{a.name}</b><span>{tracksWord(a.ids.length)}</span></button></li>
+            <AlbumCover a={a} /><b>{a.name}</b><span>{tracksWord(a.ids.filter((id) => S.tracks.has(id)).length)}</span></button></li>
         ))}
       </ul>
       {tagged.length > 0 && <><h2>Из файлов</h2>
@@ -282,19 +289,20 @@ function Settings() {
   return (
     <>
       <h1>Настройки</h1>
+      <LinkSettings onPair={() => show({ pair: true })} />
       <h2>Тема</h2>
-      <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в iPhone']]} />
+      <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', IOS ? 'Как в iPhone' : 'Как в системе']]} />
       <h2>Цвет приложения</h2>
       <Segments label="Цвет приложения" value={S.tint} onChange={A.setTint} options={[['cover', 'По обложке трека'], ['own', 'Всегда Hollow']]} />
       <h2>Анимации</h2>
       <div class="card"><label class="switch-row"><span>Убрать анимации</span>
         <input type="checkbox" role="switch" checked={S.still} onChange={(e) => A.setStill(e.currentTarget.checked)} aria-label="Убрать анимации" /></label></div>
-      <p class="plain dim">Пропадут волна, прыгающее свечение и плавные переходы. Телефон будет меньше греться.</p>
+      <p class="plain dim">Пропадут волна, прыгающее свечение и плавные переходы. {PHONE ? 'Телефон' : 'Компьютер'} будет меньше греться.</p>
       <h2>Эквалайзер</h2>
       <Equalizer />
-      <h2>Музыка на телефоне</h2>
+      <h2>{PHONE ? 'Музыка на телефоне' : 'Музыка на компьютере'}</h2>
       <p class="plain">{tracksWord(S.tracks.size)}, {gb(used)}.{space?.quota ? ` Доступно ещё примерно ${gb(Math.max(0, space.quota - space.usage))}.` : ''}</p>
-      <p class="plain dim">Файлы лежат только в этом приложении. Если удалить его иконку, музыка сотрётся, поэтому оригиналы держи на компьютере.</p>
+      <p class="plain dim">{PHONE ? 'Файлы лежат только в этом приложении. Если удалить его иконку, музыка сотрётся, поэтому оригиналы держи на компьютере.' : 'Файлы лежат внутри этого браузера. Если очистить его данные для этого сайта, музыка сотрётся.'}</p>
       <FileButton class="btn"><I.Plus size={20} />Добавить файлы</FileButton>
     </>
   );
@@ -457,7 +465,7 @@ function TrackMenu({ m }) {
         {album && <><button onClick={() => move(-1)}>Поднять выше</button><button onClick={() => move(1)}>Опустить ниже</button>
           <button onClick={act(() => saveAlbum({ ...album, ids: album.ids.filter((x) => x !== t.id) }))}>Убрать из этого альбома</button></>}
         <button onClick={act(() => show({ edit: t.id }))}>Изменить название и обложку</button>
-        <button class="danger" onClick={sure ? act(() => A.deleteTrack(t)) : () => setSure(true)}>{sure ? 'Точно удалить с телефона?' : 'Удалить с телефона'}</button>
+        <button class="danger" onClick={sure ? act(() => A.deleteTrack(t)) : () => setSure(true)}>{sure ? 'Точно удалить отсюда?' : PHONE ? 'Удалить с телефона' : 'Удалить с компьютера'}</button>
       </div>
     </>
   );
@@ -537,7 +545,7 @@ function EditTrack({ id }) {
   const save = (e) => {
     e.preventDefault();
     const f = Object.fromEntries(['title', 'artist', 'album'].map((k) => [k, e.currentTarget.elements[k].value.trim()]));
-    updateTrack(id, { ...f, title: f.title || t.title });
+    updateTrack(id, { ...f, title: f.title || t.title, at: Date.now() });
     if (current()?.id === id) player.refreshMetadata();
     if (f.title !== t.title || f.artist !== t.artist) forgetLyrics(id).then(() => { if (current()?.id === id) loadLyrics(S.tracks.get(id), true); });
     show({ edit: null });
@@ -548,7 +556,7 @@ function EditTrack({ id }) {
         <input type="file" accept="image/*" class="hidden-input" onChange={async (e) => {
           const f = e.currentTarget.files[0];
           const c = f && await setCover(id, f);
-          if (c) { await updateTrack(id, { cover: false }); setTimeout(() => updateTrack(id, { cover: true, color: c.color }), 30); }
+          if (c) { await updateTrack(id, { cover: false }); setTimeout(() => updateTrack(id, { cover: true, color: c.color, coverAt: Date.now() }), 30); }
         }} /></label>
       <label>Название<input name="title" defaultValue={t.title} /></label>
       <label>Исполнитель<input name="artist" defaultValue={t.artist} /></label>
@@ -591,12 +599,13 @@ function App() {
   const close = (k) => () => show({ [k]: null });
   return (
     <>
-      <main class={current() ? 'with-mini' : ''}>
+      <main class={current() ? 'with-mini' : ''} data-tab={r.page ? 'page' : r.tab}>
         {r.page ? <Page key={r.page.id} page={r.page} />
           : r.tab === 'listen' ? <Listen /> : r.tab === 'library' ? <LibraryTab /> : r.tab === 'news' ? <NewsTab /> : <Settings />}
       </main>
       <div class="dock">
         {S.importing && <div class="importing" role="status"><span>Добавляю {Math.min(S.importing.done + 1, S.importing.total)} из {S.importing.total}</span><small>{S.importing.name}</small><i style={{ transform: `scaleX(${S.importing.done / S.importing.total})` }} /></div>}
+        <LinkBar />
         <Mini />
         <nav aria-label="Разделы">{TABS.map(([id, label, Icon]) => (
           <button key={id} aria-current={r.tab === id ? 'page' : undefined} onClick={() => go({ tab: id }, r.tab === id && !r.page)}>
@@ -611,15 +620,24 @@ function App() {
       <Sheet open={!!ui.pick} onClose={close('pick')} title="Добавить в альбом"><div class="sheet-body" data-scroll><PickAlbum id={last.pick} /></div></Sheet>
       <Sheet open={!!ui.edit} onClose={close('edit')} title="Изменить трек"><div class="sheet-body" data-scroll><EditTrack key={last.edit} id={last.edit} /></div></Sheet>
       <Sheet open={!!ui.name} onClose={close('name')} title={last.name?.title}><div class="sheet-body" data-scroll>{last.name && <NameForm key={last.name} n={last.name} />}</div></Sheet>
+      <Sheet open={!!ui.pair} onClose={() => show({ pair: false })} title="Подключить устройство"><div class="sheet-body" data-scroll><Pair onClose={() => show({ pair: false })} /></div></Sheet>
       {S.toast && <div class={`toast ${ui.now ? '' : 'low'}`} role="status">{S.toast.text}</div>}
     </>
   );
 }
 
+// На компьютере пробел включает и ставит на паузу, стрелки с Ctrl переключают треки.
+addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.target.closest?.('input, textarea, [role=slider]') || !current()) return;
+  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); player.toggle(); }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'ArrowRight') { e.preventDefault(); player.next(); }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'ArrowLeft') { e.preventDefault(); player.prev(); }
+});
+
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { refreshFeed(); })
-  .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище телефона. Закрой приложение и открой снова.'; });
+  .then(() => { refreshFeed(); startLink(); })
+  .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
   const sw = navigator.serviceWorker, updating = !!sw?.controller;
@@ -627,5 +645,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
     document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
   }).catch(() => {});
   // Новая версия включается сразу, если это не прервёт музыку или загрузку файлов.
-  sw?.addEventListener('controllerchange', () => { if (updating && !S.playing && !S.importing) location.reload(); });
+  sw?.addEventListener('controllerchange', () => { if (updating && !S.playing && !S.importing && !S.sync.get && !S.sync.give && !S.pair) location.reload(); });
 }
