@@ -17,11 +17,13 @@ import { forgetLyrics, loadLyrics } from './lyrics.js';
 import { MOODS, learnMoods, moodOf } from './mood.js';
 import { ComputerHint, LinkBar, LinkSettings, Pair } from './link.jsx';
 import { start as startLink } from './link.js';
+import { refract } from './glass.js';
 import * as I from './icons.jsx';
 
 const { tracksWord } = A;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const WIDE = matchMedia('(min-width: 900px)');
 const PHONE = IOS || /Android/.test(navigator.userAgent);
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aiff';
 const byTitle = (a, b) => a.title.localeCompare(b.title, 'ru');
@@ -381,14 +383,32 @@ function useTick() {
 function Mini() {
   useTick();
   const t = current();
+  const [small, setSmall] = useState(false);
+  const from = useRef(0), box = useRef();
+  // Листаешь вниз, мини-плеер сжимается в строчку. Возвращается по нажатию или в самом верху.
+  useEffect(() => {
+    const page = pageBox();
+    const scroll = () => {
+      const y = page.scrollTop;
+      from.current = Math.min(from.current, y);
+      if (y < 12) setSmall(false); else if (y - from.current > 48 && !WIDE.matches) setSmall(true);
+    };
+    page.addEventListener('scroll', scroll, { passive: true });
+    return () => page.removeEventListener('scroll', scroll);
+  }, []);
+  useEffect(() => refract(box.current), [!!t]);
   if (!t) return null;
+  const tap = () => { if (small) { from.current = pageBox().scrollTop; setSmall(false); } else show({ now: true }); };
   return (
-    <div class="mini">
-      <button class="mini-main" onClick={() => show({ now: true })} aria-label={`Открыть плеер: ${t.title}`}>
-        <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></button>
-      {!PHONE && <Volume />}
-      <PlayButton size={24} />
-      <button class="icon" aria-label="Следующий" onClick={player.next}><I.Next size={22} /></button>
+    <div class={`mini glass ${small ? 'small' : ''}`} ref={box}>
+      <button class="mini-main" onClick={tap} aria-label={`${small ? 'Развернуть мини-плеер' : 'Открыть плеер'}: ${t.title}`}>
+        <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span>
+        <span class={`bars ${S.playing ? '' : 'paused'}`} aria-hidden="true"><i /><i /><i /></span></button>
+      <div class="mini-acts" inert={small}>
+        {!PHONE && <Volume />}
+        <PlayButton size={24} />
+        <button class="icon" aria-label="Следующий" onClick={player.next}><I.Next size={22} /></button>
+      </div>
       <span class="mini-line" style={{ transform: `scaleX(${S.duration ? S.position / S.duration : 0})` }} />
     </div>
   );
@@ -633,11 +653,15 @@ function Install({ onSkip }) {
 function App() {
   useStore();
   const [skip, setSkip] = useState(false);
+  const at = useRef([0, 0]);
   const last = { menu: useLast(ui.menu), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu) };
   if (IOS && !STANDALONE && !skip) return <Install onSkip={() => setSkip(true)} />;
   if (!S.ready) return null;
   const r = route();
   const unseen = S.news.unseen?.length || 0;
+  const tab = TABS.findIndex(([id]) => id === r.tab);
+  if (at.current[1] !== tab) at.current = [at.current[1], tab];
+  const was = at.current[0];
   const close = (k) => () => show({ [k]: null });
   return (
     <>
@@ -650,12 +674,12 @@ function App() {
       </main>
       </div>
       <div class="dock">
-        {S.importing && <div class="importing" role="status"><span>Добавляю {Math.min(S.importing.done + 1, S.importing.total)} из {S.importing.total}</span><small>{S.importing.name}</small><i style={{ transform: `scaleX(${S.importing.done / S.importing.total})` }} /></div>}
+        {S.importing && <div class="importing glass" role="status"><span>Добавляю {Math.min(S.importing.done + 1, S.importing.total)} из {S.importing.total}</span><small>{S.importing.name}</small><i style={{ transform: `scaleX(${S.importing.done / S.importing.total})` }} /></div>}
         <LinkBar />
         <Mini />
-        <nav aria-label="Разделы">{TABS.map(([id, label, Icon]) => (
+        <nav class="glass" aria-label="Разделы">{TABS.map(([id, label, Icon]) => (
           <button key={id} aria-current={r.tab === id ? 'page' : undefined} onClick={() => go({ tab: id }, r.tab === id && !r.page)}>
-            <Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>))}</nav>
+            <Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>))}<i class="drop" key={r.tab} style={{ '--i': tab, '--was': was }} /></nav>
       </div>
       </div>
       <Sheet open={ui.now && !!current()} onClose={() => show({ now: false })} title="Сейчас играет" full><Now /></Sheet>

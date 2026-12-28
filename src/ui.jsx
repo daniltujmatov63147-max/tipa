@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { coverUrl, S, subscribe } from './store.js';
 import { onPulse, KICK } from './pulse.js';
 import { Close } from './icons.jsx';
 import { createWave } from './wave.js';
 import { tone } from './theme.js';
+import { createMorph } from './morph.js';
 
 export function useStore() {
   const [, set] = useState(0);
@@ -109,6 +110,8 @@ export function useDismiss(onClose, mounted) {
     el.style.transition = '';
     const close = e.type === 'pointerup' && v > -50 && dy + v * 0.25 > el.offsetHeight * 0.35;
     el.style.transform = '';
+    // Плеер летит обратно в мини-плеер с того места, где его отпустили.
+    if (close && el.classList.contains('full')) { el.style.transition = 'none'; el.style.translate = `0 ${dy}px`; }
     if (close) onClose();
   };
   // Без этого iPhone принимает движение вниз за прокрутку листа и отбирает жест: лист не закрыть.
@@ -129,6 +132,13 @@ export function Sheet({ open, onClose, title, children, full, bare }) {
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
   const drag = useDismiss(onClose, mounted);
+  const morph = useRef(null);
+  useLayoutEffect(() => {
+    if (!full || !mounted) return;
+    morph.current ||= createMorph(drag.ref.current);
+    if (open) morph.current.to(1); else morph.current.to(0, () => setMounted(false));
+  }, [open, mounted]);
+  useEffect(() => { if (!mounted) { morph.current?.stop(); morph.current = null; } }, [mounted]);
   useEffect(() => {
     if (open) {
       setMounted(true);
@@ -136,6 +146,7 @@ export function Sheet({ open, onClose, title, children, full, bare }) {
       return () => clearTimeout(r);
     }
     setShown(false);
+    if (full) return;
     const t = setTimeout(() => setMounted(false), S.still ? 0 : 380);
     return () => clearTimeout(t);
   }, [open]);
