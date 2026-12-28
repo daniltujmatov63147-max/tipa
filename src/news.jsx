@@ -92,12 +92,13 @@ export function NewsTab() {
 
   useEffect(() => { refreshFeed(); return stopPreview; }, []);
   useEffect(() => { if (S.news.unseen?.length) { S.news.unseen.forEach((x) => marks.add(x)); S.news = { ...S.news, unseen: [] }; saveKv('news'); emit(); } });
+  const tail = useRef();
   // Лента не прыгает под пальцем: пока человек листает, новое ждёт за кнопкой.
   const update = () => { from.current = S.feed; names.current = who; setSnap(make()); setFresh(false); };
   useEffect(() => {
     const f = from.current;
     if (names.current === who && f.stories === S.feed.stories && f.artists === S.feed.artists && f.own === S.feed.own) return;
-    if (scrollY > 200 && names.current === who) { if (!S.feedBusy) setFresh(true); return; }
+    if (tail.current?.closest('[data-scroll]').scrollTop > 200 && names.current === who) { if (!S.feedBusy) setFresh(true); return; }
     const t = setTimeout(update, 400);
     return () => clearTimeout(t);
   }, [S.feed, who, S.feedBusy]);
@@ -116,13 +117,12 @@ export function NewsTab() {
   const need = !only && !end && !S.feedBusy && snap.rest.length > 0 && n + 24 > snap.mine.length + S.feed.recs.length * 4;
   useEffect(() => { if (need) more().then((added) => { if (added === 0) setEnd(true); }).catch(() => {}); }, [need, S.feed.recs.length, n]);
 
-  const tail = useRef();
   useEffect(() => {
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return;
       if (n < list.length) setN((v) => v + 12);
       else if (!only && !end && list.length) more().then((added) => { if (added === 0) setEnd(true); }).catch(() => setEnd(true));
-    }, { rootMargin: '1200px' });
+    }, { root: tail.current.closest('[data-scroll]'), rootMargin: '1200px' });
     io.observe(tail.current);
     return () => io.disconnect();
   }, [n, list.length, only, end]);
@@ -137,7 +137,7 @@ export function NewsTab() {
         {artists.filter((a) => has.has(a.name)).slice(0, 40).map((a) => (
           <li key={a.name}><button aria-pressed={only === a.name} onClick={() => pick(a.name)}><Avatar name={a.name} photo={S.feed.artists[norm(a.name)]?.photo} /><span>{a.name}</span></button></li>))}
       </ul>
-      {fresh && <button class="btn main fresh" onClick={() => { scrollTo({ top: 0, behavior: S.still ? 'instant' : 'smooth' }); setN(12); update(); }}>Есть новое</button>}
+      {fresh && <button class="btn main fresh" onClick={() => { tail.current.closest('[data-scroll]').scrollTo({ top: 0, behavior: S.still ? 'instant' : 'smooth' }); setN(12); update(); }}>Есть новое</button>}
       {S.feedError && <p class="notice">Лента не загрузилась. Проверь интернет. <button class="link" onClick={() => refreshFeed(true)}>Повторить</button></p>}
       {S.feedBusy && <p class="none busy" role="status">Собираю новости</p>}
       {!artists.length && <p class="notice">Подпишись на исполнителей, и новости о них будут первыми. Те, чьи треки ты загрузил, добавятся сами.</p>}

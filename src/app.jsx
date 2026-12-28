@@ -30,8 +30,29 @@ const ids = (ts) => ts.map((t) => t.id);
 /* ---------- Навигация: страницы лежат в истории, поэтому работает свайп назад ---------- */
 
 const route = () => history.state?.route || { tab: 'listen' };
-const go = (r, replace) => { history[replace ? 'replaceState' : 'pushState']({ route: r }, ''); emit(); scrollTo(0, 0); };
-addEventListener('popstate', () => emit());
+const pageBox = () => document.querySelector('.scroll');
+const go = (r, replace) => {
+  if (!replace) history.replaceState({ ...history.state, y: pageBox()?.scrollTop || 0 }, '');
+  history[replace ? 'replaceState' : 'pushState']({ route: r }, '');
+  emit();
+  pageBox()?.scrollTo(0, 0);
+};
+// «Назад» возвращает на то же место. Длинный список дорисовывается порциями, поэтому пробуем несколько кадров.
+addEventListener('popstate', () => {
+  const state = history.state, y = state?.y || 0;
+  let tries = 30, touched = false;
+  const stop = () => { touched = true; };
+  addEventListener('pointerdown', stop, { once: true });
+  addEventListener('wheel', stop, { once: true, passive: true });
+  const place = () => {
+    const box = pageBox();
+    if (box && !touched && history.state === state) { box.scrollTop = y; if (Math.abs(box.scrollTop - y) > 1 && tries--) return requestAnimationFrame(place); }
+    removeEventListener('pointerdown', stop);
+    removeEventListener('wheel', stop);
+  };
+  emit();
+  requestAnimationFrame(place);
+});
 const openPage = (page) => go({ tab: route().tab, page });
 const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
 
@@ -620,10 +641,14 @@ function App() {
   const close = (k) => () => show({ [k]: null });
   return (
     <>
+      {/* Листается только .scroll, а нижняя панель лежит рядом: если закрепить её поверх прокрутки страницы, на iPhone она уезжает. */}
+      <div class="screen">
+      <div class="scroll" data-scroll>
       <main class={current() ? 'with-mini' : ''} data-tab={r.page ? 'page' : r.tab}>
         {r.page ? <Page key={r.page.id} page={r.page} />
           : r.tab === 'listen' ? <Listen /> : r.tab === 'library' ? <LibraryTab /> : r.tab === 'news' ? <NewsTab /> : <Settings />}
       </main>
+      </div>
       <div class="dock">
         {S.importing && <div class="importing" role="status"><span>Добавляю {Math.min(S.importing.done + 1, S.importing.total)} из {S.importing.total}</span><small>{S.importing.name}</small><i style={{ transform: `scaleX(${S.importing.done / S.importing.total})` }} /></div>}
         <LinkBar />
@@ -631,6 +656,7 @@ function App() {
         <nav aria-label="Разделы">{TABS.map(([id, label, Icon]) => (
           <button key={id} aria-current={r.tab === id ? 'page' : undefined} onClick={() => go({ tab: id }, r.tab === id && !r.page)}>
             <Icon />{label}{id === 'news' && unseen > 0 && <sup>{unseen}</sup>}</button>))}</nav>
+      </div>
       </div>
       <Sheet open={ui.now && !!current()} onClose={() => show({ now: false })} title="Сейчас играет" full><Now /></Sheet>
       <Sheet open={ui.queue} onClose={() => show({ queue: false })} title="Очередь"><div class="sheet-body" data-scroll><QueueView /></div></Sheet>

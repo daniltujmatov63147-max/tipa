@@ -22,7 +22,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
-html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
+html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
 body { min-height: 100dvh; overscroll-behavior-y: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 button, input { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; }
@@ -35,6 +35,7 @@ a { color: inherit; text-decoration: none; }
 label:has(.hidden-input) { position: relative; cursor: pointer; }
 label:has(.hidden-input:focus-visible) { outline: 3px solid var(--lit); }
 
+.screen { position: fixed; inset: 0; } .scroll { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior-y: none; }
 main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 90px); }
 main.with-mini { padding-bottom: calc(env(safe-area-inset-bottom) + 164px); }
 h1 { font: 700 1.75rem/1.12 Unbounded, sans-serif; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
@@ -142,7 +143,7 @@ input::placeholder { color: var(--dim); opacity: 1; }
 .presets { margin-top: 14px; } .presets.chips > button { background: var(--bg); min-height: 44px; } .presets.chips > [aria-pressed=true] { background: var(--sun); }
 .eq + h2 { margin-top: 34px; } .eq .dim { margin: 12px 0 0; }
 
-.dock { position: fixed; inset: auto 0 0; z-index: 5; background: color-mix(in oklab, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); padding-bottom: calc(env(safe-area-inset-bottom) * .7); }
+.dock { position: absolute; inset: auto 0 0; z-index: 5; background: color-mix(in oklab, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); padding-bottom: calc(env(safe-area-inset-bottom) * .7); }
 .dock > * { max-width: 640px; margin: 0 auto; }
 nav { display: flex; margin-top: 6px !important; } nav button { position: relative; flex: 1; display: grid; justify-items: center; gap: 2px; padding: 8px 0 7px; font-size: .72rem; font-weight: 600; color: var(--dim); }
 nav [aria-current] { color: var(--ink); } nav [aria-current]::before { content: ''; position: absolute; top: 0; width: 26px; height: 5px; border-radius: 0 0 5px 5px; background: var(--sun); }

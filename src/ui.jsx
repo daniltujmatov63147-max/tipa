@@ -68,7 +68,7 @@ export function Lazy({ items, step = 60, render }) {
   const end = useRef();
   useEffect(() => {
     if (n >= items.length) return;
-    const io = new IntersectionObserver((e) => e[0].isIntersecting && setN((x) => x + step), { rootMargin: '900px' });
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && setN((x) => x + step), { root: end.current.closest('[data-scroll]'), rootMargin: '900px' });
     io.observe(end.current);
     return () => io.disconnect();
   }, [n, items.length]);
