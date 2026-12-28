@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const OUT = process.argv[2] || 'feed.json';
-const KEEP_DAYS = 30, MAX_ITEMS = 700, MAX_PAGES = 80;
+const KEEP_DAYS = 30, MAX_ITEMS = 1000, MAX_PAGES = 80, MAX_NAMES = 500;
 // music: лента целиком о музыке, остальные проходят через фильтр по словам.
 const FEEDS = [
   { name: 'InterMedia', url: 'https://www.intermedia.ru/rss/all' },
@@ -26,19 +26,27 @@ for (const q of ['рэпер', 'певица', 'певец', 'новый аль�
 
 // Новости об известных исполнителях. Список общий, по чартам и похожим артистам, а не из чьей-то медиатеки.
 const deezer = async (path) => (await (await fetch(`https://api.deezer.com/${path}`, { signal: AbortSignal.timeout(15000) })).json()).data || [];
-const names = new Set();
+const names = new Map(); // имя -> id
 for (const path of ['chart/0/artists?limit=30', 'chart/116/artists?limit=30', 'chart/132/artists?limit=20', 'chart/152/artists?limit=20']) {
-  try { (await deezer(path)).forEach((a) => names.add(a.name)); } catch { /* без этого чарта */ }
+  try { (await deezer(path)).forEach((a) => names.set(a.name, a.id)); } catch { /* без этого чарта */ }
 }
-for (const q of ['Баста', 'Morgenshtern', 'Скриптонит', 'Макс Корж', 'Zivert', 'Сплин', 'Клава Кока', 'Земфира']) {
+for (const q of ['Баста', 'Morgenshtern', 'Скриптонит', 'Макс Корж', 'Zivert', 'Сплин', 'Клава Кока', 'Земфира', 'Big Baby Tape', 'Три дня дождя', 'Drake', 'Eminem', 'Billie Eilish', 'Linkin Park']) {
   try {
     const [a] = await deezer(`search/artist?limit=1&q=${encodeURIComponent(q)}`);
-    names.add(a.name);
-    (await deezer(`artist/${a.id}/related?limit=20`)).forEach((x) => names.add(x.name));
+    names.set(a.name, a.id);
+    (await deezer(`artist/${a.id}/related?limit=20`)).forEach((x) => names.set(x.name, x.id));
   } catch { /* без этих исполнителей */ }
 }
-const pool = [...names].map((n) => n.replace(/"/g, ''));
-for (let i = 0; i < pool.length; i += 5) {
+// Похожие на похожих: так в список попадают и менее громкие имена.
+for (const id of names.values()) { // Map обходится вместе с добавленным по ходу
+  if (names.size >= MAX_NAMES) break;
+  try { (await deezer(`artist/${id}/related?limit=12`)).forEach((x) => names.set(x.name, x.id)); } catch { /* дальше */ }
+  await new Promise((r) => setTimeout(r, 120));
+}
+const pool = [...names.keys()].map((n) => n.replace(/"/g, '')).sort();
+// За один запуск половина списка, за следующий другая: найденное хранится месяц.
+const half = Math.floor(Date.now() / 72e5) % 2;
+for (let i = half * 5; i < pool.length; i += 10) {
   FEEDS.push({ name: 'Google', url: google(`(${pool.slice(i, i + 5).map((n) => `"${n}"`).join(' OR ')}) (рэпер OR певец OR певица OR группа OR альбом OR трек OR клип) when:14d`), google: true });
 }
 console.log('Исполнителей в поиске:', pool.length);
