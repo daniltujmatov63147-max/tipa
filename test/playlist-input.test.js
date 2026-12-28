@@ -1,10 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePlaylist, trackURL, parseTrackList, PLAYLIST_LIMIT, LIST_TEXT_LIMIT } from '../src/playlist-input.js';
+import { parsePlaylist, sharedPlaylist, trackURL, parseTrackList, PLAYLIST_LIMIT, LIST_TEXT_LIMIT } from '../src/playlist-input.js';
 
 const spotifyID = '0123456789abcdefghijAB', spotifyURL = 'https://open.spotify.com/playlist/'+spotifyID;
 const song = 'https://open.spotify.com/track/'+spotifyID;
 const videoID = 'abcdef-_123', video = 'https://music.youtube.com/watch?v='+videoID;
+
+test('Сообщение «Поделиться» даёт один канонический адрес без подписи, рекламы и пунктуации',()=>{
+  for (const raw of [spotifyURL, 'Мой список 🎧\n«'+spotifyURL+'?si=abc».',
+    'Слушай (spotify:playlist:'+spotifyID+').', 'Плейлист — open.spotify.com/playlist/'+spotifyID+'!',
+    '\u2066'+spotifyURL+'\u2069', '[Слушать]('+spotifyURL+')']) {
+    assert.deepEqual(sharedPlaylist(raw), parsePlaylist(spotifyURL), raw);
+  }
+  const yandex='https://music.yandex.ru/playlists/lk.abC123';
+  assert.deepEqual(sharedPlaylist('Вечер — '+yandex+'…'),parsePlaylist(yandex));
+  const apple="https://music.apple.com/gb/playlist/dj's-top/pl.abcd";
+  assert.deepEqual(sharedPlaylist("Музыка '"+apple+"'."),parsePlaylist(apple));
+  assert.equal(parsePlaylist('Слушай: '+spotifyURL),null);
+  for (const raw of [null, 123, song, 'Два списка '+spotifyURL+' и '+yandex, 'https://example.net/?redirect='+spotifyURL,
+    'Слушай http://open.spotify.com/playlist/'+spotifyID, 'javascript:'+spotifyURL, ' '.repeat(4096)+spotifyURL]) {
+    assert.equal(sharedPlaylist(raw),null);
+  }
+});
 
 test('Spotify распознаёт URI, локальную, старую и встроенную ссылку без параметров отслеживания',()=>{
   for (const raw of [spotifyURL,'spotify:playlist:'+spotifyID,'spotify:user:demo:playlist:'+spotifyID, 'open.spotify.com/intl-ru/playlist/'+spotifyID+'?si=abc',
@@ -20,6 +37,7 @@ test('SoundCloud поддерживает set и ссылку на встрое�
   assert.deepEqual(parsePlaylist('https://m.soundcloud.com/'+id+'/?utm_source=abc'),{platform:'soundcloud',id,url});
   const api='https://api.soundcloud.com/playlists/1234';
   assert.deepEqual(parsePlaylist('https://w.soundcloud.com/player/?url='+encodeURIComponent(api)),{platform:'soundcloud',id:'1234',url:api});
+  assert.equal(parsePlaylist('https://soundcloud.com/demo.user/sets/vol.1').id,'demo.user/sets/vol.1');
   assert.equal(parsePlaylist('https://soundcloud.com/a-b/c_d'),null);
   assert.equal(trackURL(url),'');
   assert.equal(trackURL('https://soundcloud.com/you/likes'),'');
@@ -29,7 +47,9 @@ test('SoundCloud поддерживает set и ссылку на встрое�
 test('VK Музыка распознаёт владельца, номер, ключ доступа и старые адреса',()=>{
   const url='https://vk.com/music/playlist/-1251801_56_zXC67';
   for (const raw of [url,'https://vk.com/music/playlist/-1251801_56?access_key=zXC67','https://m.vk.ru/music.playlist-1251801_56_zXC67','vk.com/audio_playlist-1251801_56_zXC67',
-    'https://vk.com/audios17?z=audio_playlist-1251801_56_zXC67%2Fmore']) {
+    'https://vk.com/audios17?z=audio_playlist-1251801_56_zXC67%2Fmore',
+    'https://vk.com/music?z=audio_playlist-1251801_56%2FzXC67',
+    'https://vk.com/music/playlist/-1251801_56/zXC67']) {
     assert.deepEqual(parsePlaylist(raw),{platform:'vk',owner:'-1251801',id:'56',accessKey:'zXC67',url});
   }
   assert.deepEqual(parsePlaylist('https://vk.ru/music/playlist/300_42'),{platform:'vk',owner:'300',id:'42',url:'https://vk.com/music/playlist/300_42'});
@@ -46,11 +66,13 @@ test('Apple Music сохраняет регион, кириллический з
 
 test('YouTube Music использует list у плейлиста и видео, не подменяет его идентификатором видео',()=>{
   const id='PLxyz_1-2',url='https://music.youtube.com/playlist?list='+id;
-  for (const s of [url,video+'&list='+id+'&index=1','https://youtu.be/'+videoID+'?list='+id,'https://www.youtube.com/playlist?list='+id]) {
+  for (const s of [url,video+'&list='+id+'&index=1','https://youtu.be/'+videoID+'?list='+id,'https://www.youtube.com/playlist?list='+id,
+    'https://music.youtube.com/browse/VL'+id+'?si=abc']) {
     assert.deepEqual(parsePlaylist(s),{platform:'youtube',id,url});
   }
   assert.equal(parsePlaylist(video),null);
   assert.equal(parsePlaylist(url+'&list=other'),null);
+  assert.equal(parsePlaylist('https://music.youtube.com/browse/VL'+id+'?list=other'),null);
   assert.equal(trackURL('https://youtu.be/'+videoID+'?v=abc'),video);
 });
 
@@ -62,7 +84,9 @@ test('Яндекс Музыка поддерживает ID нового вид�
   for(const id of ['lk.abC123','aa018f0e-d160-4966-9130-2b41eea73ba8']) {
     const link='https://music.yandex.ru/playlists/'+id;
     assert.deepEqual(parsePlaylist(link),{platform:'yandex',id,url:link});
+    assert.deepEqual(parsePlaylist('https://music.yandex.ru/iframe/#playlist/'+id),parsePlaylist(link));
   }
+  assert.equal(parsePlaylist('https://music.yandex.ru/users/test%2B1%40example.org/playlists/18').owner,'test+1@example.org');
   assert.equal(trackURL('https://music.yandex.by/album/11/track/32?from=abc'),'https://music.yandex.ru/album/11/track/32');
 });
 

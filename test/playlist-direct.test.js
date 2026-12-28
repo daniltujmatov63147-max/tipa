@@ -61,9 +61,31 @@ test('Spotify требует одноразовый PKCE и читает тол�
   assert.equal(calls[4].url.searchParams.get('offset'),'3');
   assert.ok(calls.slice(1).every(c=>c.opt.headers.Authorization==='Bearer access' && c.url.origin==='https://api.spotify.com' && c.opt.redirect==='error'));
   assert.equal(calls[3].url.pathname,'/v1/playlists/validPlaylist/items');
+  assert.match(calls[2].url.searchParams.get('fields'),/owner\.id/);
+  assert.match(calls[3].url.searchParams.get('fields'),/item\(.+track\(/);
   disconnectSpotify();
   assert.ok(!hasSpotify());
   assert.equal(store.size,0);
+});
+
+test('Spotify сохраняет полученные страницы при обрыве, но прерывает импорт при завершении сеанса', async t=>{
+  const {target}=mockAuth(t);
+  const track={id:'abc123',name:'Демо',artists:[{name:'Автор'}]};
+  const page=[{id:'me'},{owner:{id:'me'}},{items:[{track},{item:{...track,is_local:true}}],next:'next'}];
+  const answers=[
+    Response.json({access_token:'access',token_type:'Bearer',expires_in:3600}),
+    ...page.map(x=>Response.json(x)),Response.json({}, {status:503}),
+    ...page.map(x=>Response.json(x)),Response.json({}, {status:401}),
+  ];
+  t.mock.method(globalThis,'fetch',async()=>answers.shift());
+  await connectSpotify(clientId);
+  location.href=target+'?code=ok&state='+new URL(location.href).searchParams.get('state');
+  await finishSpotify();
+  const result=await readDirect(spotify);
+  assert.deepEqual(result.tracks,[{title:'Демо',artist:'Автор',url:'https://open.spotify.com/track/abc123'}]);
+  assert.equal(result.partial,true);
+  await assert.rejects(readDirect(spotify),/Сеанс Spotify/);
+  assert.equal(hasSpotify(),false);
 });
 
 test('Spotify отклоняет несовпадающий state и повторный обмен кода',async t=>{
@@ -149,6 +171,35 @@ test('YouTube: негодный ключ не мешает, причина на�
   const r=await readDirect(youtube,{youtubeKey:'test-key'});
   assert.equal(r.tracks.length,1);
   assert.match(r.note,/не включён YouTube Data API/);
+});
+
+test('YouTube Music не теряет треки из-за отсутствующего заголовка или обрыва следующей страницы',async t=>{
+  const item={snippet:{title:'Трек',resourceId:{videoId:'12345678901'}}};
+  const answers=[
+    Response.json({items:[]}),Response.json({items:[item]}),
+    Response.json({}, {status:404}),Response.json({items:[item],nextPageToken:'next'}),
+    Response.json({}, {status:503}),
+    Response.json({}, {status:403}),
+  ];
+  const mock=t.mock.method(globalThis,'fetch',async()=>answers.shift());
+  for (const partial of [false,true]) {
+    const result=await readDirect(youtube,{youtubeKey:'test'});
+    assert.equal(result.title,'YouTube Music');
+    assert.equal(result.partial,partial);
+    assert.deepEqual(result.tracks.map(t=>t.title),['Трек']);
+  }
+  await assert.rejects(readDirect(youtube,{youtubeKey:'test'}),/не дал доступ по этому ключу/);
+  assert.equal(mock.mock.callCount(),6);
+});
+
+test('Отмена загрузки следующей страницы YouTube не возвращает частичный результат',async t=>{
+  const c=new AbortController();
+  const answers=[{items:[]},{items:[{snippet:{title:'Трек',resourceId:{videoId:'12345678901'}}}],nextPageToken:'next'}];
+  t.mock.method(globalThis,'fetch',async()=>{
+    if (!answers.length) c.abort();
+    return Response.json(answers.shift() || {});
+  });
+  await assert.rejects(readDirect(youtube,{youtubeKey:'test'},c.signal),{name:'AbortError'});
 });
 
 test('При отсутствии данных, неизвестном адресе и отмене запроса ключи не покидают браузер',async t=>{

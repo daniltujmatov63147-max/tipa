@@ -24,7 +24,11 @@ async function request(url, init, signal, message) {
     }
     check(signal);
     if (response.status === 429) throw new Error('Слишком много запросов. Повтори попытку позже.');
-    if (!response.ok || !body) throw new Error(message(response.status, body));
+    if (!response.ok || !body) {
+      const error = new Error(message(response.status, body));
+      error.status = response.status;
+      throw error;
+    }
     return body;
   } finally {
     clearTimeout(timer);
@@ -130,17 +134,27 @@ async function spotify(id, clientId, signal) {
   };
   const path = 'playlists/' + id;
   const me = await api('me');
-  const list = await api(path + '?fields=name,owner(id)');
+  const list = await api(path + '?fields=name,owner.id');
   if (!me.id || list.owner?.id !== me.id) throw new Error('Из Spotify можно перенести только свои плейлисты.');
   const tracks = [];
+  // API возвращает item, а у старых ответов эти же поля находятся в track.
+  const songFields = '(id,name,type,is_local,duration_ms,artists(name))';
+  const fields = 'next,total,items(is_local,item'+songFields+',track'+songFields+')';
   let offset = 0, partial = false;
   while (offset < MAX) {
-    const fields = 'next,total,items(is_local,item(id,name,type,duration_ms,artists(name)))';
-    const page = await api(path + '/items?' + new URLSearchParams({ fields, limit:100, offset }));
-    if (!Array.isArray(page.items)) throw new Error('Spotify не вернул треки.');
+    let page;
+    try {
+      page = await api(path + '/items?' + new URLSearchParams({ fields, limit:Math.min(100,MAX-offset), offset }));
+      if (!Array.isArray(page.items)) throw new Error('Spotify не вернул треки.');
+    } catch (error) {
+      check(signal);
+      if (!tracks.length || version !== authVersion || error.status === 403) throw error;
+      partial = true;
+      break;
+    }
     for (const row of page.items) {
       const song = row?.item ?? row?.track, title = clean(song?.name);
-      if (row?.is_local || !title || (song.type && song.type !== 'track') ||
+      if (row?.is_local || song?.is_local || !title || (song.type && song.type !== 'track') ||
           !/^[a-z0-9]{1,64}$/i.test(song.id || '')) { partial = true; continue; }
       const artist = (Array.isArray(song.artists) ? song.artists : []).map(a => clean(a?.name)).filter(Boolean).join(', ');
       tracks.push({title,artist,url:'https://open.spotify.com/track/' + song.id,...seconds(song.duration_ms)});
@@ -149,7 +163,7 @@ async function spotify(id, clientId, signal) {
     if (!page.next) { if (page.total > offset) partial = true; break; }
     if (!page.items.length || offset >= MAX) { partial = true; break; }
   }
-  return {title:clean(list.name) || 'Spotify', tracks:tracks.slice(0,MAX), partial};
+  return {title:clean(list.name) || 'Spotify', tracks:tracks.slice(0,MAX), partial:partial || tracks.length > MAX};
 }
 
 // https://developers.google.com/youtube/v3/docs/playlistItems/list
@@ -166,16 +180,30 @@ async function youtubeByKey(id,key,signal) {
       if (status === 400 || status === 403) return 'YouTube не дал доступ по этому ключу.';
       return 'YouTube не открыл плейлист. Выбери открытый список или доступный по ссылке.';
     });
-  const list = await api('playlists',{id,part:'snippet',fields:'items(snippet/title)'});
-  const title = clean(list.items?.[0]?.snippet?.title);
-  if (!title) throw new Error('Плейлист YouTube недоступен. Проверь ссылку и настройки доступа.');
+  let title = 'YouTube Music';
+  try {
+    const list = await api('playlists',{id,part:'snippet',fields:'items/snippet/title'});
+    title = clean(list.items?.[0]?.snippet?.title) || title;
+  } catch (error) {
+    // У некоторых списков доступны треки, но отсутствует карточка плейлиста.
+    check(signal);
+    if (error.status !== 404 && !(error.status >= 500)) throw error;
+  }
   const tracks = [], seen = new Set();
   let pageToken = '', partial = false, offset = 0;
   do {
-    const page = await api('playlistItems',{playlistId:id, part:'snippet,status',maxResults:50,
-      fields:'nextPageToken,pageInfo/totalResults,items(status/privacyStatus,snippet(title,videoOwnerChannelTitle,resourceId/videoId))',
-      ...(pageToken && {pageToken})});
-    if (!Array.isArray(page.items)) throw new Error('YouTube не вернул список треков.');
+    let page;
+    try {
+      page = await api('playlistItems',{playlistId:id, part:'snippet,status',maxResults:50,
+        fields:'nextPageToken,pageInfo/totalResults,items(status/privacyStatus,snippet(title,videoOwnerChannelTitle,resourceId/videoId))',
+        ...(pageToken && {pageToken})});
+      if (!Array.isArray(page.items)) throw new Error('YouTube не вернул список треков.');
+    } catch (error) {
+      check(signal);
+      if (!tracks.length) throw error;
+      partial = true;
+      break;
+    }
     for (const row of page.items) {
       const s = row?.snippet, vid = s?.resourceId?.videoId;
       const title = clean(s?.title), artist = clean(s?.videoOwnerChannelTitle).replace(/\s+-\s+Topic$/i,'');
@@ -188,10 +216,11 @@ async function youtubeByKey(id,key,signal) {
     offset += page.items.length;
     pageToken = page.nextPageToken;
     if (!pageToken && page.pageInfo?.totalResults > offset) partial = true;
-    if (pageToken && (seen.has(pageToken) || !page.items.length || offset >= MAX || seen.size >= 100)) { partial = true; break; }
+    if (pageToken && (typeof pageToken !== 'string' || pageToken.length > 1024 ||
+        seen.has(pageToken) || !page.items.length || offset >= MAX || seen.size >= 99)) { partial = true; break; }
     seen.add(pageToken);
   } while (pageToken);
-  return {title,tracks:tracks.slice(0,MAX),partial};
+  return {title,tracks:tracks.slice(0,MAX),partial:partial || tracks.length > MAX};
 }
 
 // Без ключа: номера видео знает встроенный плеер YouTube, названия отдаёт oEmbed. Плеер открыт с адреса YouTube,

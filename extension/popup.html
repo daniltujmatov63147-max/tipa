@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><title>Перенос в Hollow</title>
+<style>
+*{box-sizing:border-box}body{font:14px/1.45 system-ui,sans-serif;margin:0;padding:20px;width:345px;color:#2d1833;background:linear-gradient(135deg,#f9e3ec,#e7e1fb)}
+h1{font-size:21px;letter-spacing:-.7px;margin:6px 0;overflow-wrap:anywhere}
+small{font-size:11px;letter-spacing:1.6px;font-weight:800;color:#8f2f67}
+p{margin:8px 0;color:#583b57} ol{padding-left:22px}li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{color:inherit;cursor:pointer;font:inherit;font-weight:650;border:none;border-radius:20px;background:#ffffffa8;padding:10px 14px}
+#send{width:100%;margin-bottom:8px;background:#742150;color:white}
+button:disabled{opacity:.6} #controls div{display:flex;justify-content:space-between;gap:6px}#controls div button{flex:1}
+#note{font-weight:550;margin-bottom:0}
+</style></head>
+<body>
+<small>HOLLOW MUSIC</small>
+<h1 id="name">Перенос плейлиста</h1>
+<p id="status" role="status">Читаю видимые строки…</p>
+<ol id="rows"></ol>
+<section id="controls" hidden>
+<button id="send">В Hollow</button>
+<div><button id="save">Сохранить JSON</button><button id="clear">Сбросить</button></div>
+</section>
+<p id="note" role="status"></p>
+<script src="popup.js"></script>
+</body></html>

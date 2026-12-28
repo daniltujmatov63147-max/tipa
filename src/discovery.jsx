@@ -4,7 +4,9 @@ import { norm, time } from './text.js';
 import * as I from './icons.jsx';
 import { view, search, previewOwn, savedOnline, savedHere, results, download, toggleSave } from './discovery.js';
 import { playOnline, playable, activeTrack, web } from './web-player.js';
-import { parsePlaylist } from './playlist-input.js';
+import { genreFor } from './genre.js';
+import { GenreChoices, GenrePlaylist, GenreLibrary } from './genre-ui.jsx';
+import { sharedPlaylist } from './playlist-input.js';
 import { SavedPlaylists } from './transfer-ui.jsx';
 import { skipBatch, stopBatch } from './transfer-queue.js';
 import { LABELS, FILES, pasted, downloadable } from './search-core.js';
@@ -59,11 +61,11 @@ function FileButton({t, onFiles}) {
   </button>;
 }
 
-function Track({ t, onFiles, onArtist, scope, rows }) {
+function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
   const full = downloadable(t);
   const native=playable(t);
   const active = activeTrack(t) || S.onlinePlayer?.track.id === t.id;
-  const open=()=>playOnline(t,rows,scope==='saved'?'Онлайн':scope==='profile'?t.artist || 'Артист':'Из поиска');
+  const open=()=>playOnline(t,rows,queueTitle || (scope==='saved'?'Онлайн':scope==='profile'?t.artist || 'Артист':'Из поиска'),!!queueTitle);
   const toggle=()=>activeTrack(t) ? web().toggle() : open();
   const playing = active && S.onlinePlayer.playing;
   const sort = orderFor(scope);
@@ -94,7 +96,7 @@ function Track({ t, onFiles, onArtist, scope, rows }) {
   </li>;
 }
 
-export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile' }) {
+export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile', queue, queueTitle }) {
   const sort = orderFor(scope);
   const sorted = ordered(list,scope);
   const ready=sorted.filter(playable);
@@ -102,13 +104,13 @@ export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile' }) {
   return <>
     {sort === 'popular' && <p class="fine catalog-note">Сначала треки с большим числом прослушиваний на площадке. Если счётчик недоступен, трек попадёт в конец списка.</p>}
     {['plays','recent'].includes(sort) && <p class="fine catalog-note">Учитываются прослушивания в плеере Hollow. Внешние виджеты не передают статистику.</p>}
-    {!!ready.length && <div class="web-listen">
+    {!queue && !!ready.length && <div class="web-listen">
       <button class="btn main" onClick={()=>playOnline(ready[0],ready,scope==='saved'?'Онлайн':'По порядку')}>
         <I.Play size={16}/>Слушать подряд · {ready.length}
       </button>
       {ready.length<rows.length && <small>Только полные записи</small>}
     </div>}
-    <ul class="catalog-list">{rows.map(t => <Track t={t} rows={rows} onFiles={onFiles} key={t.id} onArtist={onArtist} scope={scope} />)}</ul>
+    <ul class="catalog-list">{rows.map(t => <Track t={t} rows={queue||rows} queueTitle={queueTitle} onFiles={onFiles} key={t.id} onArtist={onArtist} scope={scope} />)}</ul>
   </>;
 }
 
@@ -116,10 +118,11 @@ export function OnlineLibrary({ query, onFind, onFiles, onArtist, onList }) {
   const q = norm(query), saved = savedOnline();
   const list = saved.filter(t => !q || norm([t.title, t.artist, t.album, LABELS[t.source]].join(' ')).includes(q));
   return <>
+    <GenreLibrary query={query} Catalog={CatalogTracks} onFiles={onFiles} onArtist={onArtist}/>
     <SavedPlaylists onList={onList} query={query}/>
     <div class="head small"><span>Онлайн · {list.length}</span>
       <button class="link" onClick={() => onFind(query)}>Искать музыку</button></div>
-    {!saved.length ? S.playlists.length ? null : <p class="none">Нажми «+» у результата поиска, чтобы слушать его здесь. Скачанные файлы попадают в «Треки».</p>
+    {!saved.length ? S.playlists.length+S.genrePlaylists.length ? null : <p class="none">Нажми «+» у результата поиска, чтобы слушать его здесь. Скачанные файлы попадают в «Треки».</p>
       : !list.length ? <p class="none">Совпадений нет.</p> : <>
         <div class="head small"><span>Сохранённые</span><SortMenu scope="saved"/></div>
         <CatalogTracks list={list} onFiles={onFiles} onArtist={onArtist} scope="saved" /></>}
@@ -134,15 +137,16 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
   const visible = k => filter === 'all' || (filter === 'files' && FILES.includes(k)) || filter === k;
   const waiting = pending.filter(visible);
   const files = filter === 'files' || FILES.includes(filter);
+  const genre=!files && genreFor(text);
   const own = files && !link ? localMatches(library(),query,view.wanted) : [];
   const noExact = view.wanted && !list.some(t => matchQuality(t,view.wanted) >= 9);
   const retry = () => text.trim() === query ? search(query, filter,view.shorter,view.wanted) : search(text,filter);
-  const submit = e => { e.preventDefault(); const q = box.current?.value ?? view.text; box.current?.blur(); if (parsePlaylist(q)) onTransfer(q); else search(q); };
+  const submit = e => { e.preventDefault(); const q = box.current?.value ?? view.text; box.current?.blur(); if (sharedPlaylist(q)) onTransfer(q); else search(q); };
   return <>
     <div class="head top"><h1>Поиск</h1>
-      <button class="link saved-jump" onClick={onSaved}><I.Library size={18} />Онлайн · {savedOnline().length+S.playlists.length}</button></div>
+      <button class="link saved-jump" onClick={onSaved}><I.Library size={18} />Онлайн · {savedOnline().length+S.playlists.length+S.genrePlaylists.length}</button></div>
     <form class="catalog-search" onSubmit={submit} role="search">
-      <label class="search"><I.Search size={20} /><input type="search" ref={box} placeholder="Песня или артист"
+      <label class="search"><I.Search size={20} /><input type="search" ref={box} placeholder="Песня, артист или жанр"
         aria-label="Поиск музыки" value={text} onInput={e => { view.text = e.currentTarget.value; emit(); }}
         enterkeyhint="search" autocomplete="off" maxlength={1024} /></label>
       <button type="submit" class="btn main" disabled={!text.trim()}>Найти</button>
@@ -151,7 +155,9 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
       <span class="cut">Версии для «{view.wanted?.title || query}»</span>
       <button class="link" onClick={()=>search(query)}>Весь поиск</button>
     </div>}
-    {!query && !problem && <>
+    {genre && <GenrePlaylist key={genre.id} genre={genre} Catalog={CatalogTracks} onFiles={onFiles} onArtist={onArtist}/>}
+    {!query && !problem && !genre && <>
+      <GenreChoices select={s=>search(s)}/>
       <section class="catalog-intro">
         <div class="catalog-guide">
           <h2>Слушай онлайн</h2>
@@ -170,12 +176,12 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
       {localList(own)}
     </>}
     {problem && <p class="notice" role="alert">{problem}</p>}
-    {problem && <OwnFile/>}
-    {query && !problem && <>
+    {problem && !genre && <OwnFile/>}
+    {query && !problem && (!genre || genreFor(query)===genre) && <>
       {view.tried?.length > 0 && <p class="fine catalog-note">Другие запросы · {view.tried.map(q => '«' + q + '»').join(', ')}</p>}
       {list.length > 0 && !files && !link && <ArtistCards items={list} query={query} onArtist={onArtist} />}
       <div class="head small catalog-count" role="status" aria-live="polite">
-        <span>{list.length ? 'Найдено · ' + list.length : waiting.length ? 'Ищу музыку…' : 'Нет совпадений'}</span>
+        <span>{genre ? list.length ? 'Другие результаты · '+list.length : waiting.length ? 'Ищу по названию…' : '' : list.length ? 'Найдено · ' + list.length : waiting.length ? 'Ищу музыку…' : 'Нет совпадений'}</span>
         {list.length > 0 && <SortMenu scope="search" />}
       </div>
       {waiting.length > 0 && <p class="fine catalog-note busy">Ищу · {waiting.map(k => LABELS[k]).join(', ')}</p>}
@@ -188,7 +194,7 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
       {failed.some(visible) && <div class="catalog-fail">
         <span>Нет ответа · {failed.filter(visible).map(k => LABELS[k]).join(', ')}</span>
         <button class="link" onClick={retry}>Повторить</button></div>}
-      {!waiting.length && !list.length && !files && <div class="file-options">
+      {!waiting.length && !list.length && !files && !genre && <div class="file-options">
         <p>Совпадений нет. Проверь написание или выбери свою копию.</p>
         <OwnFile />
       </div>}

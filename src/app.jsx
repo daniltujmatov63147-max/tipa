@@ -38,7 +38,7 @@ import { hand } from './morph.js';
 import * as I from './icons.jsx';
 import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
 import { TransferTab } from './transfer-ui.jsx';
-import { T, showSaved, reset, openLink, resumeSpotify } from './transfer-state.js';
+import { T, showSaved, reset, openLink, resumeSpotify, listenToHelper } from './transfer-state.js';
 import { nameFor, search, results, savedOnline, listen } from './discovery.js';
 
 const { tracksWord } = A;
@@ -229,7 +229,7 @@ function Empty() {
       </div>
       <button class="btn" onClick={() => findMusic()}><I.Search size={20} />Найти музыку онлайн</button>
       <button class="link" onClick={() => openTransfer()}>Перенести плейлист</button>
-      {!!(S.onlineTracks.length || S.playlists.length) && <button class="link" onClick={openOnline}>Мои онлайн-треки</button>}
+      {!!(S.onlineTracks.length || S.playlists.length || S.genrePlaylists.length) && <button class="link" onClick={openOnline}>Мои онлайн-треки</button>}
       <p class="fine">Подходят MP3, M4A, FLAC, WAV и AAC. Можно отметить сразу много файлов.{PHONE && ' Потом эту же музыку можно слушать и на компьютере: он подключается в «Настройках».'}</p>
     </div>
   );
@@ -277,7 +277,7 @@ function openOnline() {
 function LibraryTab() {
   const { seg, q } = libView;
   const all = library();
-  if (!all.length && !S.albums.length && !S.onlineTracks.length && !S.playlists.length && seg !== 'online') return <Empty />;
+  if (!all.length && !S.albums.length && !S.onlineTracks.length && !S.playlists.length && !S.genrePlaylists.length && seg !== 'online') return <Empty />;
   const nq = norm(q);
   const hit = (...s) => !nq || norm(s.join(' ')).includes(nq);
   return (
@@ -1046,7 +1046,7 @@ addEventListener('keydown', (e) => {
 
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
+  .then(() => { listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {

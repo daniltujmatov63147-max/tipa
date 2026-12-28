@@ -10,7 +10,7 @@ import * as I from './icons.jsx';
 const local = ['added','plays','recent','liked','title','artist','duration','long','year'];
 const online = ['popular','plays','recent','title','artist','duration','long','year'];
 const menus = {
-  library:local, artist:local, search:['rank', ...online], saved:['added', ...online], profile:['rank', ...online],
+  library:local, artist:local, genre:['rank', ...online], search:['rank', ...online], saved:['added', ...online], profile:['rank', ...online],
 };
 export const orderFor = scope => menus[scope].includes(S.sortOrders[scope]) ? S.sortOrders[scope] : menus[scope][0];
 export const ordered = (items, scope) => sortTracks(items,orderFor(scope),S.onlineStats);

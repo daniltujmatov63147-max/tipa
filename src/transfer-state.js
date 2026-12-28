@@ -1,7 +1,7 @@
 import { S, emit, toast, changed, forgetHere, saveKv } from './store.js';
 import * as db from './db.js';
-import { parsePlaylist, parseTrackList, LIST_TEXT_LIMIT } from './playlist-input.js';
-import { parsePlaylistHtml } from './playlist-html.js';
+import { sharedPlaylist, LIST_TEXT_LIMIT } from './playlist-input.js';
+import { readList, HTML_LIMIT } from './playlist-reader.js';
 import { connectSpotify, finishSpotify, hasSpotify, disconnectSpotify, readDirect } from './playlist-direct.js';
 import { serviceName, fromServer, endpoint, makeList, listId, mergeSelection } from './playlist-model.js';
 
@@ -18,7 +18,7 @@ export function settings() {
 }
 
 export const T = {
-  link:'', text:'', manual:false, setup:false, draft:null, saved:false,
+  link:'', text:'', html:'', layout:'auto', manual:false, setup:false, draft:null, saved:false,
   prefs:null, // поля «Подключений», пока их не сохранили
   keys:new Set(), filter:'', busy:'', error:'', notice:'', result:null, progress:null,
 };
@@ -47,11 +47,11 @@ export function setSettings(prefs) {
 
 export function reset() {
   if (T.busy) return;
-  patch({link:'',text:'',manual:false,setup:false,draft:null,saved:false,filter:'',keys:new Set(),error:'',notice:'',result:null});
+  patch({link:'',text:'',html:'',layout:'auto',manual:false,setup:false,draft:null,saved:false,filter:'',keys:new Set(),error:'',notice:'',result:null});
 }
 function show(list,saved=false) {
   patch({draft:list,saved,filter:'',keys:new Set(list.tracks.map(t=>t.key)),setup:false,manual:false,
-    error:'',notice:'',result:null,text:'',link:''});
+    error:'',notice:'',result:null,...(saved ? {text:'',html:'',layout:'auto',link:''} : {})});
 }
 export function showSaved(list) {
   if (T.busy) return toast('Дождись завершения переноса или останови его');
@@ -104,27 +104,59 @@ export async function importText(file) {
   lock('file');
   patch({error:'',notice:''});
   try {
-    const info = parsePlaylist(T.link);
-    const html = /\.html?$/i.test(file?.name||'') || (!file && /^\s*<(?:!doctype|html|head|body|div|script)\b/i.test(T.text));
-    if (file && file.size > (html ? 8*1024*1024 : LIST_TEXT_LIMIT)) throw Error('Список слишком большой. Раздели его на части.');
-    let text=T.text;
-    if (file) {
-      const buf = await file.arrayBuffer(), head = new Uint8Array(buf,0,Math.min(2,buf.byteLength));
-      const enc = head[0]===255 && head[1]===254 ? 'utf-16le' : head[0]===254 && head[1]===255 ? 'utf-16be' : 'utf-8';
-      try { text=new TextDecoder(enc,{fatal:true}).decode(buf); }
-      catch { text=new TextDecoder('windows-1251').decode(buf); }
-    }
-    const raw = html ? parsePlaylistHtml(text, info?.platform || '') : parseTrackList(text, info?.platform || '');
-    const fallback = file?.name?.replace(/\.[^.]+$/,'') || (info ? serviceName(info.platform) : 'Мой плейлист');
-    const id=await listId(info,raw);
-    show(makeList(raw,info?.platform||'file',id,fallback));
+    const list=await readList({file,text:T.text,html:T.html,layout:T.layout,info:sharedPlaylist(T.link)});
+    if (file) patch({text:'',html:'',layout:'auto'});
+    show(list);
   } catch(e) { patch({error:e.message || 'Не удалось прочитать список.', manual:true}); }
   finally {lock('');}
 }
 
+export function pasteList(e, address=false) {
+  if (T.busy || !e.clipboardData) return;
+  let text=e.clipboardData.getData('text/plain');
+  const html=e.clipboardData.getData('text/html');
+  const shared=address && sharedPlaylist(text);
+  if (shared) {
+    e.preventDefault();
+    patch({link:shared.url,error:'',notice:''});
+    // Поле input выкидывает переводы строк и склеивает подпись с адресом.
+    // Если после ссылки идут строки песен, разбираем их с указанием площадки.
+    const lines=text.split(/\r?\n/);
+    const rest=lines.slice(lines.findIndex(line=>sharedPlaylist(line))+1);
+    if (rest.filter(line=>/\s[-–—|]\s|\t|\d+:[0-5]\d/.test(line)).length<2) return;
+    text=rest.join('\n');
+  }
+  const list=/[\n\t]|\s[-–—|]\s/.test(text.trim()) || /^\s*(?:[\[{]|<(?:!doctype|html|head|body|div|table|ol|ul|section|script)\b)/i.test(text);
+  if (address && !list && (!html || text && !/audio_row|tracklist-row|song-list-row|d-track|playlist-track|ytmusic-responsive-list-item/i.test(html))) return;
+  const field=e.currentTarget;
+  if (!address && (field.selectionStart!==0 || field.selectionEnd!==field.value.length)) return;
+  e.preventDefault();
+  if (text.length>LIST_TEXT_LIMIT || (!text && html.length>HTML_LIMIT))
+    return patch({manual:true,error:'Список слишком большой. Раздели его на части.'});
+  patch({manual:true, text, html:html.length<=HTML_LIMIT ? html : '',error:'',notice:''});
+  if (address || !text) importText();
+}
+
+// Приём только в черновик. Для сохранения и воспроизведения нужен клик в Hollow.
+export function listenToHelper(open) {
+  const host=document.documentElement;
+  host.dataset.hollowImport='1';
+  document.addEventListener('hollow:playlist',e=>{
+    if (T.busy || T.draft && !T.saved || T.text.trim() || typeof e.detail!=='string' || e.detail.length>LIST_TEXT_LIMIT) return;
+    let input;
+    try { input=JSON.parse(e.detail); } catch {return;}
+    if (input?.format!=='hollow-playlist-v1' || !Array.isArray(input.tracks) || !input.tracks.length) return;
+    e.preventDefault();
+    reset();
+    patch({text:e.detail,manual:true});
+    open();
+    importText().then(()=>{ if (T.draft) patch({text:''}); });
+  });
+}
+
 export async function openLink(input=T.link) {
   if (T.busy) return;
-  const info=parsePlaylist(input);
+  const info=sharedPlaylist(input);
   input=input.trim();
   patch({link:input,error:'',notice:''});
   // Ключ, вставленный вместо ссылки, кладём на место.
@@ -133,7 +165,7 @@ export async function openLink(input=T.link) {
     catch (e) { return patch({setup:true,error:e.message}); }
     return patch({link:'',notice:'Это ключ, а не ссылка. Ключ сохранён, теперь вставь ссылку на плейлист.'});
   }
-  if (!info) return patch({error:'Не узнал плейлист. Скопируй полную ссылку через «Поделиться» или вставь список треков.'});
+  if (!info) return patch({manual:true,error:'Не узнал плейлист. Скопируй полную ссылку через «Поделиться» или вставь список песен ниже.'});
   const platform=info.platform;
   // Поля могли заполнить и сразу нажать «Открыть». Ошибка в чужом поле чтению не мешает.
   if (T.prefs) {
@@ -142,15 +174,15 @@ export async function openLink(input=T.link) {
   }
   const options=settings();
   if (info.accessKey) return patch({manual:true,error:'В ссылке VK есть ключ доступа. Он останется на устройстве. Вставь список песен или открой сохранённую страницу.'});
-  if (info.short && (platform==='spotify' || !options.server)) return patch({error:'Открой короткую ссылку в браузере и скопируй полный адрес плейлиста.'});
+  if (info.short && (platform==='spotify' || !options.server)) return patch({manual:true,error:'Открой короткую ссылку в браузере и скопируй полный адрес плейлиста.'});
   if (platform==='spotify' && !hasSpotify(options.spotifyId)) {
     if (options.spotifyId) return authorizeSpotify(options);
     return patch({setup:true,error:'Spotify отдаёт список только по Client ID. Вставь его ниже и нажми «Открыть» ещё раз.'});
   }
   const direct=!info.short && (['spotify','soundcloud','youtube'].includes(platform));
   if (!direct && !options.server) {
-    if (platform==='vk') return patch({manual:true,error:'VK Музыка распознана. Для чтения по ссылке нужен сервер с доступом к данным VK. Можно вставить список или выбрать сохранённую страницу HTML.'});
-    return patch({manual:true,error:serviceName(platform)+' не отдаёт список по ссылке без своего сервера, ключ тут не поможет. Вставь список песен ниже.'});
+    if (platform==='vk') return patch({manual:true,error:'VK Музыка не отдаёт список по ссылке. Открой плейлист, выдели строки с песнями, скопируй и вставь ниже.'});
+    return patch({manual:true,error:serviceName(platform)+' не отдаёт список по ссылке. Открой плейлист, выдели строки с песнями, скопируй и вставь ниже.'});
   }
   if (!navigator.onLine) return patch({manual:true,error:'Нет сети. Можно открыть сохранённый список.'});
   reader=new AbortController();
@@ -170,7 +202,12 @@ export async function openLink(input=T.link) {
       raw=await fromServer(options.server,info,signal);
     }
     const id=await listId(info,raw);
-    if (!signal.aborted) { show(makeList(raw,platform,id));if (raw.note) patch({notice:raw.note}); }
+    if (!signal.aborted) {
+      const list=makeList(raw,platform,id);
+      patch({text:'',html:'',layout:'auto',link:''});
+      show(list);
+      if (raw.note) patch({notice:raw.note});
+    }
   } catch(e) {
     if (!signal.aborted || signal.reason==='timeout') patch({manual:true,
       error:signal.aborted ? 'Сервер не ответил вовремя.' : e instanceof TypeError ? 'Не удалось связаться с сервером переноса.' : e.message || 'Плейлист недоступен.'});
@@ -181,7 +218,7 @@ export async function authorizeSpotify(prefs) {
   if (T.busy) return;
   try {
     const options=setSettings(prefs);
-    const info=parsePlaylist(T.link);
+    const info=sharedPlaylist(T.link);
     sessionStorage.setItem(draftKey,info?.platform==='spotify'?info.url:'');
     await connectSpotify(options.spotifyId);
   } catch(e) { patch({error:e.message, notice:''}); }
@@ -193,7 +230,7 @@ export async function resumeSpotify(open) {
     const draft=sessionStorage.getItem(draftKey);
     sessionStorage.removeItem(draftKey);
     open();
-    if (draft && parsePlaylist(draft)?.platform==='spotify') await openLink(draft);
+    if (draft && sharedPlaylist(draft)?.platform==='spotify') await openLink(draft);
     else patch({notice:'Spotify подключён.'});
   } catch(e) { open();patch({error:e.message,setup:true}); }
 }
