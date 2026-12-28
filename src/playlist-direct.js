@@ -191,52 +191,60 @@ async function youtube(id,key,signal) {
 }
 
 // https://developers.soundcloud.com/docs/api/html5-widget
-// Изолированный документ без доступа к сессии Spotify и базе Hollow.
-// API виджета возвращает только видимые записи. Команд воспроизведения нет.
+// Виджет открыт с адреса SoundCloud, поэтому не видит ни сессию Spotify, ни базу Hollow, а их скрипт к нам не грузится:
+// список спрашиваем сами сообщением. Без allow-same-origin виджет не запускается. Команд воспроизведения нет.
+const SC_WIDGET = 'https://w.soundcloud.com';
 function soundcloud(url, signal) {
   const valid = /^https:\/\/(?:soundcloud\.com\/[\w.-]+\/sets\/[\w.-]+|api\.soundcloud\.com\/playlists\/\d+)\/?$/;
   if (!valid.test(url)) throw new Error('Вставь полную ссылку на открытый сет SoundCloud.');
   return new Promise((resolve,reject) => {
     const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.referrerPolicy = 'no-referrer';
-    frame.setAttribute('sandbox','allow-scripts');
-    const fail = () => finish(new Error('SoundCloud не открыл сет. Проверь ссылку или вставь список треков.'));
+    frame.style.cssText = 'position:fixed;left:-999px;top:0;width:400px;height:300px;visibility:hidden';
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+    // Сначала виджет знает только пять песен, остальные догружает сам. Спрашиваем, пока названия прибавляются.
+    let named = 0, stale = 0, again, best = null;
+    const ask = () => frame.contentWindow.postMessage('{"method":"getSounds"}',SC_WIDGET);
+    const fail = () => best ? finish(null,best) : finish(new Error('SoundCloud не открыл сет. Проверь ссылку или вставь список треков.'));
     const cancel = () => finish(aborted(signal));
     const receive = event => {
-      if (event.source !== frame.contentWindow || event.origin !== 'null' || event.data?.kind !== 'hm-soundcloud') return;
-      const rows = event.data.rows;
+      if (event.source !== frame.contentWindow || event.origin !== SC_WIDGET) return;
+      let data = event.data;
+      try { if (typeof data === 'string') data = JSON.parse(data); } catch { return; }
+      if (data?.method === 'ready') return ask();
+      if (data?.method === 'error') return fail();
+      if (data?.method !== 'getSounds') return;
+      const rows = data.value;
       if (!Array.isArray(rows) || !rows.length) return fail();
       const tracks = [];
       for (const row of rows.slice(0,MAX)) {
         const title = clean(row?.title);
         if (!title) continue;
-        const artist = clean(row.artist);
-        const link = /^https:\/\/soundcloud\.com\/[\w.-]+\/[\w.-]+\/?$/.test(row.url) ? row.url : '';
+        const artist = clean(row.publisher_metadata?.artist) || clean(row.user?.username);
+        const link = /^https:\/\/soundcloud\.com\/[\w.-]+\/[\w.-]+\/?$/.test(row.permalink_url) ? row.permalink_url : '';
         tracks.push({title,artist,...(link && {url:link}),...seconds(row.duration)});
       }
       if (!tracks.length) return fail();
       const slug = url.replace(/\/$/,'').split('/').pop().replace(/[-_]+/g,' ');
-      finish(null,{title:'SoundCloud · ' + slug,tracks,partial:tracks.length !== rows.length || !!event.data.partial});
+      best = {title:'SoundCloud · ' + slug,tracks,partial:tracks.length !== rows.length};
+      stale = tracks.length > named ? 0 : stale + 1;
+      if (tracks.length > named) { clearTimeout(timer); timer = setTimeout(fail,16000); }
+      named = tracks.length;
+      if (!best.partial || stale > 7) return finish(null,best);
+      clearTimeout(again);
+      again = setTimeout(ask,700);
     };
     const finish = (error,data) => {
       clearTimeout(timer);
+      clearTimeout(again);
       signal?.removeEventListener('abort',cancel);
       window.removeEventListener('message',receive);
       frame.remove();
       if (error) reject(error); else resolve(data);
     };
-    const timer = setTimeout(fail,16000);
+    let timer = setTimeout(fail,16000);
     window.addEventListener('message',receive);
     signal?.addEventListener('abort',cancel,{once:true});
-    const src = 'https://w.soundcloud.com/player/?auto_play=false&amp;url=' + encodeURIComponent(url);
-    frame.srcdoc = '<meta name="referrer" content="no-referrer"><iframe id="w" allow="autoplay \'none\'" src="' + src + '"></iframe>' +
-      '<script src="https://w.soundcloud.com/player/api.js"><\/script><script>' +
-      'function send(rows,partial){parent.postMessage({kind:"hm-soundcloud",rows,partial},"*")}' +
-      'try{const w=SC.Widget(document.getElementById("w")),e=SC.Widget.Events;' +
-      'w.bind(e.ERROR,()=>send(null));w.bind(e.READY,()=>w.getSounds(s=>send(s.slice(0,5000).map(t=>({' +
-      'title:t?.title,artist:t?.publisher_metadata?.artist||t?.user?.username,duration:t?.duration,url:t?.permalink_url' +
-      '})),s.length>5000)))}catch{send(null)}<\/script>';
+    frame.src = SC_WIDGET + '/player/?auto_play=false&url=' + encodeURIComponent(url);
     document.body.append(frame);
   });
 }

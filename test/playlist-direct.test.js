@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import vm from 'node:vm';
 import {readDirect, connectSpotify, finishSpotify, hasSpotify, disconnectSpotify} from '../src/playlist-direct.js';
 
 const clientId = 'c'.repeat(32);
@@ -138,23 +137,37 @@ test('Отмена во время получения метаданных пр�
   await assert.rejects(waiting,{name:'AbortError'});
 });
 
+test('SoundCloud ждёт, пока виджет догрузит названия',async t=>{
+  let receive;
+  const frame={style:{},contentWindow:{postMessage(){}},setAttribute(){},remove(){}}, origin='https://w.soundcloud.com';
+  replace(t,'window',{addEventListener:(k,fn)=>{receive=fn;},removeEventListener(){}});
+  replace(t,'document',{createElement:()=>frame,body:{append(){}}});
+  const pending=readDirect(soundcloud), say=value=>receive({source:frame.contentWindow,origin,data:JSON.stringify({method:'getSounds',value})});
+  say([{title:'А'},{id:2}]);
+  say([{title:'А'},{title:'Б'}]);
+  const r=await pending;
+  assert.equal(r.partial,false);
+  assert.deepEqual(r.tracks.map(x=>x.title),['А','Б']);
+});
+
 test('SoundCloud ограничивает виджет и забирает названия, не запуская плеер',async t=>{
   let receive, attached=false;
-  const frame={contentWindow:{},setAttribute(k,v){this[k]=v;},remove(){attached=false;}};
+  const sent=[], origin='https://w.soundcloud.com';
+  const frame={style:{},contentWindow:{postMessage:(m,to)=>sent.push([m,to])},setAttribute(k,v){this[k]=v;},remove(){attached=false;}};
   replace(t,'window',{addEventListener:(k,fn)=>{receive=fn;},removeEventListener:()=>{receive=null;}});
   replace(t,'document',{createElement:()=>frame,body:{append:()=>{attached=true;}}});
   const pending=readDirect(soundcloud);
   assert.ok(attached);
-  assert.equal(frame.sandbox,'allow-scripts');
-  assert.match(frame.srcdoc,/auto_play=false/);
-  receive({source:{},origin:'null',data:{kind:'hm-soundcloud',rows:[]}});
+  assert.equal(frame.sandbox,'allow-scripts allow-same-origin');
+  assert.match(frame.src,/^https:\/\/w\.soundcloud\.com\/player\/\?auto_play=false&/);
+  receive({source:{},origin,data:'{"method":"getSounds","value":[]}'});
+  receive({source:frame.contentWindow,origin:'https://bad.org',data:'{"method":"getSounds","value":[]}'});
   assert.ok(attached);
   const sounds=[{title:'Пример',user:{username:'Группа'},duration:189000,permalink_url:'https://soundcloud.com/test/song'},null];
-  const Widget=()=>({bind(k,fn){if(k==='ready') fn();},getSounds(cb){cb(sounds);}});
-  Widget.Events={READY:'ready',ERROR:'error'};
-  const script=frame.srcdoc.match(/<script>([\s\S]+?)<\/script>/)[1];
-  vm.runInNewContext(script,{SC:{Widget},document:{getElementById:()=>({})},
-    parent:{postMessage:data=>receive({source:frame.contentWindow,origin:'null',data})}});
+  receive({source:frame.contentWindow,origin,data:'{"method":"ready","value":null}'});
+  assert.deepEqual(sent,[['{"method":"getSounds"}',origin]]);
+  receive({source:frame.contentWindow,origin,data:JSON.stringify({method:'getSounds',value:sounds})});
+  for (let i=0;i<8;i++) receive({source:frame.contentWindow,origin,data:JSON.stringify({method:'getSounds',value:sounds})});
   const r=await pending;
   assert.equal(r.partial,true);
   assert.deepEqual(r.tracks,[{title:'Пример',artist:'Группа',duration:189,url:'https://soundcloud.com/test/song'}]);
