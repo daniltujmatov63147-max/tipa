@@ -11,6 +11,8 @@ import { norm, time } from './text.js';
 import { artistKey } from './shuffle.js';
 import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
+import { Lyrics } from './lyrics.jsx';
+import { forgetLyrics, loadLyrics } from './lyrics.js';
 import * as I from './icons.jsx';
 
 const { tracksWord } = A;
@@ -28,7 +30,7 @@ addEventListener('popstate', () => emit());
 const openPage = (page) => go({ tab: route().tab, page });
 const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
 
-let ui = { now: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null };
+let ui = { now: false, words: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null };
 const show = (patch) => { ui = { ...ui, ...patch }; emit(); };
 
 /* ---------- Общие части ---------- */
@@ -429,7 +431,8 @@ function Now() {
       <div class="now-top"><button class="icon" aria-label="Свернуть" onClick={() => show({ now: false })}><I.Down /></button>
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
-      <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /></span>}</div>
+      {ui.words ? <Lyrics onEdit={() => show({ edit: t.id })} />
+        : <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /></span>}</div>}
       <Wave idle={ui.eq || ui.queue} />
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
@@ -444,6 +447,7 @@ function Now() {
       </div>
       <div class="now-foot">
         <button class={`btn quiet ${S.eq.on ? 'lit' : ''}`} onClick={() => show({ eq: true })}><I.Sliders size={20} />Эквалайзер</button>
+        <button class={`btn quiet ${ui.words ? 'lit' : ''}`} aria-pressed={ui.words} onClick={() => show({ words: !ui.words })}><I.Words size={20} />Текст</button>
         <button class="btn quiet" onClick={() => show({ queue: true })}><I.Queue size={20} />Очередь</button>
       </div>
     </div>
@@ -578,6 +582,7 @@ function EditTrack({ id }) {
     const f = Object.fromEntries(['title', 'artist', 'album'].map((k) => [k, e.currentTarget.elements[k].value.trim()]));
     updateTrack(id, { ...f, title: f.title || t.title });
     if (current()?.id === id) player.refreshMetadata();
+    if (f.title !== t.title || f.artist !== t.artist) forgetLyrics(id).then(() => { if (current()?.id === id) loadLyrics(S.tracks.get(id), true); });
     show({ edit: null });
   };
   return (

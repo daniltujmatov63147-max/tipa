@@ -18,6 +18,7 @@ export const Down = I(<path d="M5 9l7 7 7-7" />);
 export const Close = I(<path d="M6 6l12 12M18 6 6 18" />);
 export const Search = I(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.3-4.3" /></>);
 export const Queue = I(<path d="M4 6h16M4 12h16M4 18h9" />);
+export const Words = I(<path d="M5 5h14v11H11l-4 3.500V16H5zM8.500 9h7M8.500 12h4.500" />);
 export const Sliders = I(<path d="M6 4v7M6 15v5M12 4v2M12 10v10M18 4v10M18 18v2M3.8 13h4.400M9.8 8h4.400M15.8 16h4.4" />);
 export const Listen = I(<path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14.500A1.5 1.5 0 0 1 5.5 13H7v7H5.500A1.5 1.5 0 0 1 4 18.500zM20 14.500a1.5 1.5 0 0 0-1.5-1.500H17v7h1.500a1.5 1.5 0 0 0 1.5-1.500z" />);
 export const Library = I(<path d="M5 4v16M10 4v16M14.5 4.600l4.8 15" />);

@@ -12,6 +12,7 @@ export const S = {
   // Очередь и плеер
   queue: [], qi: -1, ctx: null, shuffle: true, repeat: 'off',
   playing: false, loading: false, eqBusy: false, position: 0, duration: 0,
+  lyrics: null, // текст текущего трека
   importing: null, toast: null,
 };
 

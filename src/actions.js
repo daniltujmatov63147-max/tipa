@@ -3,6 +3,7 @@ import { S, emit, toast, library, saveAlbum, saveKv, dropCover, updateTrack } fr
 import { importFiles } from './import.js';
 import { fetchNews, followed } from './news.js';
 import * as player from './player.js';
+import { forgetLyrics } from './lyrics.js';
 import { plural } from './text.js';
 
 export const tracksWord = (n) => plural(n, 'трек', 'трека', 'треков');
@@ -58,6 +59,7 @@ export async function deleteTrack(t) {
   emit();
   await db.removeTrack(t.id);
   db.del('kv', `wave:${t.id}`).catch(() => {});
+  forgetLyrics(t.id);
   dropCover(t.id);
   toast(`«${t.title}» удалён`);
 }

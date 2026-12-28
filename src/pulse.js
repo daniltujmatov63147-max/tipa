@@ -112,6 +112,8 @@ function position(now, dt) {
   return clock.pos;
 }
 
+export const songTime = () => clock.pos;
+
 // Замер канала в момент «ago» секунд назад, от 0 до 1.
 function level(channel, ago = 0) {
   if (!env) return 0;
@@ -127,7 +129,7 @@ function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const t = current();
-  if (S.playing && t && t.id !== forId) {
+  if (S.playing && t && t.id !== forId && !S.still) {
     forId = t.id;
     env = null;
     db.del('kv', `bass:${t.id}`).catch(() => {}); // замеры прошлой версии
