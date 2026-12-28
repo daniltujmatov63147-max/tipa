@@ -32,3 +32,8 @@ export const Disc = I(<><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12
 export const Quiet = I(<path d="M5 9.500h3.500L13 5.500v13l-4.500-4H5zM16.500 9.500a4 4 0 0 1 0 5" />);
 export const Loud = I(<path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15 9.500a4 4 0 0 1 0 5M17.500 7a7.500 7.500 0 0 1 0 10" />);
 export const Mute = I(<path d="M5 9.500h3.500L13 5.500v13l-4.500-4H5zM16.500 10l4 4M20.500 10l-4 4" />);
+export const Clock = I(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.500 2" /></>);
+export const Gramophone = I(<path d="M5 20.500h14M7 20.500v-4h10v4M9 14.500h7M15 14.500v-3.500M15 11C11 11 8 9 4.500 11.500 3 8 4.500 4.500 8 3c0 4.500 3 5.500 7 5.500zM17 18.500h3v-2" />);
+export const Cassette = I(<><rect x="3" y="5.500" width="18" height="13" rx="2" /><circle cx="8.500" cy="11" r="1.700" /><circle cx="15.500" cy="11" r="1.700" /><path d="M10.200 11h3.600M7.500 18.500l1.300-3h6.400l1.300 3" /></>);
+export const Pixels = I(<path d="M5 19.500h.01M5 15.500h.01M9.700 19.500h.01M9.700 15.500h.01M9.700 11.500h.01M9.700 7.500h.01M14.300 19.500h.01M14.300 15.500h.01M14.300 11.500h.01M19 19.500h.01M19 15.500h.01M19 11.500h.01M19 7.500h.01M19 3.500h.01" stroke-width="3" stroke-linecap="square" />);
+export const WaveLine = I(<path d="M2.500 13h3l2-4 3 9 3.500-13 3 11 1.500-3h3" />);

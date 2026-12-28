@@ -4,6 +4,7 @@ import { onPulse, KICK } from './pulse.js';
 import { Close } from './icons.jsx';
 import { createWave } from './wave.js';
 import { createPixels } from './pixels.js';
+import { Cassette, Gramophone } from './eras.jsx';
 import { lookOf } from './years.js';
 import { tone } from './theme.js';
 import { createMorph, hand } from './morph.js';
@@ -35,17 +36,21 @@ export function Ghost({ class: cls = '' }) {
 
 
 // Волна, нарисованная из звука трека. idle: её сейчас закрывает другой экран.
-// Для старых треков или по выбору вместо неё точечный экран.
+// Для старых треков или по выбору вместо неё граммофон, кассета или точечный экран.
 export function Wave({ class: cls = '', idle, ghost }) {
   const ref = useRef(), look = lookOf(current());
   useEffect(() => {
-    if (idle || S.still) return;
+    if (idle || S.still || !ref.current) return;
     const make = look === 'pixels' ? createPixels : createWave;
     const wave = make(ref.current.lastChild, ref.current.firstChild, tone, { ghost });
     const off = onPulse(wave.draw, look === 'pixels');
     return () => { off(); wave.stop(); };
   }, [idle, S.still, look]);
   if (S.still) return null;
+  if (look === 'gramophone' || look === 'cassette') {
+    const Scene = look === 'cassette' ? Cassette : Gramophone;
+    return <span key={look} class={`wave era ${cls}`} aria-hidden="true"><Scene idle={idle} /></span>;
+  }
   return <span key={look} class={`wave ${look} ${cls}`} ref={ref} aria-hidden="true"><canvas class="halo" /><canvas /></span>;
 }
 

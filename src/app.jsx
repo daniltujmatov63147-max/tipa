@@ -140,7 +140,7 @@ function Listen() {
     <>
       <h1 class="sr">Слушать</h1>
       <section class="hero">
-        <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) !== 'pixels') && <Ghost />}</div>
+        <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) === 'wave') && <Ghost />}</div>
         <h2>Вся музыка</h2><p class="dim">{tracksWord(all.length)}</p>
         <PlayBar tracks={all} title="Вся музыка" />
         <button class="search find" onClick={() => findMusic()}><I.Search size={20} />Найти музыку в сети</button>
@@ -354,8 +354,9 @@ function Settings() {
       <TabOrder tabs={S.tabs} names={TABS} onChange={A.setTabs} />
       <p class="plain dim">{WIDE.matches ? 'Перетащи кнопку на новое место. Слева они встанут в том же порядке.' : 'Перетащи кнопку пальцем на новое место.'} DJ всегда посередине.</p>
       <h2>Анимация музыки</h2>
-      <Segments label="Анимация музыки" value={S.look} onChange={A.setLook} options={[['wave', 'Волна'], ['pixels', 'Пиксели'], ['auto', 'По году']]} />
-      <p class="plain dim under">{{ wave: 'Всегда светящаяся волна.', pixels: 'Всегда экран из точек, как на магнитоле 90-х.', auto: 'Песни до 2000 года играют с пикселями, как на магнитоле, новые с волной.' }[S.look]}{S.look === 'auto' && now && (yearOf(now) < Infinity ? ` Сейчас песня ${yearOf(now)} года.` : ' Год этой песни неизвестен, поэтому волна.')}</p>
+      <div class="looks" role="group" aria-label="Анимация музыки">{LOOKS.map(([id, label, Icon]) => (
+        <button key={id} aria-pressed={S.look === id} onClick={() => A.setLook(id)}><Icon size={26} /><span>{label}{id === 'auto' && <small>Приложение само подбирает эпоху песни</small>}</span></button>))}</div>
+      <p class="plain dim under">{S.look === 'auto' ? <>До 1980 года граммофон, 80-е кассета, 90-е и 2000-е пиксели, с 2010 волна. {now && (yearOf(now) < Infinity ? `Сейчас песня ${yearOf(now)} года.` : 'Год этой песни неизвестен, поэтому волна.')}</> : 'Эта анимация играет для всех песен.'}</p>
       <h2>Анимации</h2>
       <div class="card"><label class="switch-row"><span>Убрать анимации</span>
         <input type="checkbox" role="switch" checked={S.still} onChange={(e) => A.setStill(e.currentTarget.checked)} aria-label="Убрать анимации" /></label></div>
@@ -761,6 +762,8 @@ function useLast(v) { const r = useRef(v); if (v) r.current = v; return r.curren
 /* ---------- Каркас ---------- */
 
 const TABS = [['listen', 'Слушать', I.Listen], ['library', 'Медиатека', I.Library], ['news', 'Новинки', I.News], ['settings', 'Настройки', I.Gear]];
+
+const LOOKS = [['auto', 'По году', I.Clock], ['gramophone', 'Граммофон', I.Gramophone], ['cassette', 'Кассета', I.Cassette], ['pixels', 'Пиксели', I.Pixels], ['wave', 'Волна', I.WaveLine]];
 
 function Install({ onSkip }) {
   return (

@@ -3,13 +3,13 @@ import { mainArtist } from './text.js';
 import { cleanTitle, names, titleKey, version } from './lyrics.js';
 
 /* Год песни для выбора анимации. В теге переиздания или сборника стоит год диска, а не песни, поэтому
-   для «новых» треков спрашиваем первый год выхода у открытой базы MusicBrainz. Ответ хранится в треке (born). */
-export const OLD = 1999;
+   для всего, что не старше граммофона, спрашиваем первый год выхода у открытой базы MusicBrainz. Ответ хранится в треке (born). */
+// Последний год эпохи и её анимация. Новее и без года: волна.
+export const ERAS = [[1979, 'gramophone'], [1989, 'cassette'], [2009, 'pixels']];
 const API = 'https://musicbrainz.org/ws/2/recording?fmt=json&limit=100&query=';
 
 export const yearOf = (t) => Math.min(t?.born || Infinity, t?.year || Infinity);
-export const isOld = (t) => yearOf(t) <= OLD;
-export const lookOf = (t) => (S.look === 'auto' ? (isOld(t) ? 'pixels' : 'wave') : S.look);
+export const lookOf = (t) => (S.look === 'auto' ? ERAS.find(([last]) => yearOf(t) <= last)?.[1] || 'wave' : S.look);
 
 export function firstYear(list, { title, artist }) {
   const mine = names(artist), years = list
@@ -20,7 +20,7 @@ export function firstYear(list, { title, artist }) {
 }
 
 const TRIES = 6; // база часто отвечает «занято»
-const needs = (t) => t && t.born === undefined && !(t.year && t.year <= OLD) && t.artist && t.title && !version(t.title);
+const needs = (t) => t && t.born === undefined && !(t.year && t.year <= ERAS[0][0]) && t.artist && t.title && !version(t.title);
 let busy = false;
 const failed = new Map(), tired = (t) => (failed.get(t.id) || 0) >= TRIES;
 async function learn(t) {

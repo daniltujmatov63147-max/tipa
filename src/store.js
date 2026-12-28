@@ -9,7 +9,7 @@ export const S = {
   theme: 'system',
   tint: 'cover', // цвет приложения: 'cover' по обложке трека, 'own' всегда свой
   still: false, // без анимаций
-  look: 'auto', // анимация музыки: wave, pixels или auto (по году трека)
+  look: 'auto', // анимация музыки: gramophone, cassette, pixels, wave или auto (по году трека)
   tabs: ['listen', 'library', 'news', 'settings'], // порядок вкладок, диджей всегда посередине
   volume: 1,
   news: { follow: [], muted: [], unseen: [] }, // на кого подписан и что ещё не видел
@@ -68,7 +68,7 @@ export async function load() {
   if (gone) S.gone = gone;
   S.hintOff = !!hintOff;
   if (volume >= 0) S.volume = volume;
-  if (['wave', 'pixels', 'auto'].includes(look)) S.look = look;
+  if (['wave', 'pixels', 'cassette', 'gramophone', 'auto'].includes(look)) S.look = look;
   if (tabs?.length === 4 && S.tabs.every((x) => tabs.includes(x))) S.tabs = tabs;
   S.still = still ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };

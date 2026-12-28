@@ -23,10 +23,11 @@ const newKey = () => Math.random().toString(36).slice(2);
 
 /* ---------- Подготовка звука ---------- */
 
-// На iPhone audio.volume всегда равен 1, что ни запиши. Там громкость меняем в самом файле.
+// На iPhone audio.volume не действует. С iOS 15 Safari сначала показывает записанное число и только потом
+// возвращает 1, поэтому проверять записью нельзя. Там громкость меняем в самом файле.
 const probe = document.createElement('audio');
 probe.volume = 0.5;
-export const LIVE_VOLUME = probe.volume === 0.5;
+export const LIVE_VOLUME = !IOS && probe.volume === 0.5;
 function sigOf(id) {
   const t = S.tracks.get(id);
   const eq = t && t.duration <= MAX_SECONDS ? eqKey(S.eq) : '';
