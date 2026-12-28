@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import { S, emit, library } from './store.js';
 import { Lazy } from './ui.jsx';
 import { tracksWord } from './actions.js';
@@ -21,7 +21,8 @@ const top = () => document.querySelector('.scroll[data-on]')?.scrollTo(0,0);
 const own = () => { reset();top(); };
 
 function Connections() {
-  const [values,set]=useState(settings);
+  const values=T.prefs || settings();
+  const set=prefs=>patch({prefs});
   const field = (name,title,placeholder,type='text')=><label>{title}
     <input type={type} placeholder={placeholder} value={values[name]} autoComplete="off" autoCapitalize="off" spellCheck={false}
       onInput={e=>set({...values,[name]:e.currentTarget.value})}/></label>;
@@ -33,12 +34,12 @@ function Connections() {
   return <form class="pl-settings" onSubmit={save} data-nodrag>
     <h2>Подключения</h2>
     <p>Заполни только нужные поля. Настройки сохраняются в этом браузере.</p>
-    {field('spotifyId','Spotify · Client ID','Публичный идентификатор')}
-    <p>Для своих плейлистов укажи в <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">приложении Spotify</a> адрес возврата <code>{location.origin+location.pathname}</code></p>
+    {field('spotifyId','Spotify · Client ID','32 знака из раздела Create app')}
+    <p>Ключ Soloist API не подходит. Создай <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">приложение Spotify</a> и укажи в нём адрес возврата <code>{location.origin+location.pathname}</code></p>
     {hasSpotify() ? <button class="link" type="button" onClick={()=>{disconnectSpotify();patch({notice:'Spotify отключён.'});}}>Отключить Spotify</button>
       : <button class="link" type="button" disabled={!!T.busy || !values.spotifyId.trim()} onClick={()=>authorizeSpotify(values)}>Войти в Spotify</button>}
-    {field('youtubeKey','YouTube Music · ключ API','Ключ YouTube Data API v3','password')}
-    <p>Для открытых списков подойдёт <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">ключ Google</a> с ограничением по сайту и API.</p>
+    {field('youtubeKey','YouTube Music · ключ API, не обязательно','Ключ YouTube Data API v3','password')}
+    <p>Без ключа читаются первые 200 песен. Для больших списков подойдёт <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">ключ Google</a> с ограничением по сайту и API.</p>
     {field('server','Сервер переноса','https://…','url')}
     <p>Для Apple Music и Яндекс Музыки нужен свой сервер из архива. Для VK нужен доступ к данным плейлиста. На сервер отправляется только ссылка. Секретные ключи сюда не вводи.</p>
     <button class="btn main" disabled={!!T.busy} type="submit">Сохранить</button>
@@ -114,9 +115,9 @@ function Start({onList}) {
     <h2 class="pl-supported">Как подключить</h2>
     <ul class="pl-services">{Object.entries(services).map(([id,name])=>
       <li key={id}><Mark platform={id}/><div><b>{name}</b><small>{({
-        soundcloud:'Публичная ссылка на сет', spotify:hasSpotify()?'Свои плейлисты · подключено':'Вход через Spotify',
+        soundcloud:'Публичная ссылка на сет', spotify:hasSpotify()?'Свои плейлисты · подключено':'Свои плейлисты, вход через Spotify',
         apple:'Сервер с Apple Music API',vk:'Экспорт или доступ к списку',
-        youtube:'Ключ API или сервер', yandex:'Публичные данные через сервер',
+        youtube:'Открытый плейлист, ключ не нужен', yandex:'Публичные данные через сервер',
       })[id]}</small></div></li>)}</ul>
   </>;
 }

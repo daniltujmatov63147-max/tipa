@@ -116,10 +116,45 @@ test('YouTube Music сохраняет порядок страниц и филь
   assert.equal(new URL(calls[2][0]).searchParams.get('pageToken'),'next1');
 });
 
+function ytFrame(t,ids) {
+  let receive;
+  const origin='https://www.youtube.com', frame={style:{},contentWindow:{postMessage(m,to) {
+    assert.equal(to,origin);
+    receive({source:{},origin,data:{info:{playlist:['99999999999']}}});
+    receive({source:frame.contentWindow,origin,data:JSON.stringify({event:'initialDelivery',info:{playlist:ids}})});
+  }},remove(){}};
+  replace(t,'location',{origin:'https://player.example'});
+  replace(t,'window',{addEventListener:(k,fn)=>{receive=fn;},removeEventListener(){}});
+  replace(t,'document',{createElement:()=>frame,body:{append(){}}});
+}
+const oembed=async url=>{
+  const target=new URL(url).searchParams.get('url');
+  if (target.includes('list=')) return Response.json({title:'Открытый список'});
+  if (target.endsWith('2')) return Response.json(null,{status:404});
+  return Response.json({title:'Песня '+target.slice(-1),author_name:'Группа - Topic'});
+};
+test('YouTube без ключа: номера из плеера, названия из oEmbed',async t=>{
+  ytFrame(t,['12345678901','12345678902','12345678903','<script>']);
+  t.mock.method(globalThis,'fetch',oembed);
+  const r=await readDirect(youtube);
+  assert.equal(r.title,'Открытый список');
+  assert.equal(r.partial,true);
+  assert.deepEqual(r.tracks.map(x=>x.title),['Песня 1','Песня 3']);
+  assert.equal(r.tracks[0].artist,'Группа');
+});
+test('YouTube: негодный ключ не мешает, причина названа',async t=>{
+  ytFrame(t,['12345678901']);
+  t.mock.method(globalThis,'fetch',async(url,o)=>url.includes('googleapis') ?
+    Response.json({error:{message:'x',details:[{reason:'SERVICE_DISABLED'}]}},{status:403}) : oembed(url,o));
+  const r=await readDirect(youtube,{youtubeKey:'test-key'});
+  assert.equal(r.tracks.length,1);
+  assert.match(r.note,/не включён YouTube Data API/);
+});
+
 test('При отсутствии данных, неизвестном адресе и отмене запроса ключи не покидают браузер',async t=>{
   mockAuth(t);
   const mock=t.mock.method(globalThis,'fetch',()=>{throw new Error('Внешний запрос');});
-  await assert.rejects(readDirect(youtube),/ключ YouTube/);
+  await assert.rejects(readDirect({...youtube,id:'LM'}),/видишь только ты/);
   await assert.rejects(readDirect({...spotify,short:true}),/полный адрес/);
   await assert.rejects(readDirect(spotify),/Подключи Spotify/);
   await assert.rejects(readDirect({...soundcloud,url:'https://soundcloud.com.bad.org/music/sets/example'}),/открытый сет/);

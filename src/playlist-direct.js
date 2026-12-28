@@ -153,13 +153,17 @@ async function spotify(id, clientId, signal) {
 }
 
 // https://developers.google.com/youtube/v3/docs/playlistItems/list
-async function youtube(id,key,signal) {
-  if (!key) throw new Error('Укажи ключ YouTube Data API v3 для открытых плейлистов YouTube Music.');
+async function youtubeByKey(id,key,signal) {
   if (!/^[a-zA-Z0-9_-]{1,180}$/.test(id)) throw new Error('Проверь ссылку на плейлист YouTube Music.');
   const api = (path, params) => request('https://youtube.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams(params),
     { headers:{'X-Goog-Api-Key':key}, referrerPolicy:'strict-origin' },signal,(status,body) => {
-      if (/quota|limit/i.test(body?.error?.errors?.[0]?.reason || '')) return 'Достигнут лимит YouTube. Попробуй позже.';
-      if (status === 400 || status === 403) return 'Проверь доступ к плейлисту и ключ YouTube Data API v3.';
+      const error = body?.error, why = [error?.errors?.[0]?.reason,...(Array.isArray(error?.details) ? error.details : []).map(d => d?.reason)].join(' ');
+      if (/quota|limit/i.test(why)) return 'Достигнут лимит YouTube. Попробуй позже.';
+      if (/accessNotConfigured|SERVICE_DISABLED/i.test(why)) return 'В проекте Google не включён YouTube Data API v3.';
+      if (/REFERRER|ipReferer/i.test(why)) return 'Ключ Google не разрешён для этого сайта.';
+      if (/SERVICE_BLOCKED/i.test(why)) return 'Ключу Google не разрешён YouTube Data API v3.';
+      if (/API_KEY_INVALID|keyInvalid/i.test(why) || /API key not valid/i.test(error?.message || '')) return 'Google не принял ключ: он неверный или удалён.';
+      if (status === 400 || status === 403) return 'YouTube не дал доступ по этому ключу.';
       return 'YouTube не открыл плейлист. Выбери открытый список или доступный по ссылке.';
     });
   const list = await api('playlists',{id,part:'snippet',fields:'items(snippet/title)'});
@@ -188,6 +192,73 @@ async function youtube(id,key,signal) {
     seen.add(pageToken);
   } while (pageToken);
   return {title,tracks:tracks.slice(0,MAX),partial};
+}
+
+// Без ключа: номера видео знает встроенный плеер YouTube, названия отдаёт oEmbed. Плеер открыт с адреса YouTube,
+// ничего не играет и отдаёт не больше 200 видео.
+// https://developers.google.com/youtube/player_parameters#listType
+const YT = 'https://www.youtube.com', YT_MAX = 200;
+function youtubeIds(id,signal) {
+  return new Promise((resolve,reject) => {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;left:-999px;top:0;width:400px;height:300px;visibility:hidden';
+    // Без адреса сайта YouTube встроенный плеер не открывает.
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    const done = (error,ids) => {
+      clearInterval(ask);
+      clearTimeout(timer);
+      signal?.removeEventListener('abort',cancel);
+      window.removeEventListener('message',receive);
+      frame.remove();
+      if (error) reject(error); else resolve(ids);
+    };
+    const cancel = () => done(aborted(signal));
+    const receive = event => {
+      if (event.source !== frame.contentWindow || event.origin !== YT) return;
+      let data = event.data;
+      try { if (typeof data === 'string') data = JSON.parse(data); } catch { return; }
+      const ids = data?.info?.playlist;
+      if (Array.isArray(ids) && ids.length) done(null,[...new Set(ids.filter(v => /^[A-Za-z0-9_-]{11}$/.test(v)))].slice(0,MAX));
+    };
+    const ask = setInterval(() => frame.contentWindow?.postMessage('{"event":"listening","id":1,"channel":"widget"}',YT),400);
+    const timer = setTimeout(() => done(new Error('YouTube не отдал список. Проверь, что плейлист открыт всем или доступен по ссылке.')),16000);
+    window.addEventListener('message',receive);
+    signal?.addEventListener('abort',cancel,{once:true});
+    frame.src = YT + '/embed/videoseries?' + new URLSearchParams({list:id,enablejsapi:1,autoplay:0,origin:location.origin});
+    document.body.append(frame);
+  });
+}
+
+async function youtubeOpen(id,signal) {
+  if (/^(?:LL|LM|WL)$/.test(id)) throw new Error('Этот список YouTube видишь только ты. Добавь песни в обычный плейлист с доступом по ссылке.');
+  const about = url => request(YT + '/oembed?' + new URLSearchParams({format:'json',url}),{},signal,() => 'YouTube не отдал название.');
+  const ids = await youtubeIds(id,signal);
+  const rows = new Array(ids.length);
+  let next = 0;
+  await Promise.all(Array.from({length:8},async () => {
+    while (next < ids.length) {
+      const i = next++;
+      const data = await about(YT + '/watch?v=' + ids[i]).catch(() => null);
+      check(signal);
+      const title = clean(data?.title);
+      if (title) rows[i] = {title,artist:clean(data.author_name).replace(/\s+-\s+Topic$/i,''),url:'https://music.youtube.com/watch?v='+ids[i]};
+    }
+  }));
+  const tracks = rows.filter(Boolean);
+  if (!tracks.length) throw new Error('YouTube не отдал названия песен. Повтори чуть позже.');
+  const list = await about(YT + '/playlist?list=' + id).catch(() => null);
+  check(signal);
+  return {title:clean(list?.title) || 'YouTube Music',tracks,partial:tracks.length < ids.length || ids.length >= YT_MAX};
+}
+
+async function youtube(id,key,signal) {
+  if (!/^[a-zA-Z0-9_-]{1,180}$/.test(id)) throw new Error('Проверь ссылку на плейлист YouTube Music.');
+  if (!key) return youtubeOpen(id,signal);
+  let problem;
+  try { return await youtubeByKey(id,key,signal); }
+  catch (e) { check(signal); problem = e.message; }
+  try { return {...await youtubeOpen(id,signal),note:problem + ' Список прочитан без ключа.'}; }
+  catch (e) { check(signal); throw new Error(problem + ' ' + e.message); }
 }
 
 // https://developers.soundcloud.com/docs/api/html5-widget

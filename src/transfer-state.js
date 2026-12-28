@@ -6,30 +6,42 @@ import { connectSpotify, finishSpotify, hasSpotify, disconnectSpotify, readDirec
 import { serviceName, fromServer, endpoint, makeList, listId, mergeSelection } from './playlist-model.js';
 
 const settingsKey='hollow.transfer.settings.v1', draftKey='hollow.transfer.draft.v1';
+// Приложение Данилы в Spotify. Это публичный номер, не секрет: вход идёт через PKCE и только на этот адрес.
+const HOME='https://daniltujmatov63147-max.github.io/tipa/', HOME_SPOTIFY='25e7b76b8370405789bb94908d364b0f';
 export function settings() {
   let prefs={};
   try { prefs=JSON.parse(localStorage.getItem(settingsKey)) || {}; } catch {}
   // Встроенный локальный сервер помечает свою страницу. На GitHub Pages
   // ссылки не уходят на сторонний сервер, пока его явно не подключили.
   const local = document.querySelector('meta[name="hollow-local-api"]') && ['127.0.0.1','localhost'].includes(location.hostname);
-  return {spotifyId:prefs.spotifyId||'', youtubeKey:prefs.youtubeKey||'', server:prefs.server || (local ? location.origin+'/api/playlists' : '')};
+  return {spotifyId:prefs.spotifyId||(location.origin+location.pathname===HOME ? HOME_SPOTIFY : ''), youtubeKey:prefs.youtubeKey||'', server:prefs.server || (local ? location.origin+'/api/playlists' : '')};
 }
 
 export const T = {
   link:'', text:'', manual:false, setup:false, draft:null, saved:false,
+  prefs:null, // поля «Подключений», пока их не сохранили
   keys:new Set(), filter:'', busy:'', error:'', notice:'', result:null, progress:null,
 };
 export function patch(p) { Object.assign(T,p); emit(); }
 function lock(busy) { S.playlistBusy = !!busy; patch({busy}); }
 
+const googleKey = v => /^(?:AIza[\w-]{30,}|AQ\.[\w-]{20,})$/.test(v);
+const clientId = v => /^[a-f0-9]{32}$/i.test(v);
 export function setSettings(prefs) {
-  const values = {spotifyId:prefs.spotifyId.trim(),youtubeKey:prefs.youtubeKey.trim(),server:endpoint(prefs.server)};
-  if (values.spotifyId && !/^[a-z0-9]{32}$/i.test(values.spotifyId)) throw Error('Проверь публичный Client ID Spotify.');
-  if (values.youtubeKey && !/^[A-Za-z0-9_-]{20,128}$/.test(values.youtubeKey)) throw Error('Проверь ключ YouTube Data API.');
+  let spotifyId=prefs.spotifyId.trim(), youtubeKey=prefs.youtubeKey.trim();
+  // Ключи легко перепутать местами, а вид у них разный.
+  const pair=[spotifyId,youtubeKey];
+  if (googleKey(spotifyId) || clientId(youtubeKey)) {
+    spotifyId=pair.find(clientId) || '';
+    youtubeKey=pair.find(googleKey) || '';
+  }
+  const values = {spotifyId,youtubeKey,server:endpoint(prefs.server)};
+  if (values.spotifyId && !clientId(values.spotifyId)) throw Error('Это не Client ID Spotify. В нём 32 знака: цифры и буквы от a до f. Ключ Soloist API сюда не подходит, нужен Client ID из раздела Create app.');
+  if (values.youtubeKey && !/^[A-Za-z0-9_.-]{20,128}$/.test(values.youtubeKey)) throw Error('Это не похоже на ключ Google. Поле можно оставить пустым: YouTube Music читается и без ключа.');
   const prior=settings();
   localStorage.setItem(settingsKey,JSON.stringify(values));
   if (prior.spotifyId !== values.spotifyId) disconnectSpotify();
-  patch({error:'', notice:'Подключения сохранены в этом браузере.'});
+  patch({prefs:null, error:'', notice:'Подключения сохранены в этом браузере.'});
   return values;
 }
 
@@ -109,19 +121,32 @@ export async function importText(file) {
 export async function openLink(input=T.link) {
   if (T.busy) return;
   const info=parsePlaylist(input);
-  patch({link:input.trim(),error:'',notice:''});
+  input=input.trim();
+  patch({link:input,error:'',notice:''});
+  // Ключ, вставленный вместо ссылки, кладём на место.
+  if (googleKey(input) || clientId(input)) {
+    try { setSettings({...settings(),...T.prefs,[googleKey(input)?'youtubeKey':'spotifyId']:input}); }
+    catch (e) { return patch({setup:true,error:e.message}); }
+    return patch({link:'',notice:'Это ключ, а не ссылка. Ключ сохранён, теперь вставь ссылку на плейлист.'});
+  }
   if (!info) return patch({error:'Не узнал плейлист. Скопируй полную ссылку через «Поделиться» или вставь список треков.'});
-  const options=settings();
   const platform=info.platform;
+  // Поля могли заполнить и сразу нажать «Открыть». Ошибка в чужом поле чтению не мешает.
+  if (T.prefs) {
+    try { setSettings(T.prefs);patch({notice:''}); }
+    catch (e) { if (['spotify','apple','yandex'].includes(platform)) return patch({setup:true,error:e.message}); }
+  }
+  const options=settings();
   if (info.accessKey) return patch({manual:true,error:'В ссылке VK есть ключ доступа. Он останется на устройстве. Вставь список песен или открой сохранённую страницу.'});
   if (info.short && (platform==='spotify' || !options.server)) return patch({error:'Открой короткую ссылку в браузере и скопируй полный адрес плейлиста.'});
-  if (platform==='spotify' && !hasSpotify(options.spotifyId))
-    return patch({setup:true,error:'Для чтения своего плейлиста подключи Spotify или выбери файл со списком.'});
-  const direct=!info.short && (['spotify','soundcloud'].includes(platform) || (platform==='youtube' && options.youtubeKey));
+  if (platform==='spotify' && !hasSpotify(options.spotifyId)) {
+    if (options.spotifyId) return authorizeSpotify(options);
+    return patch({setup:true,error:'Spotify отдаёт список только по Client ID. Вставь его ниже и нажми «Открыть» ещё раз.'});
+  }
+  const direct=!info.short && (['spotify','soundcloud','youtube'].includes(platform));
   if (!direct && !options.server) {
     if (platform==='vk') return patch({manual:true,error:'VK Музыка распознана. Для чтения по ссылке нужен сервер с доступом к данным VK. Можно вставить список или выбрать сохранённую страницу HTML.'});
-    const how=platform==='youtube' ? 'ключ YouTube Data API или сервер' : 'сервер переноса';
-    return patch({manual:true,error:'Ссылка '+serviceName(platform)+' распознана. Для чтения по ссылке подключи '+how+' в «Подключениях». Можно сразу вставить список ниже.'});
+    return patch({manual:true,error:serviceName(platform)+' не отдаёт список по ссылке без своего сервера, ключ тут не поможет. Вставь список песен ниже.'});
   }
   if (!navigator.onLine) return patch({manual:true,error:'Нет сети. Можно открыть сохранённый список.'});
   reader=new AbortController();
@@ -133,7 +158,7 @@ export async function openLink(input=T.link) {
     if (direct) {
       try { raw=await readDirect(info,options,signal); }
       catch (e) {
-        if (signal.aborted || platform!=='soundcloud' || !options.server) throw e;
+        if (signal.aborted || platform==='spotify' || !options.server) throw e;
       }
     }
     if (!raw) {
@@ -141,7 +166,7 @@ export async function openLink(input=T.link) {
       raw=await fromServer(options.server,info,signal);
     }
     const id=await listId(info,raw);
-    if (!signal.aborted) show(makeList(raw,platform,id));
+    if (!signal.aborted) { show(makeList(raw,platform,id));if (raw.note) patch({notice:raw.note}); }
   } catch(e) {
     if (!signal.aborted || signal.reason==='timeout') patch({manual:true,
       error:signal.aborted ? 'Сервер не ответил вовремя.' : e instanceof TypeError ? 'Не удалось связаться с сервером переноса.' : e.message || 'Плейлист недоступен.'});
