@@ -10,7 +10,7 @@ import { BANDS, PRESETS, MAX_DB, MAX_SECONDS } from './eq.js';
 import { norm, time } from './text.js';
 import { artistKey } from './shuffle.js';
 import { mainArtist } from './text.js';
-import { useStore, Cover, TrackCover, Lazy, Sheet, trackColor } from './ui.jsx';
+import { useStore, Cover, TrackCover, Lazy, Sheet, trackColor, Ghost, Wave } from './ui.jsx';
 import * as I from './icons.jsx';
 
 const { tracksWord } = A;
@@ -95,7 +95,7 @@ function Listen() {
     <>
       <h1>Слушать</h1>
       <button class="hero" onClick={() => player.play(ids(all), { title: 'Вся музыка', shuffle: true })}>
-        <span class={`hero-bars ${S.playing ? 'live' : ''}`} aria-hidden="true">{[62, 38, 84, 50, 100, 44, 72, 30, 56].map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</span>
+        <Wave class="hero-wave" /><Ghost class="hero-ghost" />
         <span class="hero-text"><b>Умный шаффл</b><span>По всей медиатеке, {tracksWord(all.length)}</span></span>
         <span class="hero-play"><I.Play size={26} /></span>
       </button>
@@ -135,11 +135,7 @@ function Empty() {
     </div>
   );
 }
-const Mark = () => (
-  <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
-    {[26, 26, 74, 26, 26].map((h, i) => <rect key={i} x={13 + i * 16} y="13" width="10" height={h} rx="5" />)}
-  </svg>
-);
+const Mark = () => <img class="mark" src="hollow-192.png" alt="" />;
 
 /* ---------- Медиатека ---------- */
 
@@ -225,7 +221,7 @@ function Albums({ all, hit }) {
 function AlbumCover({ a, class: cls }) {
   const first = a.ids.map((id) => S.tracks.get(id)).find((t) => t?.cover);
   if (a.cover) return <Cover key={a.cover} id={a.id} has class={cls} />;
-  return first ? <TrackCover t={first} class={cls} /> : <Cover seed={a.name} class={cls} />;
+  return first ? <TrackCover t={first} class={cls} /> : <Cover class={cls} />;
 }
 
 function Artists({ all, hit }) {
@@ -300,7 +296,7 @@ function NewsTab() {
       <ul class="news">
         <Lazy items={S.news.items} step={30} render={(r) => (
           <li key={r.id}><a href={r.link || undefined} target="_blank" rel="noopener noreferrer">
-            <span class="cover">{r.cover ? <img src={r.cover} alt="" loading="lazy" /> : <Cover seed={r.title} />}</span>
+            <span class="cover">{r.cover ? <img src={r.cover} alt="" loading="lazy" /> : <Cover />}</span>
             <span class="row-text"><b>{r.title}</b><span>{r.artist}</span>
               <span>{r.kind}, {r.date > today ? `выйдет ${day(r.date)}` : day(r.date)}</span></span>
             {marks.has(r.id) && <em>новое</em>}
@@ -427,7 +423,8 @@ function Now() {
       <div class="now-top"><button class="icon" aria-label="Свернуть" onClick={() => show({ now: false })}><I.Down /></button>
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
-      <div class={`now-cover ${S.playing ? '' : 'paused'}`}><TrackCover t={t} class="big" /></div>
+      <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /></span>}</div>
+      <Wave />
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
       <p class="why">{(S.shuffle && item?.reason) || '\u00a0'}</p>
@@ -603,11 +600,11 @@ const TABS = [['listen', 'Слушать', I.Listen], ['library', 'Медиат�
 function Install({ onSkip }) {
   return (
     <main class="install">
-      <Mark /><h1>Поставь «Типа» на экран «Домой»</h1>
+      <Mark /><h1>Поставь Hollow Music на экран «Домой»</h1>
       <ol>
         <li><span>Нажми «Поделиться» <I.Share size={20} /> внизу Safari. Если кнопки не видно, она под «•••».</span></li>
         <li><span>Выбери «На экран „Домой“» и нажми «Добавить».</span></li>
-        <li><span>Открой «Типа» с новой иконки и загружай музыку уже там.</span></li>
+        <li><span>Открой Hollow с новой иконки и загружай музыку уже там.</span></li>
       </ol>
       <p class="plain dim">В Safari и в установленном приложении хранилища разные: музыка, загруженная здесь, туда не попадёт.</p>
       <button class="link" onClick={onSkip}>Просто посмотреть в браузере</button>
@@ -657,5 +654,10 @@ load()
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище телефона. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
-  navigator.serviceWorker?.register('sw.js').catch(() => {});
+  const sw = navigator.serviceWorker, updating = !!sw?.controller;
+  sw?.register('sw.js').then((r) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
+  }).catch(() => {});
+  // Новая версия включается сразу, если это не прервёт музыку или загрузку файлов.
+  sw?.addEventListener('controllerchange', () => { if (updating && !S.playing && !S.importing) location.reload(); });
 }

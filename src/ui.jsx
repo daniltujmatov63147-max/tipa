@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { coverUrl, S, subscribe } from './store.js';
-import { hash } from './text.js';
+import { onPulse } from './pulse.js';
 
 export function useStore() {
   const [, set] = useState(0);
@@ -8,22 +8,59 @@ export function useStore() {
   return S;
 }
 
-const HUES = ['#E4572E', '#2E86AB', '#7A4FBF', '#1F9E7A', '#D1427B', '#C98A00', '#3D5AD6', '#8C3B4A'];
-export const trackColor = (t) => t.color || HUES[hash(t.album || t.artist || t.title) % HUES.length];
+export const trackColor = (t) => t.color || '#8a35d9';
 
-// Обложка-заглушка: полосы эквалайзера, у каждого альбома свой рисунок.
-function Drawn({ seed, color }) {
-  const h = hash(seed + 'x');
+// Призрак, свечение которого подпрыгивает от баса.
+export function Ghost({ class: cls = '' }) {
+  const ref = useRef();
+  useEffect(() => onPulse((beat) => ref.current?.style.setProperty('--b', beat.toFixed(3))), []);
   return (
-    <svg viewBox="0 0 70 70" aria-hidden="true" style={{ background: color || HUES[hash(seed) % HUES.length] }}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <rect key={i} x={10 + i * 10.5} y="-8" width="7" height={22 + ((h >>> (i * 5)) & 31) * 1.3} rx="3.5" fill="#fff" fill-opacity=".88" />
-      ))}
-    </svg>
+    <span class={`ghost ${cls}`} ref={ref} aria-hidden="true">
+      <img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} />
+      <img class="ghost-body" src="ghost.webp" alt="" draggable={false} />
+    </span>
   );
 }
 
-export function Cover({ id, has, seed, color, class: cls = '' }) {
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const waveImg = new Image();
+waveImg.src = 'wave.webp';
+const AXIS = 554 / 842; // линия покоя на картинке
+
+// Волна рисуется тонкими столбиками картинки: каждый тянется вверх и вниз по-своему.
+export function Wave({ class: cls = '' }) {
+  const ref = useRef();
+  useEffect(() => {
+    const c = ref.current, g = c.getContext('2d');
+    let w = 0, h = 0;
+    const size = () => {
+      const k = Math.min(2, devicePixelRatio || 1), r = c.getBoundingClientRect();
+      w = c.width = Math.round(c.clientWidth * k || r.width * k);
+      h = c.height = Math.round(c.clientHeight * k || r.height * k);
+    };
+    const ro = new ResizeObserver(size);
+    ro.observe(c);
+    size();
+    const draw = (beat, energy, t) => {
+      if (!waveImg.complete || !waveImg.naturalWidth || !w || !h) return;
+      const iw = waveImg.naturalWidth, ih = waveImg.naturalHeight, step = 2;
+      if (still.matches) { beat = 0; t = 0; }
+      g.clearRect(0, 0, w, h);
+      for (let x = 0; x < w; x += step) {
+        const p = x / w;
+        const sway = Math.sin(p * 19 - t * 4.2) * 0.13 + Math.sin(p * 43 + t * 6.1) * 0.07;
+        const k = Math.min(1, 0.4 + energy * (0.16 + sway) + beat * (0.4 + 0.12 * Math.sin(p * 31 - t * 9)));
+        const full = h * k;
+        g.drawImage(waveImg, p * iw, 0, (step / w) * iw, ih, x, h * AXIS - full * AXIS, step, full);
+      }
+    };
+    const stop = onPulse(draw);
+    return () => { stop(); ro.disconnect(); };
+  }, []);
+  return <canvas class={`wave ${cls}`} ref={ref} aria-hidden="true" />;
+}
+
+export function Cover({ id, has, class: cls = '' }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let live = true;
@@ -33,12 +70,12 @@ export function Cover({ id, has, seed, color, class: cls = '' }) {
   }, [id, has]);
   return (
     <span class={`cover ${cls}`}>
-      {has ? url && <img src={url} alt="" draggable={false} /> : <Drawn seed={seed || '?'} color={color} />}
+      {has ? url && <img src={url} alt="" draggable={false} /> : <img src="ghost-cover.webp" alt="" draggable={false} />}
     </span>
   );
 }
 export const TrackCover = ({ t, class: cls }) => (
-  <Cover id={t.id} has={t.cover} seed={t.album || t.artist || t.title} class={cls} />
+  <Cover id={t.id} has={t.cover} class={cls} />
 );
 
 // Длинные списки рисуются порциями, чтобы тысячи треков не тормозили.

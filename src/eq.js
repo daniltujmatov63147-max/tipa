@@ -15,6 +15,10 @@ const RATE = 44100;
 export const eqActive = (eq) => eq.on && eq.gains.some((g) => g !== 0);
 export const eqKey = (eq) => (eqActive(eq) ? eq.gains.join() : '');
 
+// Обработка целого трека занимает много памяти, поэтому строго по одному.
+let turn = Promise.resolve();
+export const inTurn = (fn) => (turn = turn.catch(() => {}).then(fn));
+
 export function encodeWav(channels, rate) {
   const n = channels[0].length, c = channels.length;
   let peak = 1;

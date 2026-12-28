@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { S, emit, toast, current, library, updateTrack, saveSession } from './store.js';
 import { plan, artistKey } from './shuffle.js';
-import { eqActive, eqKey, renderEq, MAX_SECONDS } from './eq.js';
+import { eqActive, eqKey, inTurn, renderEq, MAX_SECONDS } from './eq.js';
 
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const audio = document.createElement('audio');
@@ -21,10 +21,6 @@ const newKey = () => Math.random().toString(36).slice(2);
 /* ---------- Подготовка звука ---------- */
 
 const prepared = new Map(); // id -> { sig, promise, url }
-
-// Обработка целого трека занимает сотни мегабайт, поэтому строго по одному.
-let turn = Promise.resolve();
-const inTurn = (fn) => (turn = turn.catch(() => {}).then(fn));
 
 function prepare(id) {
   const t = S.tracks.get(id);
@@ -390,7 +386,7 @@ async function setMetadata() {
   const t = current();
   if (!t) { ms.metadata = null; return; }
   const base = { title: t.title, artist: t.artist || 'Неизвестный исполнитель', album: t.album };
-  const fallback = [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }];
+  const fallback = [{ src: new URL('hollow-512.png', location.href).href, sizes: '512x512', type: 'image/png' }];
   ms.metadata = new MediaMetadata({ ...base, artwork: fallback });
   if (!t.cover) return;
   const blob = await db.get('covers', t.id).catch(() => null);

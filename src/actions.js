@@ -57,6 +57,7 @@ export async function deleteTrack(t) {
   for (const a of S.albums) if (a.ids.includes(t.id)) saveAlbum({ ...a, ids: a.ids.filter((x) => x !== t.id) });
   emit();
   await db.removeTrack(t.id);
+  db.del('kv', `bass:${t.id}`).catch(() => {});
   dropCover(t.id);
   toast(`«${t.title}» удалён`);
 }
@@ -72,7 +73,7 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)');
 export function applyTheme() {
   const dark = S.theme === 'dark' || (S.theme === 'system' && systemDark.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]').content = dark ? '#1a1426' : '#eef0f6';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#34105a' : '#f2ecfb';
   try { localStorage.setItem('theme', S.theme); } catch { /* приватный режим */ }
 }
 systemDark.addEventListener('change', applyTheme);
