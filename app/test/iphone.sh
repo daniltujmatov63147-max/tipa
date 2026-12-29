@@ -1,6 +1,10 @@
 #!/bin/bash
 # Проверка в симуляторе: iphone.sh App.app
 set -e
+shot() { # снимок в симуляторе иногда зависает навсегда, поэтому со сроком и запасным снимком всего экрана
+  perl -e 'alarm 25; exec @ARGV' xcrun simctl io "$ID" screenshot "shots/$1.png" 2>&1 | tail -1 || true
+  [ -s "shots/$1.png" ] || { say "снимок $1 не вышел, снимаю весь экран"; perl -e 'alarm 15; exec @ARGV' screencapture -x "shots/$1.png" || true; }
+}
 say() { echo "[$(date +%T)] $*"; }
 APP=app.hollow.music
 ../node_modules/.bin/esbuild test/iphone.js --bundle --minify --format=esm --outfile="$1/public/test.js"
@@ -9,6 +13,8 @@ ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(
 say "телефон $ID"; xcrun simctl boot "$ID" || true
 xcrun simctl bootstatus "$ID" -b | tail -2
 say "включился"
+open -a Simulator --args -CurrentDeviceUDID "$ID" || true
+sleep 5
 xcrun simctl install "$ID" "$1"
 say "приложение установлено"
 LOG="$(xcrun simctl get_app_container "$ID" $APP data)/Documents/log.txt"
@@ -22,16 +28,16 @@ for _ in $(seq 1 180); do
   while [ "$seen" -lt "$total" ]; do
     seen=$((seen+1)); line=$(sed -n "${seen}p" "$LOG"); echo "$line"
     case "$line" in
-      SHOT*) xcrun simctl io "$ID" screenshot "shots/${line#SHOT }.png" >/dev/null 2>&1 ;;
+      SHOT*) shot "${line#SHOT }" ;;
       HIDE) xcrun simctl launch "$ID" com.apple.Preferences >/dev/null ;;
       BACK) break 3 ;;
     esac
   done
 done
-xcrun simctl io "$ID" screenshot shots/4-hidden.png >/dev/null 2>&1 || true
+shot 4-hidden
 grep -q '^BACK' "$LOG" || { echo "FAIL проверка не дошла до конца"; xcrun simctl spawn "$ID" log show --last 3m --predicate 'process == "App"' --style compact | tail -60; exit 1; }
 xcrun simctl terminate "$ID" $APP
 xcrun simctl launch "$ID" $APP; sleep 12
-xcrun simctl io "$ID" screenshot shots/5-again.png >/dev/null 2>&1
+shot 5-again
 tail -3 "$LOG"
 grep -q 'после перезапуска' "$LOG" && ! grep -q '^FAIL' "$LOG"

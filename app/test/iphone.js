@@ -43,7 +43,7 @@ function tone(hz, sec) {
   await log('HIDE');
   let title = navigator.mediaSession.metadata?.title;
   const first = title;
-  await until(() => document.hidden, 15000);
+  await until(() => document.hidden, 60000);
   const changed = await until(() => { title = navigator.mediaSession.metadata?.title; return document.hidden && title !== first && [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 1); }, 45000);
   await check('в фоне включился следующий трек', !!changed, `${first} → ${title}`);
   await log('BACK');
