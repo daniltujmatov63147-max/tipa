@@ -12,6 +12,7 @@ import { BANDS, PRESETS, MAX_DB, MAX_SECONDS } from './eq.js';
 import { norm, time } from './text.js';
 import { followed } from './news.js';
 import { downloadable } from './search-core.js';
+import { genreProfileTracks, savedGenreTracks } from './genre-ui.jsx';
 import { fileTarget, artistId, artistGroups, countText, playsOf } from './catalog-tools.js';
 import { ArtistFace, ArtistCards, SortMenu, orderFor, ordered, JamendoAccess } from './catalog-ui.jsx';
 import { web, onWidget } from './web-player.js';
@@ -407,14 +408,15 @@ function AlbumCover({ a, class: cls }) {
 }
 
 function Artists({ all, hit }) {
-  const items = [...all, ...onlineSongs()].filter(t => hit(t.artist));
+  const items = [...all, ...onlineSongs(), ...savedGenreTracks()].filter(t => hit(t.artist));
   return <ArtistCards items={items} grid onArtist={openArtist}/>;
 }
 
 function Profile({ page }) {
   const all = library();
   const songs = ordered(onlineSongs().filter(t => !t.entry && artistId(t) === page.id), 'artist');
-  const items = [...all, ...results(), ...savedOnline()].filter(t => artistId(t) === page.id);
+  const genreTracks=useMemo(genreProfileTracks,[page.id,S.genrePlaylists]);
+  const items = [...all, ...results(), ...savedOnline(), ...genreTracks].filter(t => artistId(t) === page.id);
   const group = artistGroups(items)[0] || { name:page.name, id:page.id, tracks:[], albums:new Set() };
   const tracks = ordered(group.tracks.filter(t=>!t.source), 'artist');
   const online = group.tracks.filter(t=>t.source);
@@ -842,7 +844,7 @@ function TrackMenu({ m }) {
       <div class="menu-head"><TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
       <div class="menu">
         {t.artist && <button onClick={act(()=>openArtist(t.artist))}>Карточка артиста</button>}
-        {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/|www\.loc\.gov\/item\/|github\.com\/0lhi\/FreePD\/blob\/|openverse\.org\/audio\/|www\.jamendo\.com\/track\/|ccmixter\.org\/files\/|incompetech\.com\/music\/royalty-free\/|musiclibrary\.allmyfriendsaresynths\.com\/)/.test(t.sourcePage) &&
+        {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/|www\.loc\.gov\/item\/|github\.com\/0lhi\/FreePD\/blob\/|openverse\.org\/audio\/|www\.jamendo\.com\/track\/|ccmixter\.org\/files\/|incompetech\.com\/music\/royalty-free\/|musiclibrary\.allmyfriendsaresynths\.com\/|www\.zenapolae\.com\/zen[0-9]+$|www\.soundhelix\.com\/audio-examples$|blocsonic\.com\/releases\/track\/|enoughrecords\.scene\.org\/)/.test(t.sourcePage) &&
           <a class="source-credit" href={t.sourcePage} target="_blank" rel="noopener noreferrer">{t.sourceArtist || 'Источник записи'} · {t.license}<I.External size={16} /></a>}
         {t.onlineId && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) &&
           <a class="source-credit" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">Лицензия {t.license}<I.External size={16} /></a>}

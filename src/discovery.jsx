@@ -6,7 +6,7 @@ import * as I from './icons.jsx';
 import { view, search, hasSearch, resetSearch, previewOwn, savedOnline, savedHere, results, download, toggleSave } from './discovery.js';
 import { playOnline, playable, activeTrack, web } from './web-player.js';
 import { genreFor } from './genre.js';
-import { GenreChoices, GenrePlaylist, GenreLibrary } from './genre-ui.jsx';
+import { GenreChoices, GenrePlaylist, GenreLibrary, playGenre } from './genre-ui.jsx';
 import { FileLookup, YouTubeSearch, YouTubeAccess } from './youtube-ui.jsx';
 import { youtubeConfig, youtubeLink } from './search-youtube.js';
 import { sharedPlaylist } from './playlist-input.js';
@@ -67,15 +67,25 @@ function FileButton({t, onFiles}) {
 function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
   const full = downloadable(t);
   const native=playable(t);
+  const genreFile=scope==='genre' && full;
+  const local=genreFile && !!savedHere(t);
   const active = activeTrack(t) || S.onlinePlayer?.track.id === t.id;
-  const open=()=>playOnline(t,rows,queueTitle || (scope==='saved'?'Онлайн':scope==='profile'?t.artist || 'Артист':'Из поиска'),!!queueTitle);
+  const open=()=>genreFile ? playGenre(t,rows,queueTitle) : playOnline(t,rows,queueTitle || (scope==='saved'?'Онлайн':scope==='profile'?t.artist || 'Артист':'Из поиска'),!!queueTitle);
   const toggle=()=>activeTrack(t) ? web().toggle() : open();
   const playing = active && S.onlinePlayer.playing;
   const sort = orderFor(scope);
   const mine = playsOf(t,S.onlineStats);
   const stat = sort === 'plays' && native ? 'У меня · ' + countText(mine)
-    : Number.isSafeInteger(t.platformPlays) ? countText(t.platformPlays) + ' · ' + LABELS[t.source] : '';
+    : Number.isSafeInteger(t.platformPlays) ? countText(t.platformPlays) + ' · ' + LABELS[t.source]
+    : genreFile && t.listeners ? t.listeners.toLocaleString('ru-RU')+' слушателей'
+    : genreFile && t.recommendationCount ? 'Рекомендаций · '+t.recommendationCount.toLocaleString('ru-RU')
+    : genreFile && t.platformDownloads ? 'Скачиваний · '+t.platformDownloads.toLocaleString('ru-RU') : '';
   const info = [t.year, t.album && t.title !== t.album && t.album, t.duration > 0 && time(t.duration)].filter(Boolean);
+  const details=[stat, info.join(' · ')].filter(Boolean).join(' · ');
+  const caption=genreFile ? local ? 'На устройстве' : 'Можно скачать'
+    : t.source==='youtube' ? 'Плеер YouTube'
+    : scope==='search' && view.wanted && full && sameRecording(t,view.wanted) ? 'Совпадение'
+    : native ? 'Целиком' : t.source==='apple' ? 'Нужна подписка' : 'Поиск полной версии';
   return <li class={'catalog-row' + (active ? ' active' : '')}>
     <div class="row">
       <div class="row-main catalog-main">
@@ -84,7 +94,7 @@ function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
           <button class="result-name" title={t.title} onClick={open}>{t.title}</button>
           {t.artist && !['Wikimedia Commons','National Jukebox','Various Artists'].includes(t.artist) && onArtist ? <button class="result-artist" onClick={()=>onArtist(t.artist)}>{t.artist}</button> :
              t.artist && <span>{t.artist}</span>}
-          {!!(stat || info.length) && <small>{[stat, info.join(' · ')].filter(Boolean).join(' · ')}</small>}
+          {!!details && <small title={genreFile ? details : undefined}>{genreFile && stat ? stat : details}</small>}
         </span>
       </div>
       <button class="icon catalog-play" aria-label={(playing ? 'Пауза' : t.source==='youtube' ? 'Играть в YouTube' : native ? 'Играть целиком' : 'Найти полную запись') + ' — ' + label(t)}
@@ -96,12 +106,12 @@ function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
       <Provider t={t} />
       {full && t.licenseUrl && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) &&
         <a class="catalog-source" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">{t.license}</a>}
-      <span class={'file-caption'+(native?' full-label':'')}>{t.source==='youtube' ? 'Плеер YouTube' : scope==='search' && view.wanted && full && sameRecording(t,view.wanted) ? 'Совпадение' : native ? 'Целиком' : t.source==='apple' ? 'Нужна подписка' : 'Поиск полной версии'}{full && ' · '+t.filename.split('.').pop().toUpperCase()}</span>
+      <span class={'file-caption'+(native?' full-label':'')}>{caption}{full && !genreFile && ' · '+t.filename.split('.').pop().toUpperCase()}</span>
     </div>
   </li>;
 }
 
-export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile', queue, queueTitle }) {
+export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile', queue, queueTitle, limit }) {
   const sort = orderFor(scope);
   const sorted = ordered(list,scope);
   const ready=sorted.filter(playable);
@@ -115,7 +125,7 @@ export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile', queu
       </button>
       {ready.length<rows.length && <small>Только доступные записи</small>}
     </div>}
-    <ul class="catalog-list">{rows.map(t => <Track t={t} rows={queue||rows} queueTitle={queueTitle} onFiles={onFiles} key={t.id} onArtist={onArtist} scope={scope} />)}</ul>
+    <ul class="catalog-list">{rows.slice(0,limit).map(t => <Track t={t} rows={queue||rows} queueTitle={queueTitle} onFiles={onFiles} key={t.id} onArtist={onArtist} scope={scope} />)}</ul>
   </>;
 }
 
@@ -168,6 +178,11 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
     addEventListener('keydown',escape);
     return ()=>removeEventListener('keydown',escape);
   },[]);
+  const openGenre=value=>{
+    resetSearch();
+    view.text=value;
+    emit();
+  };
   const change=e=>{
     const value=e.currentTarget.value;
     if (!value.trim() && !e.isComposing) {
@@ -193,7 +208,8 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
   const retry = () => text.trim() === query ? search(query, filter,view.shorter,view.wanted) : search(text,filter);
   const send=q=>{
     box.current?.blur();
-    if (!youtubeLink(q) && sharedPlaylist(q)) onTransfer(q);
+    if (genreFor(q)) openGenre(q);
+    else if (!youtubeLink(q) && sharedPlaylist(q)) onTransfer(q);
     else search(q);
   };
   const submit=e=>{e.preventDefault();send(box.current?.value ?? view.text);};
@@ -225,7 +241,7 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
     {files && query && <p class="fine cut search-versions">Версии для «{view.wanted?.title || query}»</p>}
     {genre && <GenrePlaylist key={genre.id} genre={genre} Catalog={CatalogTracks} onFiles={onFiles} onArtist={onArtist}/>}
     {!query && !problem && !genre && <>
-      <GenreChoices select={s=>search(s)}/>
+      <GenreChoices select={openGenre}/>
       <div class="yt-info-box">
         <b>YouTube Music</b>
         <p class="fine">{youtubeConfig()?'Сначала покажем музыкальные видео YouTube. Можно вставить ссылку прямо в поиск.':'Вставь ссылку YouTube Music или ищи по своим плейлистам. Для поиска по всему YouTube подключи ключ.'}</p>
@@ -240,7 +256,7 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
       </section>
       <h2>{recent.length ? 'Недавние запросы' : 'Попробуй найти'}</h2>
       <div class="chips search-suggestions">{(recent.length ? recent : ['Chopin', 'Джаз', 'Bach', 'Ambient']).map(s =>
-        <button key={s} onClick={() => search(s)}><I.Search size={16} /><span class="cut">{s}</span></button>)}</div>
+        <button key={s} onClick={() => send(s)}><I.Search size={16} /><span class="cut">{s}</span></button>)}</div>
       <p class="fine catalog-tip">В поиск можно вставить ссылку на трек или плейлист. Ссылка на видео с параметром списка откроет саму запись.</p>
     </>}
     {own.length > 0 && <>

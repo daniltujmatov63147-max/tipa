@@ -1,12 +1,12 @@
 import { S, emit, library, toast, saveAlbum, saveKv } from './store.js';
 import { T, patch, selected } from './transfer-state.js';
-import { createSearch, FILES, available, fingerprint, heardSeconds } from './search-core.js';
+import { createSearch, FILES, available, fingerprint, heardSeconds, indexedCollections } from './search-core.js';
 import { listen, savedHere, download } from './discovery.js';
 import { fileTarget, otherQueries } from './catalog-tools.js';
 import { candidatesFor, indexLocal, localCopy, queryFor, fileKey, albumOrder } from './playlist-model.js';
 
 // Эти списки лежат в самом приложении и отвечают даже тогда, когда каталоги в сети молчат.
-const INSIDE=['incompetech','ccmixter'];
+const INSIDE=['incompetech','ccmixter',...Object.keys(indexedCollections)];
 const wait = ms=>new Promise(r=>setTimeout(r,ms));
 let job;
 const musicOn = ()=>S.playing || !!S.onlinePlayer?.playing;

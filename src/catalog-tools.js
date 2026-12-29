@@ -142,6 +142,8 @@ export function artwork(value) {
   try {
     const u = new URL(value);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
+    if (['blocsonic.com','enoughrecords.scene.org','www.zenapolae.com'].includes(u.hostname) &&
+        /\.(?:png|webp|jpe?g)$/i.test(u.pathname)) return u.href;
     if (u.hostname==='i.ytimg.com' && /^\/vi(?:_webp)?\/[\w-]{11}\/[\w-]+\.(?:jpg|webp)$/.test(u.pathname)) return u.href;
     return /(^|\.)(mzstatic\.com|audius\.co|audius\.org|audius\.music|audius\.network|audius\.io|archive\.org|loc\.gov|jamendo\.com|wikimedia\.org|openverse\.org|dzcdn\.net|audiuscdn\.com)$/i.test(u.hostname) ? u.href : '';
   } catch { return ''; }

@@ -1,6 +1,5 @@
 import { searchAudiusGenre } from './search-audius.js';
-import { jamendoId, searchJamendoGenre } from './search-jamendo.js';
-import { interleave } from './search-core.js';
+import { jamendoId, searchJamendoGenre, validJamendo } from './search-jamendo.js';
 
 // Жанр для каталога и варианты написания для русскоязычного поиска.
 // В сеть отправляем только значения из этого списка.
@@ -48,15 +47,27 @@ export function genreFor(query) {
     aliases.get(normalized.split(' ').filter(word => !ignore.has(word)).join('')) || null;
 }
 
+// Учитываем только прослушивания конкретной полной записи. Потоки без
+// разрешённой загрузки остаются в обычном поиске.
+export const popularJamendo = t=>t?.source==='jamendo' && validJamendo(t) && Number.isFinite(t.duration) &&
+  t.duration>0 && Number.isSafeInteger(t.platformPlays) && t.platformPlays>=100000;
 export async function loadGenre(genre, signal) {
   signal?.throwIfAborted();
-  const g = genres.find(item => item.id === (genre?.id || genre)) || genreFor(genre);
-  if (!g) return [];
-  const requests = [searchAudiusGenre(g.audius, signal)];
-  if (jamendoId()) requests.push(searchJamendoGenre(g.tag, signal));
-  const results = await Promise.allSettled(requests);
+  const g=genres.find(item=>item.id===(genre?.id || genre)) || genreFor(genre);
+  if (!g || !jamendoId()) return [];
+  const rows=await searchJamendoGenre(g.tag,signal);
   signal?.throwIfAborted();
-  const lists = results.filter(r => r.status === 'fulfilled').map(r => r.value);
-  if (!lists.length) throw results[0].reason;
-  return interleave(lists).map(track => ({ ...track, genre: g.label }));
+  return rows.filter(popularJamendo)
+    .sort((a,b)=>b.platformPlays-a.platformPlays)
+    .map(t=>({...t,genre:g.label}));
+}
+
+// То, что сейчас слушают в этом жанре на Audius. Файла для скачивания тут обычно нет, песни играют онлайн.
+export async function trendGenre(genre, signal) {
+  signal?.throwIfAborted();
+  const g=genres.find(item=>item.id===(genre?.id || genre));
+  if (!g) return [];
+  const rows=await searchAudiusGenre(g.audius,signal);
+  signal?.throwIfAborted();
+  return rows.map(t=>({...t,genre:g.label}));
 }

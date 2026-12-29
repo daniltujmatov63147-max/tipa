@@ -2,7 +2,10 @@ import { youtubeLink, searchYouTube, youtubeConfig } from './search-youtube.js';
 import { embedFromLink } from './playlist-model.js';
 import { searchApple, appleLink, deezerLink } from './search-catalog.js';
 import { searchCommons, validCommonsCC } from './search-commons.js';
-import { searchArchive, searchNetlabels, validNetlabel, netlabelURL } from './search-archive.js';
+import { searchArchive, archiveCollections } from './search-archive.js';
+import { composerSources } from './search-composers.js';
+import { openAlbums } from './search-openalbums.js';
+import { featuredSources } from './search-featured.js';
 import { searchAudius, validAudiusStream } from './search-audius.js';
 
 import { searchLoc, locURL, validLoc } from './search-loc.js';
@@ -14,20 +17,24 @@ import { searchIncompetech, validIncompetech, incompetechURL } from './search-in
 import { searchCCMixter, validCCMixter, ccMixterURL } from './search-ccmixter.js';
 import { searchAmfas, validAmfas, amfasURL } from './search-amfas.js';
 
+export const indexedCollections = {openalbums:openAlbums, ...featuredSources, ...composerSources};
+const collections = Object.entries({...archiveCollections, ...indexedCollections});
 const licensed = new Map([
   ['incompetech', {valid:validIncompetech, url:incompetechURL}],
   ['ccmixter', {valid:validCCMixter, url:ccMixterURL}],
   ['amfas', {valid:validAmfas, url:amfasURL}],
-  ['netlabels', {valid:validNetlabel, url:netlabelURL}],
+  ...collections,
   ['jamendo', {valid:validJamendo, url:jamendoURL}],
 ]);
 
 export const available = key => key === 'youtube' ? !!youtubeConfig() : key !== 'jamendo' || !!jamendoId();
 export const LABELS = {
-  ccmixter:'ccMixter', amfas:'AMFAS', incompetech:'Incompetech', netlabels:'Netlabels · Internet Archive',
+  ccmixter:'ccMixter', amfas:'AMFAS', incompetech:'Incompetech',
+  ...Object.fromEntries(collections.map(([id,c])=>[id,c.label])),
   spotify:'Spotify', youtube:'YouTube Music', soundcloud:'SoundCloud', local: 'Мой файл', freepd: 'FreePD', loc: 'National Jukebox', openverse: 'Openverse', jamendo: 'Jamendo', apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
 const providers = { youtube: searchYouTube, audius: searchAudius, apple: searchApple, jamendo: searchJamendo,
-  netlabels:searchNetlabels, ccmixter:searchCCMixter, incompetech:searchIncompetech, amfas:searchAmfas,
+  ...Object.fromEntries(collections.map(([id,c])=>[id,c.search])),
+  ccmixter:searchCCMixter, incompetech:searchIncompetech, amfas:searchAmfas,
   archive: searchArchive, commons: searchCommons, openverse: searchOpenverse, freepd: searchFreePD, loc: searchLoc };
 export const SOURCES = Object.keys(providers);
 export const FILES = SOURCES.filter(k => !['youtube', 'apple', 'audius'].includes(k));
