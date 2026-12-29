@@ -13,6 +13,7 @@ import { followed } from './news.js';
 import { artistId, artistGroups, countText, playsOf } from './catalog-tools.js';
 import { ArtistFace, ArtistCards, SortMenu, orderFor, ordered, JamendoAccess } from './catalog-ui.jsx';
 import { web, onWidget } from './web-player.js';
+import { YouTubeAccess } from './youtube-ui.jsx';
 import { onlineSongs, playSong } from './songs.js';
 import { songId } from './playlist-model.js';
 import { WebCover, WebNow, WebQueue, AppleAccess } from './web-ui.jsx';
@@ -508,6 +509,7 @@ function Settings() {
       <p class="plain">{tracksWord(S.tracks.size)}, {gb(used)}.{space?.quota ? ` Доступно ещё примерно ${gb(Math.max(0, space.quota - space.usage))}.` : ''}</p>
       <p class="plain dim">{PHONE ? 'Файлы лежат только в этом приложении. Если удалить его иконку, музыка сотрётся, поэтому оригиналы держи на компьютере.' : 'Файлы лежат внутри этого браузера. Если очистить его данные для этого сайта, музыка сотрётся.'}</p>
       <FileButton class="btn"><I.Plus size={20} />Добавить файлы</FileButton>
+      <YouTubeAccess />
       <AppleAccess />
       <JamendoAccess />
     </>
@@ -599,7 +601,7 @@ function Mini() {
       <button class="mini-main" onClick={() => expand(true)} aria-label={`Открыть плеер: ${t.title}`}>
         {p ? <WebCover t={t} p={p}/> : <TrackCover t={t} />}<span class="row-text"><b>{t.title}</b><span>{p?.problem?'Выбрать версию':t.artist || 'Неизвестный исполнитель'}</span></span></button>
       <div class="mini-acts">
-        {!PHONE && <Volume />}
+        {!PHONE && !p?.youtube && <Volume />}
         <PlayButton size={24} />
         <button class="icon" aria-label="Следующий" disabled={p && stepIndex(p.session,1)<0} onClick={p ? p.next : player.next}><I.Next size={22} /></button>
       </div>
@@ -1013,7 +1015,7 @@ function Shell({ last }) {
       </div>
       </div>
       <Sheet open={p ? p.expanded : ui.now && !!current()} onClose={()=>expand(false)} title="Сейчас играет" full>
-        {p ? <WebNow p={p} collapse={()=>expand(false)} queue={()=>show({queue:true})}
+        {p ? <WebNow p={p} covered={!!ui.queue} collapse={()=>expand(false)} queue={()=>show({queue:true})}
           find={(t,files)=>files ? findFile(t) : findMusic(nameFor(t))}
           settings={openMusicSettings} artist={openArtist} PlayButton={PlayButton} Scrubber={Scrubber} Volume={Volume} showVolume={!PHONE || player.LIVE_VOLUME} /> : <Now/>}
       </Sheet>

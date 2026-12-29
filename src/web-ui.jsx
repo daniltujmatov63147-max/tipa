@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { mountYouTube } from './youtube-player.js';
+import { useState, useLayoutEffect, useRef } from 'preact/hooks';
 import { S, emit } from './store.js';
 import { web, webName } from './web-player.js';
 import { appleReady, configureApple, authorizeApple, disconnectApple } from './apple-player.js';
@@ -74,7 +75,43 @@ export function WebQueue({p,hide}) {
   </>;
 }
 
-export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubber,Volume,showVolume}) {
+function YouTubeNow({p,collapse,queue,covered,find}) {
+  const box=useRef();
+  const t=p.track, s=p.session;
+  const bookmarked=S.onlineTracks.some(x=>x.id===t.id);
+  useLayoutEffect(()=>{
+    if (p.expanded && !covered) return mountYouTube(p,box.current);
+  },[p,p.expanded,covered]);
+  return <div class="now web-now yt-now" data-scroll>
+    <div class="now-top">
+      <button class="icon" aria-label="Свернуть" onClick={collapse}><I.Down/></button>
+      <span>YouTube · {s.index+1} из {s.order.length}</span>
+      <button class="icon" aria-label="Остановить и закрыть плеер" onClick={p.close}><I.Close/></button>
+    </div>
+    <div class="yt-stage" data-nodrag ref={box}/>
+    <div class="now-title">
+      <div><h2>{t.title}</h2><p>{t.channel || t.artist || 'YouTube'}</p></div>
+      <button class={'icon'+(bookmarked?' lit':'')} aria-label={bookmarked?'Убрать из онлайн-медиатеки':'В онлайн-медиатеку'}
+        aria-pressed={bookmarked} onClick={()=>toggleSave(t)}>{bookmarked?<I.Check size={26}/>:<I.Plus size={26}/>}</button>
+    </div>
+    <p class={'why'+(p.problem?' web-error':'')} role="status">{p.problem || p.hint || 'При сворачивании плеера видео остановится.'}</p>
+    <div class="now-controls">
+      <button class={'icon'+(s.shuffle?' lit':'')} aria-label="Перемешать" aria-pressed={s.shuffle} disabled={s.order.length<2} onClick={p.shuffle}><I.Shuffle/></button>
+      <button class="icon" aria-label="Предыдущий" disabled={stepIndex(s,-1)<0} onClick={p.prev}><I.Prev size={30}/></button>
+      <button class="icon yt-queue" aria-label="Очередь" onClick={queue}><I.Queue size={27}/></button>
+      <button class="icon" aria-label="Следующий" disabled={stepIndex(s,1)<0} onClick={p.next}><I.Next size={30}/></button>
+      <button class={'icon'+(s.repeat==='off'?'':' lit')} aria-label={s.repeat==='off'?'Повтор выключен':s.repeat==='one'?'Повторять трек':'Повторять всё'} onClick={p.repeat}>
+        <I.Repeat/>{s.repeat==='one' && <sup>1</sup>}</button>
+    </div>
+    <div class="yt-tools">
+      {p.problem && <button class="link" onClick={()=>{p.close();find(t);}}>Другие версии</button>}
+      <a class="link" href={t.page} target="_blank" rel="noopener noreferrer">YouTube Music <I.External size={15}/></a>
+    </div>
+  </div>;
+}
+
+export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubber,Volume,showVolume,covered}) {
+  if (p.youtube) return <YouTubeNow p={p} collapse={collapse} queue={queue} covered={covered} find={find}/>;
   const t=p.track, s=p.session;
   const full=downloadable(t), stored=full && savedHere(t);
   const bookmarked=S.onlineTracks.some(x=>x.id===t.id);
@@ -111,7 +148,7 @@ export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubbe
     {!p.problem && showVolume && <Volume/>}
     {p.saveError && <p class="fine" role="alert">{p.saveError} {full && p.heard && <a class="link" href={t.stream} target="_blank" rel="noopener noreferrer" download={t.filename}>Открыть файл</a>} <button class="link" onClick={()=>{collapse();find(t,true);}}>Искать ещё</button></p>}
     <div class="now-foot">
-      {p.problem ? <button class="btn quiet" onClick={retry}><I.Search size={19}/>Другие версии</button>
+      {p.problem ? <button class="btn quiet" onClick={retry}><I.Search size={19}/>{t.source==='apple' && !appleReady() ? 'Искать на YouTube' : 'Другие версии'}</button>
         : full ? <button class="btn quiet" disabled={!!stored || !p.heard || !!S.transfer || !!S.importing || !!S.playlistBusy}
           onClick={()=>download(p)}>{stored?<I.Check size={20}/>:<I.Download size={20}/>}{stored?'Скачано':S.transfer?.track.id===t.id?'Загрузка…':'Скачать'}</button>
         : validTrack(t) && <button class="btn quiet" onClick={()=>{collapse();find(t,true);}}><I.Download size={20}/>Найти файл</button>}

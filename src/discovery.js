@@ -7,12 +7,16 @@ import { createSearch, available, heardSeconds, SOURCES, FILES, pasted, interlea
 
 import { otherQueries, matchQuality, wantedFromQuery } from './catalog-tools.js';
 import { fromFileName } from './text.js';
+import { appleReady } from './apple-player.js';
+import { localYouTube } from './youtube-library.js';
+import { describeYouTube } from './search-youtube.js';
 import { lookupApple } from './search-catalog.js';
 import { deezer } from './news.js';
 import { attachMotion } from './online-motion.js';
 
 let generation = 0, metadata;
 async function describe(t,signal) {
+  if (t.source==='youtube') return describeYouTube(t,signal);
   if (t.source==='apple') return lookupApple(t,signal);
   if (t.source!=='deezer') return null;
   const id=t.id.slice(7);
@@ -21,17 +25,30 @@ async function describe(t,signal) {
   return {...t,title:x.title.trim().slice(0,300),artist:x.artist.name.trim().slice(0,300),
     duration:Number.isFinite(x.duration)?x.duration:0};
 }
-export const view = { text: '', query: '', filter: 'all', sources: [], groups: {}, pending: [], problem: '', recent: [], writing: false };
+export const view = { text: '', query: '', filter: 'all', sources: [], groups: {}, localVideos: [], direct:false, pending: [], problem: '', recent: [], writing: false };
 const lookup = createSearch();
-const choose = filter => (filter === 'files' ? FILES : filter === 'all' ? SOURCES : [filter]).filter(available);
+// Для поиска по названию Apple Music участвует только после входа с подпиской.
+// Явную ссылку и уже сохранённые записи по-прежнему можно открыть.
+const choose = filter => (filter === 'files' ? FILES : filter === 'all' ? SOURCES : [filter])
+  .filter(key=>available(key) && (key!=='apple' || appleReady()));
 export const nameFor = t => [t.artist, t.title].filter(Boolean).join(' ').slice(0, 160);
 export const savedOnline = () => S.onlineTracks.filter(validTrack);
 export const savedHere = t => [...S.tracks.values()].find(x => x.onlineId === t.id || (x.onlineFile && x.onlineFile === t.stream));
 
+export function videos() {
+  const show=view.direct || ['all','youtube'].includes(view.filter);
+  const remote=show ? view.groups.youtube?.tracks || [] : [];
+  const ids=new Set(remote.map(t=>t.id));
+  const local=show && !view.direct ? view.localVideos.filter(t=>!ids.has(t.id)) : [];
+  return {remote,local};
+}
+
 export function results() {
-  const keys = view.sources.filter(k => choose(view.filter).includes(k) || k === 'deezer');
-  const list = interleave(keys.map(k => view.groups[k]?.tracks || []));
-  return view.wanted ? list.sort((a,b) => matchQuality(b,view.wanted) - matchQuality(a,view.wanted)) : list;
+  const keys=view.sources.filter(k=>k!=='youtube' && (view.direct || choose(view.filter).includes(k)));
+  const list=interleave(keys.map(k=>view.groups[k]?.tracks || []));
+  if (view.wanted) list.sort((a,b)=>matchQuality(b,view.wanted) - matchQuality(a,view.wanted));
+  const {remote,local}=videos();
+  return [...remote,...local,...list];
 }
 
 export async function search(input, filter = 'all', shorter = '', wanted = null) {
@@ -46,10 +63,11 @@ export async function search(input, filter = 'all', shorter = '', wanted = null)
   }
   const keys = link ? link.map(t => t.source) : choose(filter);
   const problem = !q ? 'Введи название песни или исполнителя.' :
-    link && !link.length ? 'Здесь можно вставить ссылку на трек из Apple Music или Deezer. Для других площадок введи название песни.' :
+    link && !link.length ? 'Вставь ссылку на трек YouTube Music, YouTube, Apple Music или Deezer. Для других площадок введи название песни.' :
     !link && q.length > 160 ? 'Сократи запрос до 160 символов.' :
     !link && !navigator.onLine ? 'Нет сети. Скачанные треки доступны в медиатеке.' : '';
-  Object.assign(view, { query: q, text: q, shorter, wanted, tried: [], problem, filter: link ? 'all' : filter, sources: problem ? [] : keys, groups: {}, pending: [] });
+  const localVideos=!link && !problem && ['all','youtube'].includes(filter) ? localYouTube(q,S.playlists,S.onlineTracks) : [];
+  Object.assign(view, { query: q, direct:!!link, localVideos, text: q, shorter, wanted, tried: [], problem, filter: link ? 'all' : filter, sources: problem ? [] : keys, groups: {}, pending: [] });
   if (link?.length) view.groups[link[0].source] = { tracks: link };
   if (!problem && !link) {
     view.pending = [...keys];
@@ -80,8 +98,9 @@ export async function search(input, filter = 'all', shorter = '', wanted = null)
       emit();
     }
     await lookup(term, active, (key, result) => {
+      if (turn!==generation) return;
       const first = view.groups[key]?.tracks || [];
-      view.groups[key] = { tracks: interleave([[...first, ...result.tracks]]), error: result.error };
+      view.groups[key] = { tracks: interleave([[...first, ...result.tracks]]), error: result.error, reason:result.reason };
       view.pending = view.pending.filter(k => k !== key);
       emit();
     });
