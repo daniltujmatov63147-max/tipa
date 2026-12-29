@@ -105,7 +105,13 @@ export function usePager({ box, tabs, tab, enabled, onTab, drop, slot }) {
     };
   }
   useLayoutEffect(() => m.current.redraw());
-  const ready = !!box.current;
-  useEffect(() => (box.current ? m.current.listen(box.current) : undefined), [ready, S.ready]);
+  // Подписываемся один раз на каждый узел: если переподписаться посреди свайпа, палец теряется.
+  const bound = useRef({});
+  useEffect(() => {
+    const node = box.current;
+    if (node === bound.current.node) return;
+    bound.current.off?.();
+    bound.current = { node, off: node && m.current.listen(node) };
+  });
   return { side: side !== tab ? side : null, jump: m.current.jump };
 }
