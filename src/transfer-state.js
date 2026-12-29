@@ -33,6 +33,16 @@ export function setSettings(prefs) {
   return values;
 }
 
+export function setYouTubeKey(value) {
+  const youtubeKey=value.trim();
+  if (youtubeKey && !/^[A-Za-z0-9_-]{20,128}$/.test(youtubeKey)) throw Error('Проверь ключ YouTube Data API v3.');
+  // Сохраняем только пользовательскую настройку, без адреса локального сервера.
+  let saved={};
+  try {saved=JSON.parse(localStorage.getItem(settingsKey)) || {};} catch {}
+  localStorage.setItem(settingsKey,JSON.stringify({...saved,youtubeKey}));
+  emit();
+}
+
 export function reset() {
   if (T.busy) return;
   patch({link:'',text:'',html:'',layout:'auto',manual:false,setup:false,draft:null,saved:false,filter:'',keys:new Set(),error:'',notice:'',result:null});

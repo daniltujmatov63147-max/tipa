@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { S, emit, library } from './store.js';
+import { S, emit, library, toast } from './store.js';
 import { norm, time } from './text.js';
 import * as I from './icons.jsx';
 import { view, search, previewOwn, savedOnline, savedHere, results, download, toggleSave } from './discovery.js';
 import { playOnline, playable, activeTrack, web } from './web-player.js';
 import { genreFor } from './genre.js';
 import { GenreChoices, GenrePlaylist, GenreLibrary } from './genre-ui.jsx';
+import { YouTubeSearch, YouTubeAccess } from './youtube-ui.jsx';
+import { youtubeConfig, youtubeLink } from './search-youtube.js';
 import { sharedPlaylist } from './playlist-input.js';
 import { SavedPlaylists } from './transfer-ui.jsx';
 import { skipBatch, stopBatch } from './transfer-queue.js';
@@ -84,14 +86,14 @@ function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
           {!!(stat || info.length) && <small>{[stat, info.join(' · ')].filter(Boolean).join(' · ')}</small>}
         </span>
       </div>
-      <button class="icon catalog-play" aria-label={(playing ? 'Пауза' : native ? 'Играть целиком' : 'Найти полную запись') + ' — ' + label(t)}
+      <button class="icon catalog-play" aria-label={(playing ? 'Пауза' : t.source==='youtube' ? 'Играть в YouTube' : native ? 'Играть целиком' : 'Найти полную запись') + ' — ' + label(t)}
         onClick={toggle}>{playing ? <I.Pause size={18} /> : <I.Play size={18} />}</button>
-      <FileButton t={t} onFiles={onFiles}/>
+      {t.source!=='youtube' && <FileButton t={t} onFiles={onFiles}/>}
       <Bookmark t={t} />
     </div>
     <div class="catalog-footer">
       <Provider t={t} />
-      <span class={'file-caption'+(native?' full-label':'')}>{native ? 'Целиком' : t.source==='apple' ? 'Нужна подписка' : 'Поиск полной версии'}{full && ' · '+t.filename.split('.').pop().toUpperCase()}</span>
+      <span class={'file-caption'+(native?' full-label':'')}>{t.source==='youtube' ? 'Плеер YouTube' : native ? 'Целиком' : t.source==='apple' ? 'Нужна подписка' : 'Поиск полной версии'}{full && ' · '+t.filename.split('.').pop().toUpperCase()}</span>
     </div>
   </li>;
 }
@@ -108,7 +110,7 @@ export function CatalogTracks({ list, onFiles, onArtist, scope = 'profile', queu
       <button class="btn main" onClick={()=>playOnline(ready[0],ready,scope==='saved'?'Онлайн':'По порядку')}>
         <I.Play size={16}/>Слушать подряд · {ready.length}
       </button>
-      {ready.length<rows.length && <small>Только полные записи</small>}
+      {ready.length<rows.length && <small>Только доступные записи</small>}
     </div>}
     <ul class="catalog-list">{rows.map(t => <Track t={t} rows={queue||rows} queueTitle={queueTitle} onFiles={onFiles} key={t.id} onArtist={onArtist} scope={scope} />)}</ul>
   </>;
@@ -132,16 +134,34 @@ export function OnlineLibrary({ query, onFind, onFiles, onArtist, onList }) {
 export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer }) {
   const box = useRef();
   const { query, text, pending, groups, filter, problem, recent } = view;
-  const list = results(), link = pasted(query);
-  const failed = view.sources.filter(k => groups[k]?.error);
+  const combined=results(), link=pasted(query);
+  const list=combined.filter(t=>t.source!=='youtube');
+  const youtube=filter==='all' || filter==='youtube';
+  const showVideos=youtube && (!link || link[0]?.source==='youtube');
+  const failed = view.sources.filter(k => k!=='youtube' && groups[k]?.error);
   const visible = k => filter === 'all' || (filter === 'files' && FILES.includes(k)) || filter === k;
-  const waiting = pending.filter(visible);
+  const waiting = pending.filter(k=>k!=='youtube' && visible(k));
   const files = filter === 'files' || FILES.includes(filter);
   const genre=!files && genreFor(text);
   const own = files && !link ? localMatches(library(),query,view.wanted) : [];
   const noExact = view.wanted && !list.some(t => matchQuality(t,view.wanted) >= 9);
   const retry = () => text.trim() === query ? search(query, filter,view.shorter,view.wanted) : search(text,filter);
-  const submit = e => { e.preventDefault(); const q = box.current?.value ?? view.text; box.current?.blur(); if (sharedPlaylist(q)) onTransfer(q); else search(q); };
+  const send=q=>{
+    box.current?.blur();
+    if (!youtubeLink(q) && sharedPlaylist(q)) onTransfer(q);
+    else search(q);
+  };
+  const submit=e=>{e.preventDefault();send(box.current?.value ?? view.text);};
+  const pasteVideo=async()=>{
+    // Читаем буфер только по явной команде. Посторонний текст не подставляем в поиск.
+    let link;
+    try {link=(await navigator.clipboard?.readText())?.trim();} catch {}
+    if (!box.current || view.text!==text) return;
+    if (link && (youtubeLink(link) || sharedPlaylist(link)?.platform==='youtube')) return send(link);
+    box.current.focus();
+    box.current.select();
+    toast('Вставь ссылку YouTube в поле поиска.');
+  };
   return <>
     <div class="head top"><h1>Поиск</h1>
       <button class="link saved-jump" onClick={onSaved}><I.Library size={18} />Онлайн · {savedOnline().length+S.playlists.length+S.genrePlaylists.length}</button></div>
@@ -158,6 +178,11 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
     {genre && <GenrePlaylist key={genre.id} genre={genre} Catalog={CatalogTracks} onFiles={onFiles} onArtist={onArtist}/>}
     {!query && !problem && !genre && <>
       <GenreChoices select={s=>search(s)}/>
+      <div class="yt-info-box">
+        <b>YouTube Music</b>
+        <p class="fine">{youtubeConfig()?'Сначала покажем музыкальные видео YouTube. Можно вставить ссылку прямо в поиск.':'Вставь ссылку YouTube Music или ищи по своим плейлистам. Для поиска по всему YouTube подключи ключ.'}</p>
+        {!youtubeConfig() && <YouTubeAccess inline/>}
+      </div>
       <section class="catalog-intro">
         <div class="catalog-guide">
           <h2>Слушай онлайн</h2>
@@ -168,7 +193,7 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
       <h2>{recent.length ? 'Недавние запросы' : 'Попробуй найти'}</h2>
       <div class="chips search-suggestions">{(recent.length ? recent : ['Chopin', 'Джаз', 'Bach', 'Ambient']).map(s =>
         <button key={s} onClick={() => search(s)}><I.Search size={16} /><span class="cut">{s}</span></button>)}</div>
-      <p class="fine catalog-tip">Можно вставить ссылку на трек из Apple Music или Deezer. Для переноса целой подборки вставь ссылку на плейлист.</p>
+      <p class="fine catalog-tip">В поиск можно вставить ссылку на трек или плейлист. Ссылка на видео с параметром списка откроет саму запись.</p>
     </>}
     {own.length > 0 && <>
       <h2>Уже на устройстве</h2>
@@ -178,12 +203,13 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
     {problem && <p class="notice" role="alert">{problem}</p>}
     {problem && !genre && <OwnFile/>}
     {query && !problem && (!genre || genreFor(query)===genre) && <>
+      {showVideos && <YouTubeSearch paste={pasteVideo}/>}
       {view.tried?.length > 0 && <p class="fine catalog-note">Другие запросы · {view.tried.map(q => '«' + q + '»').join(', ')}</p>}
       {list.length > 0 && !files && !link && <ArtistCards items={list} query={query} onArtist={onArtist} />}
-      <div class="head small catalog-count" role="status" aria-live="polite">
-        <span>{genre ? list.length ? 'Другие результаты · '+list.length : waiting.length ? 'Ищу по названию…' : '' : list.length ? 'Найдено · ' + list.length : waiting.length ? 'Ищу музыку…' : 'Нет совпадений'}</span>
+      {(!!list.length || !!waiting.length || !showVideos) && <div class="head small catalog-count" role="status" aria-live="polite">
+        <span>{genre || showVideos ? list.length ? 'Другие результаты · '+list.length : waiting.length ? 'Ищу по названию…' : '' : list.length ? 'Найдено · ' + list.length : waiting.length ? 'Ищу музыку…' : 'Нет совпадений'}</span>
         {list.length > 0 && <SortMenu scope="search" />}
-      </div>
+      </div>}
       {waiting.length > 0 && <p class="fine catalog-note busy">Ищу · {waiting.map(k => LABELS[k]).join(', ')}</p>}
       {files && (list.length > 0 || !waiting.length) && <div class="file-options">
         <p>{!waiting.length && (!list.length || noExact)
@@ -194,7 +220,7 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
       {failed.some(visible) && <div class="catalog-fail">
         <span>Нет ответа · {failed.filter(visible).map(k => LABELS[k]).join(', ')}</span>
         <button class="link" onClick={retry}>Повторить</button></div>}
-      {!waiting.length && !list.length && !files && !genre && <div class="file-options">
+      {!waiting.length && !combined.length && !pending.includes('youtube') && !files && !genre && !showVideos && <div class="file-options">
         <p>Совпадений нет. Проверь написание или выбери свою копию.</p>
         <OwnFile />
       </div>}

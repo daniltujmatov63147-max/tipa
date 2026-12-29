@@ -12,7 +12,7 @@ import { loudness } from './gain.js';
 import { artwork } from './catalog-tools.js';
 
 export const web = () => S.onlinePlayer?.native ? S.onlinePlayer : null;
-export const playable = t => fullTrack(t,appleReady());
+export const playable = t => t?.source==='youtube' ? validTrack(t) : fullTrack(t,appleReady());
 export const activeTrack = t => !!web() && [web().track.id,web().requested.id].includes(t.id);
 export const webName = p => p.track.deviceId ? 'На устройстве' : LABELS[p.track.source] || 'Hollow Music';
 const live = p => web()===p;
@@ -205,6 +205,17 @@ async function resolve(p) {
     }
   }
   if (!navigator.onLine) return problem(p,'Нет сети. Открой скачанную запись в медиатеке.');
+  if (direct && t.source==='youtube') {
+    // Только штатный видимый плеер YouTube. URL виджета не передаётся в Audio.
+    p.youtube={position:0, autostart:true, ended:()=>{
+      if (!live(p) || !p.expanded || document.hidden) return;
+      const i=stepIndex(s,1,true);
+      if (i>=0) change(s,i,true,1);
+    }};
+    p.loading=false;
+    emit();
+    return;
+  }
   if (direct) return bindAudio(p,t,t.stream);
   p.hint='Ищу полную запись…';
   p.timer=setTimeout(()=>problem(p,'Поиск занял слишком много времени. Повтори попытку.'),16000);
@@ -232,7 +243,7 @@ async function resolve(p) {
     if (p.audio || !live(p)) return;
   }
   problem(p,t.source==='apple' && !appleReady() ?
-    'Полная версия не найдена. Для Apple Music подключи подписку в настройках.' :
+    'Apple Music требует подписку. Попробуй найти эту запись на YouTube.' :
     'Полной записи для плеера Hollow не нашлось. Можно выбрать другую версию.');
 }
 
@@ -249,6 +260,11 @@ function change(s,i,expanded,automatic=0) {
     toggle:()=>{
       if (!live(p)) return;
       if (p.problem) return change(s,s.index,true);
+      if (p.youtube) {
+        if (!p.expanded) {p.youtube.autostart=true;p.expanded=true;emit();}
+        else p.youtube.toggle?.();
+        return;
+      }
       if (!p.audio) return;
       p.automatic=0;
       if (p.playing || !p.audio.paused) { p.attempt++;p.audio.pause();p.playing=p.loading=false;emit(); }
@@ -281,8 +297,11 @@ export function playOnline(t,items=[t],title='Онлайн',playlist=false) {
   if (!t || (!validTrack(t) && !['lookup','device'].includes(t.kind))) return;
   if (activeTrack(t) && web().session.title===title && (!playlist || t.key===web().requested.key)) {
     const p=web();
-    p.expanded=true;
-    if (!p.playing && !p.loading) p.toggle();
+    if (p.youtube && !p.expanded) p.toggle();
+    else {
+      p.expanded=true;
+      if (!p.playing && !p.loading) p.toggle();
+    }
     emit();return;
   }
   S.onlinePlayer?.close();

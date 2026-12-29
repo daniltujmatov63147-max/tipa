@@ -38,7 +38,7 @@ function Connections() {
     {hasSpotify() ? <button class="link" type="button" onClick={()=>{disconnectSpotify();patch({notice:'Spotify отключён.'});}}>Отключить Spotify</button>
       : <button class="link" type="button" disabled={!!T.busy || !values.spotifyId.trim()} onClick={()=>authorizeSpotify(values)}>Войти в Spotify</button>}
     {field('youtubeKey','YouTube Music · ключ API','Ключ YouTube Data API v3','password')}
-    <p>Для открытых списков подойдёт <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">ключ Google</a> с ограничением по сайту и API.</p>
+    <p>Для поиска музыки и открытых плейлистов подойдёт <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">ключ Google</a> с ограничением по сайту и API.</p>
     {field('server','Сервер переноса','https://…','url')}
     <p>Для чтения ссылок Apple Music и Яндекс Музыки можно запустить сервер из архива. Для VK нужен доступ к данным плейлиста. На сервер отправляется только ссылка. Секретные ключи сюда не вводи.</p>
     <button class="btn main" disabled={!!T.busy} type="submit">Сохранить</button>
@@ -147,7 +147,7 @@ function Song({t, copy, play, onFiles}) {
   return <li class={'pl-song'+(T.progress?.track?.key===t.key?' now-working':'')}>
     <label><input type="checkbox" checked={chosen} disabled={!!T.busy} onChange={()=>patch({keys:toggleKeys(T.keys,[t])})}/>
       <span class="row-text"><b title={t.title}>{t.title}</b><span>{[t.artist,t.duration && time(t.duration)].filter(Boolean).join(' · ') || 'Исполнитель неизвестен'}</span>
-        {(state || copy || (embed && playable(embed))) && <small>{copy?'На устройстве':state?statusText[state]:'Целиком'}</small>}
+        {(state || copy || (embed && playable(embed))) && <small>{copy?'На устройстве':state?statusText[state]:embed?.source==='youtube'?'Плеер YouTube':'Целиком'}</small>}
       </span>
     </label>
     {source && <a class="icon" aria-label={'Открыть оригинал · '+t.title} target="_blank" rel="noopener noreferrer" href={source}><I.External size={16}/></a>}
