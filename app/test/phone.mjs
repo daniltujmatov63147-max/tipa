@@ -73,6 +73,7 @@ sh('cmd statusbar collapse');
 
 const focus = () => sh('dumpsys window').match(/mCurrentFocus=.*/)?.[0] || '';
 await until(() => focus().includes(APP));
+await sleep(3000); // шторка ещё закрывается и может забрать нажатие себе
 sh('input keyevent 4');
 check('«Назад» сворачивает, музыка играет', await until(() => !focus().includes(APP)) && session().playing, focus() + ' нажатий: ' + await p.js('window.backs'));
 sh('input keyevent 223');
