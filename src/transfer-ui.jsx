@@ -1,4 +1,5 @@
 import { useMemo } from 'preact/hooks';
+import { LABELS } from './search-core.js';
 import { S, emit, library } from './store.js';
 import { Lazy } from './ui.jsx';
 import { tracksWord, addFiles } from './actions.js';
@@ -173,6 +174,7 @@ function BatchStatus() {
     <b>{STAGES[b.stage]} · {Math.min(b.done+1,b.total)} из {b.total}</b>
     <p class="cut">{b.track?.title}</p>
     <p class="fine">Скачано · {b.saved}　Уже было · {b.exists}　Не нашлось · {b.done-b.saved-b.exists}</p>
+    {b.stage!=='find' && b.source && <p class="fine">{LABELS[b.source]}{b.attempt>1 && ' · попытка '+b.attempt}</p>}
     <progress max={b.total} value={b.done}/>
     <div><button class="link" disabled={b.stage==='write'} onClick={skipBatch}>Пропустить</button>
       <button class="link" onClick={stopBatch}>Остановить</button></div>

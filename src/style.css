@@ -742,3 +742,92 @@ main.with-online[data-transfer=yes] { padding-bottom:calc(550px + env(safe-area-
 }
 
 .drop-files { position: fixed; inset: 14px; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 6px; border-radius: 28px; border: 2px dashed var(--lit); background: color-mix(in srgb, var(--bg) 95%, transparent); text-align: center; pointer-events: none; } .drop-files b { font-size: 1.5rem; } .drop-files span { color: var(--dim); }
+.file-catalogs { color:var(--dim); font-size:.84rem; margin:4px 0 10px; }
+.file-catalogs summary { cursor:pointer; padding:9px 0; width:fit-content; }
+.file-catalogs summary:hover, .file-catalogs[open] summary { color:var(--lit); }
+.file-catalogs ul { margin:2px 0 10px; padding:5px 13px; border-radius:14px; background:var(--card); }
+.file-catalogs li { display:flex; gap:6px; justify-content:space-between; padding-block:8px; }
+.file-catalogs li+li { border-top:1px solid var(--rim-low); }
+.file-catalogs li span+span { color:var(--lit); text-align:right; }
+@media (max-width:380px) {
+  .yt-row:has(.file-lookup) .yt-art { width:clamp(54px,18vw,68px); }
+  .yt-row:has(.file-lookup) { gap:1px; }
+}
+
+/* Одинаковый выход на экран жанров из результатов, ошибок и поиска файлов. */
+.catalog-search input::-webkit-search-cancel-button { display:none; }
+.catalog-search .search-clear { width:38px; height:40px; margin-right:-8px; color:var(--dim); }
+.catalog-search .search-clear:hover { color:var(--ink); }
+.catalog-search .search-clear svg { padding:2px; box-sizing:content-box; background:var(--pane); border-radius:50%; }
+.search-tools { min-height:40px; margin:-4px 0 6px; flex-wrap:wrap; }
+.search-tools .link { display:inline-flex; gap:5px; align-items:center; min-height:40px; }
+.search-home { margin-left:-3px; }
+.search-versions.fine { margin:0 0 8px; }
+
+/* Видео остаётся в том же iframe. Меняем только раскладку соседних кнопок. */
+.yt-sheet .now-top { touch-action:none; }
+.yt-sheet .yt-now.yt-list-open { min-height:0; }
+.yt-list-open .yt-stage { margin:0; max-height:36dvh; }
+.yt-tracklist { display:flex; flex-direction:column; flex:1 1 180px; min-height:135px; }
+.yt-tracklist>.link { display:inline-flex; gap:5px; align-items:center; align-self:flex-start; min-height:40px; }
+.yt-tracks { overflow-y:auto; overscroll-behavior:contain; min-height:0; }
+.yt-tracks h2 { font-size:1.04rem; margin:4px 0; }
+.yt-tracks .plain { margin-bottom:8px; }
+.yt-docked { position:absolute; z-index:6; inset:auto 0 var(--yt-nav,82px); width:min(calc(100% - 16px),570px); margin:auto; }
+.yt-docked .scrim, .yt-docked .now-top { display:none; }
+.yt-docked[data-covered] { visibility:hidden; }
+.yt-window { padding:7px; border:0; border-radius:20px; box-shadow:0 10px 32px -12px rgb(8 0 24 / .5),inset 0 0 0 1px var(--rim); background-color:var(--float); }
+.yt-window:focus { outline:none; }
+.yt-window .yt-now {
+  display:grid; height:200px; grid-template-columns:minmax(200px,1fr) clamp(80px,calc(100vw - 241px),min(27vw,184px));
+  gap:8px; padding:0; background:none; touch-action:auto; overflow:visible;
+}
+.yt-window .yt-stage { height:200px; width:100%; min-width:200px; margin:0; aspect-ratio:auto; }
+.yt-compact-controls { display:grid; grid-template:44px minmax(0,1fr) 48px / repeat(2,minmax(0,1fr)); align-items:center; justify-items:center; }
+.yt-compact-controls .icon { width:min(42px,100%); height:42px; }
+.yt-compact-controls .yt-expand svg { transform:rotate(180deg); }
+.yt-compact-controls .yt-toggle { color:var(--on-sun); background:var(--sun); }
+.yt-compact-controls .icon:disabled { opacity:.4; }
+.yt-caption { grid-column:1/-1; display:grid; align-content:center; width:100%; height:100%; gap:4px; min-width:0; text-align:left; padding-inline:5px; }
+.yt-caption span { color:var(--lit); font-size:.75rem; font-weight:650; }
+.yt-caption b { font-size:.95rem; line-height:1.22; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.yt-caption small { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.79rem; color:var(--dim); }
+[data-yt-mini] .pages { bottom:calc(var(--yt-nav,82px) + 222px); }
+[data-yt-mini] main.with-mini { padding-bottom:24px; }
+@media (min-width:900px), (min-width:540px) and (max-height:520px) {
+  /* На компьютере слева выезжают разделы, поэтому мини-плеер стоит справа внизу. */
+  .yt-docked { width:208px; left:auto; right:16px; bottom:16px; }
+  .yt-window { padding:4px; border-radius:18px; } .yt-window .yt-stage { border-radius:14px; }
+  .yt-window .yt-now { grid-template:200px 88px/200px; height:auto; gap:4px; }
+  .yt-compact-controls { grid-template:44px 44px/repeat(4,minmax(0,1fr)); }
+  .yt-compact-controls .yt-caption { grid-row:1; grid-column:1/-1; gap:0; }
+  .yt-compact-controls .yt-caption span { display:none; }
+  .yt-compact-controls .yt-caption b { -webkit-line-clamp:1; }
+  .yt-compact-controls .yt-expand { grid-area:2/1; }
+  .yt-compact-controls .yt-toggle { grid-area:2/2; }
+  .yt-compact-controls .yt-next { grid-area:2/3; }
+  .yt-compact-controls .icon:nth-child(2) { grid-area:2/4; }
+  [data-yt-mini] .pages { bottom:0; }
+  [data-yt-mini] main.with-mini { padding-bottom:330px; }
+}
+@media (min-width:540px) and (max-height:520px) {
+  .yt-docked { inset:max(5px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) auto auto; }
+  [data-yt-mini] .pages { right:calc(218px + env(safe-area-inset-right)); }
+  [data-yt-mini] .dock { right:calc(218px + env(safe-area-inset-right)); }
+  .screen[data-yt-mini] ~ .toast { max-width:calc(100vw - 245px); left:calc(50vw - 109px); }
+  [data-yt-mini] main, [data-yt-mini] main.with-mini { max-width:100%; padding-bottom:100px; }
+}
+@media (max-width:319px) {
+  .yt-docked { width:100%; }
+  .yt-window { padding-inline:2px; }
+  .yt-window .yt-now { gap:3px; grid-template-columns:minmax(200px,1fr) 72px; }
+}
+@media (min-width:540px) and (max-height:520px) {
+  .yt-sheet .sheet.full { max-width:860px; }
+  .yt-sheet .yt-now { display:grid; grid-template:44px auto auto auto minmax(50px,1fr)/minmax(200px,1.08fr) minmax(264px,1fr); gap:5px 16px; padding:8px 18px; }
+  .yt-sheet .yt-now .now-top { grid-column:1/-1; }
+  .yt-sheet .yt-now .yt-stage { grid-area:2/1/-1/2; align-self:center; margin:0; }
+  .yt-sheet .yt-now .now-controls .icon { height:42px; width:44px; }
+  .yt-sheet .yt-now .yt-tools { gap:8px; }
+  .yt-sheet .yt-now .yt-tracklist { grid-area:2/2/-1/3; }
+}

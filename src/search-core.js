@@ -1,8 +1,8 @@
 import { youtubeLink, searchYouTube, youtubeConfig } from './search-youtube.js';
 import { embedFromLink } from './playlist-model.js';
 import { searchApple, appleLink, deezerLink } from './search-catalog.js';
-import { searchCommons } from './search-commons.js';
-import { searchArchive } from './search-archive.js';
+import { searchCommons, validCommonsCC } from './search-commons.js';
+import { searchArchive, searchNetlabels, validNetlabel, netlabelURL } from './search-archive.js';
 import { searchAudius, validAudiusStream } from './search-audius.js';
 
 import { searchLoc, locURL, validLoc } from './search-loc.js';
@@ -10,9 +10,25 @@ import { searchFreePD, freePDURL, validFreePD } from './search-freepd.js';
 import { searchOpenverse, openverseURL, validOpenverse } from './search-openverse.js';
 import { searchJamendo, jamendoURL, validJamendo, jamendoId } from './search-jamendo.js';
 
+import { searchIncompetech, validIncompetech, incompetechURL } from './search-incompetech.js';
+import { searchCCMixter, validCCMixter, ccMixterURL } from './search-ccmixter.js';
+import { searchAmfas, validAmfas, amfasURL } from './search-amfas.js';
+
+const licensed = new Map([
+  ['incompetech', {valid:validIncompetech, url:incompetechURL}],
+  ['ccmixter', {valid:validCCMixter, url:ccMixterURL}],
+  ['amfas', {valid:validAmfas, url:amfasURL}],
+  ['netlabels', {valid:validNetlabel, url:netlabelURL}],
+  ['jamendo', {valid:validJamendo, url:jamendoURL}],
+]);
+
 export const available = key => key === 'youtube' ? !!youtubeConfig() : key !== 'jamendo' || !!jamendoId();
-export const LABELS = { spotify:'Spotify', youtube:'YouTube Music', soundcloud:'SoundCloud', local: 'Мой файл', freepd: 'FreePD', loc: 'National Jukebox', openverse: 'Openverse', jamendo: 'Jamendo', apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
-const providers = { youtube: searchYouTube, audius: searchAudius, apple: searchApple, jamendo: searchJamendo, archive: searchArchive, commons: searchCommons, openverse: searchOpenverse, freepd: searchFreePD, loc: searchLoc };
+export const LABELS = {
+  ccmixter:'ccMixter', amfas:'AMFAS', incompetech:'Incompetech', netlabels:'Netlabels · Internet Archive',
+  spotify:'Spotify', youtube:'YouTube Music', soundcloud:'SoundCloud', local: 'Мой файл', freepd: 'FreePD', loc: 'National Jukebox', openverse: 'Openverse', jamendo: 'Jamendo', apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
+const providers = { youtube: searchYouTube, audius: searchAudius, apple: searchApple, jamendo: searchJamendo,
+  netlabels:searchNetlabels, ccmixter:searchCCMixter, incompetech:searchIncompetech, amfas:searchAmfas,
+  archive: searchArchive, commons: searchCommons, openverse: searchOpenverse, freepd: searchFreePD, loc: searchLoc };
 export const SOURCES = Object.keys(providers);
 export const FILES = SOURCES.filter(k => !['youtube', 'apple', 'audius'].includes(k));
 const MAX = 100 * 1024 * 1024;
@@ -26,7 +42,7 @@ function validURL(url, pattern, path) {
 }
 
 const mediaURL = (source, url, redirect = false) =>
-  source === 'jamendo' ? jamendoURL(url, redirect) :
+  licensed.has(source) ? licensed.get(source).url(url, redirect) :
   source === 'freepd' ? freePDURL(url) :
   source === 'loc' ? locURL(url) :
   source === 'openverse' ? openverseURL(url) :
@@ -35,7 +51,8 @@ const mediaURL = (source, url, redirect = false) =>
   : source === 'archive' && validURL(url, redirect ? /^(?:[a-z0-9-]+\.)*archive\.org$/ : /^archive\.org$/, redirect ? /^\// : /^\/download\//);
 
 export function downloadable(t) {
-  if (t?.source === 'jamendo') return validJamendo(t);
+  if (licensed.has(t?.source)) return licensed.get(t.source).valid(t);
+  if (t?.source==='commons' && (t.licenseUrl || !LICENSES.has(t.license))) return validCommonsCC(t);
   return t?.kind === 'full' && t.download === true && LICENSES.has(t.license)
     && mediaURL(t.source, t.stream) && /^audio\/[a-z0-9.+-]+$/i.test(t.mime)
     && /\.(mp3|m4a|flac|wav|oga|ogg|opus|aac)$/i.test(t.filename);
@@ -44,11 +61,11 @@ export function downloadable(t) {
 export function validTrack(t) {
   if (!t || !Object.hasOwn(LABELS, t.source) || typeof t.title !== 'string' || typeof t.artist !== 'string'
       || !t.title.trim() || typeof t.id !== 'string' || !t.id.startsWith(t.source + ':')) return false;
+  if (licensed.has(t.source)) return downloadable(t);
   switch (t.source) {
     case 'freepd': return validFreePD(t) && downloadable(t);
     case 'openverse': return validOpenverse(t) && downloadable(t);
     case 'loc': return validLoc(t) && downloadable(t);
-    case 'jamendo': return validJamendo(t);
     case 'commons': return validURL(t.page, /^commons\.wikimedia\.org$/, /^\/wiki\/File:/) && downloadable(t);
     case 'archive': return validURL(t.page, /^archive\.org$/, /^\/details\//) && downloadable(t);
     case 'spotify':

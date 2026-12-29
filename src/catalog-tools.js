@@ -30,10 +30,38 @@ export function sortTracks(items, order, stats = {}) {
   return Object.hasOwn(keys, order) ? [...items].sort(keys[order]) : items;
 }
 
-// Концертную версию, ремикс и оригинал не объявляем одной записью.
-export const clean = s => s.replace(/\s*[(\[][^)\]]*(?:feat\.?|ft\.?|remaster|official|lyrics|audio|video|клип|текст песни)[^)\]]*[)\]]/gi,' ')
+// Для своей медиатеки: песня из списка и её файл это одно и то же, даже если в названии есть «Remastered».
+export const plainTitle = s => s.replace(/\s*[(\[][^)\]]*(?:feat\.?|ft\.?|remaster|official|lyrics|audio|video|клип|текст песни)[^)\]]*[)\]]/gi,' ')
   .replace(/\s+(?:feat\.|ft\.)\s+.+$/i,'').replace(/\s+[-–—]\s+(?:\d{4}\s*)?(?:remaster|official|lyrics|audio|video).*$/i,'')
   .replace(/\s+/g,' ').trim();
+
+// Концертную версию, ремикс и оригинал не объявляем одной записью.
+// Удаляем только целые служебные пометки. «Live Video», «Remix» и
+// «Remastered» относятся к версии и должны остаться в названии.
+const annotation = /^(?:(?:feat\.?|ft\.?)\s.+|(?:official\s+)?(?:(?:music|lyrics?|audio)\s+)?(?:video|audio|lyrics?)|официальн(?:ый|ое)\s+(?:клип|видео|аудио)|текст песни|клип)$/i;
+function clean(s) {
+  const title=s.replace(/\s*[(\[]([^()\[\]]+)[)\]]/g,(all,inside)=>annotation.test(inside.trim())?' ':all)
+    .replace(/\s+[-–—]\s+([^–—-]+)$/,(all,end)=>annotation.test(end.trim())?'':all)
+    .replace(/\s+/g,' ').trim();
+  return title || s.trim();
+}
+
+// Для поиска используются только поля песни. Ссылка, плеер и ключи
+// исходной площадки в другие каталоги не передаются.
+export function fileTarget(t) {
+  let title=clean(t.title || ''), artist=(t.artist || '').replace(/\s+-\s+Topic$/i,'').trim();
+  const parts=title.match(/^(.+?)\s+[–—-]\s+(.+)$/);
+  const video=t.source==='youtube' || /^https:\/\/(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(t.url || '');
+  const topic=t.channel || /\s+-\s+Topic$/i.test(t.artist || '');
+  if (parts && (norm(parts[1])===norm(artist) ||
+      (video && !topic &&
+        !/^(?:\d{4}\s*)?(?:live|remix|cover|acoustic|remaster(?:ed)?|radio edit|instrumental|slowed|sped up|кавер|ремикс|концерт|инструментал)(?:\s|$)/i.test(parts[2])))) {
+    artist=parts[1].trim();
+    title=parts[2].trim();
+  }
+  return {artist,title,duration:t.duration || 0};
+}
+
 const latin = 'a b v g d e zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya'.split(' ');
 export function translit(q) {
   return norm(q).replace(/[а-я]/g, c => latin[c.charCodeAt(0)-1072].replace('_',''));
@@ -54,7 +82,7 @@ export function otherQueries(input, title = '') {
 export function matchQuality(t, wanted) {
   if (!wanted) return 0;
   let points = 0;
-  const eq = (a,b) => !!norm(a) && (norm(a) === norm(b) || translit(a) === translit(b));
+  const eq = (a,b) => !!norm(a) && (norm(a) === norm(b) || !!translit(a) && translit(a) === translit(b));
   if (eq(t.title,wanted.title)) points += 6;
   else if (eq(clean(t.title),clean(wanted.title))) points += 4;
   if (eq(mainArtist(t.artist),mainArtist(wanted.artist))) points += 3;
@@ -63,6 +91,11 @@ export function matchQuality(t, wanted) {
     points += d <= 3 ? 1 : d > 30 ? -2 : 0;
   }
   return points;
+}
+
+export function sameRecording(a,b) {
+  return !!norm(a.artist) && !!norm(b.artist) && matchQuality(a,b)>=9 &&
+    (!a.duration || !b.duration || Math.abs(a.duration-b.duration)<=Math.max(4,b.duration*.03));
 }
 
 export function wantedFromQuery(items, query) {
@@ -77,7 +110,7 @@ export function localMatches(items, query, wanted) {
   if (!tokens.length) return [];
   return items.filter(t => {
     if (t.source) return false;
-    if (wanted) return matchQuality(t,wanted) >= 9;
+    if (wanted) return sameRecording(t,wanted);
     const hay = norm([t.artist,t.title].join(' '));
     return tokens.every(word => hay.includes(word));
   }).slice(0,5);

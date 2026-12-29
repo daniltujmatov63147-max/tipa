@@ -47,7 +47,14 @@ export function YouTubeAccess({inline=false,refresh}) {
   </section>;
 }
 
-export function YouTubeRows({items,heading}) {
+export function FileLookup({t,onFiles}) {
+  if (!onFiles || !t.title || t.title==='YouTube · '+t.id.slice(8)) return null;
+  const title='Найти файл в открытых каталогах';
+  return <button class="icon result-save file-lookup" title={title} aria-label={title+' · '+t.title}
+    disabled={!!S.playlistBusy} onClick={()=>onFiles(t)}><I.Search size={18}/></button>;
+}
+
+export function YouTubeRows({items,heading,onFiles}) {
   if (!items.length) return null;
   const play=t=>playOnline(t,items,heading);
   return <section class="yt-results">
@@ -62,7 +69,8 @@ export function YouTubeRows({items,heading}) {
           <span class="yt-info"><b title={t.title}>{t.title}</b><span>{t.channel || t.artist || 'YouTube'}</span></span>
         </button>
         <button class="icon catalog-play" aria-label={(playing?'Пауза':'Играть')+' · '+t.title}
-          onClick={()=>playing?web().toggle():play(t)}>{playing?<I.Pause size={16}/>:<I.Play size={16}/>}</button>
+          onClick={()=>activeTrack(t)?web().toggle():play(t)}>{playing?<I.Pause size={16}/>:<I.Play size={16}/>}</button>
+        <FileLookup t={t} onFiles={onFiles}/>
         <button class={'icon pin-track'+(saved?' selected':'')} disabled={view.writing} aria-pressed={saved}
           aria-label={(saved?'Убрать из онлайн-медиатеки':'Добавить в онлайн-медиатеку')+' · '+t.title}
           onClick={()=>toggleSave(t)}>{saved?<I.Check size={21}/>:<I.Plus size={21}/>}</button>
@@ -71,18 +79,18 @@ export function YouTubeRows({items,heading}) {
   </section>;
 }
 
-export function YouTubeSearch({paste}) {
+export function YouTubeSearch({paste,onFiles}) {
   const {query,direct,pending,groups}=view;
   const {remote,local}=videos();
   const configured=youtubeConfig();
   const failure=groups.youtube?.error;
   const waiting=pending.includes('youtube');
   const rerun=()=>search(query);
-  if (direct) return <YouTubeRows items={remote} heading="YouTube"/>;
+  if (direct) return <YouTubeRows onFiles={onFiles} items={remote} heading="YouTube"/>;
   return <>
     {waiting && <p class="yt-status fine busy" role="status">Ищу на YouTube…</p>}
-    <YouTubeRows items={remote} heading="YouTube · Музыка"/>
-    <YouTubeRows items={local} heading="YouTube из медиатеки"/>
+    <YouTubeRows onFiles={onFiles} items={remote} heading="YouTube · Музыка"/>
+    <YouTubeRows onFiles={onFiles} items={local} heading="YouTube из медиатеки"/>
     {!waiting && !remote.length && <div class="yt-info-box">
       <p class="fine" role="status">{failure ? message[groups.youtube.reason] || message.unavailable :
         configured?'По этому запросу YouTube не нашёл доступных видео.':

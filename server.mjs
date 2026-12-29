@@ -4,6 +4,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import worker from './worker/index.mjs';
+import { ccMixterQueryURL, ccMixterURL } from './src/search-ccmixter.js';
 import { youtubeArtwork, youtubeFailure, youtubeSearchURL } from './src/search-youtube.js';
 
 const HOST='127.0.0.1';
@@ -72,6 +73,72 @@ async function youtubeSearch(req,res,base,key,send) {
   finally {clearTimeout(timer);res.off('close',close);}
 }
 
+// Обращаемся только к JSON-каталогу ccMixter. Путь и параметры запроса
+// строятся адаптером. Не переходим ни по одной ссылке из полученных данных.
+async function ccMixterSearch(req,res,base,send) {
+  const reply=(status,data)=>send(status,JSON.stringify(data),{'Cross-Origin-Resource-Policy':'same-origin'});
+  const fail=status=>reply(status,{error:'ccMixter'});
+  const {host,origin,'sec-fetch-site':site}=req.headers;
+  if (host!==base.host || (origin!==undefined && origin!==base.origin) ||
+      (site!==undefined && site!=='same-origin') || req.headers['x-hollow-search']!=='1') return fail(403);
+  if (req.method!=='GET') return fail(405);
+  const params=new URL(req.url,base).searchParams;
+  const query=params.get('q');
+  if (params.size!==1 || !query?.trim() || query.length>160 || /[\u0000-\u001f\u007f-\u009f]/.test(query)) return fail(400);
+
+  const ac=new AbortController();
+  const close=()=>ac.abort();
+  const timer=setTimeout(close,9000);
+  res.once('close',close);
+  try {
+    const upstream=await fetch(ccMixterQueryURL(query.trim()),{
+      headers:{Accept:'application/json, text/plain'},credentials:'omit',
+      redirect:'error',referrerPolicy:'no-referrer',signal:ac.signal,
+    });
+    const limit=2*1024*1024;
+    const type=(upstream.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    if (upstream.status!==200 || !upstream.body || !['application/json','text/plain'].includes(type) ||
+        Number(upstream.headers.get('content-length'))>limit) {
+      await upstream.body?.cancel();
+      return fail(upstream.status===429 ? 429 : 502);
+    }
+    const chunks=[];
+    let size=0;
+    for await (const chunk of upstream.body) {
+      ac.signal.throwIfAborted();
+      size+=chunk.byteLength;
+      if (size>limit) return fail(502);
+      chunks.push(chunk);
+    }
+    ac.signal.throwIfAborted();
+    // В описаниях старых публикаций ccMixter попадаются символы из других
+    // кодировок. Описание отбрасываем, остальные поля проверяем отдельно.
+    const rows=JSON.parse(Buffer.concat(chunks,size).toString('utf8'));
+    if (!Array.isArray(rows)) return fail(502);
+
+    // Убираем описания, HTML и служебные поля. Проверка лицензии, исполнителя
+    // и связи файла с публикацией остаётся общей с клиентом в ccMixterRows.
+    const fields=(row,keys)=>Object.fromEntries(keys.filter(k=>['string','number','boolean'].includes(typeof row?.[k]))
+      .map(k=>[k,row[k]]));
+    const items=[];
+    for (const row of rows.slice(0,36)) {
+      if (!row || row.is_private || row.is_preview || row.download_allowed===false || !Array.isArray(row.files)) continue;
+      const item=fields(row,['upload_id','upload_name','user_name','user_real_name','file_page_url','license_url','upload_tags']);
+      item.files=[];
+      for (const file of row.files) {
+        if (!ccMixterURL(file?.download_url) || file.is_preview || file.download_allowed===false ||
+            !(String(file.file_order)==='0' || (String(file.file_order)==='1' && /\.flac$/i.test(file.download_url)))) continue;
+        const data=fields(file,['file_name','file_upload','file_nicname','file_order','file_is_remote','file_rawsize','download_url']);
+        data.file_format_info=fields(file.file_format_info,['media-type','mime_type','ps']);
+        item.files.push(data);
+      }
+      if (item.files.length) items.push(item);
+    }
+    return reply(200,items);
+  } catch {return fail(ac.signal.aborted?504:502);}
+  finally {clearTimeout(timer);res.off('close',close);}
+}
+
 export function createLocalServer(settings={}) {
   const port=Number(settings.PORT || 8787);
   if (!Number.isInteger(port) || port<1 || port>65535) throw new Error('PORT должен быть целым числом от 1 до 65535.');
@@ -96,6 +163,7 @@ export function createLocalServer(settings={}) {
     try {
       const {host,origin}=req.headers;
       const path=(req.url || '').split('?',1)[0];
+      if (path==='/api/ccmixter') return await ccMixterSearch(req,res,base,send);
       if (path==='/api/youtube') return await youtubeSearch(req,res,base,env.YOUTUBE_API_KEY,send);
       if (host!==base.host || (origin!==undefined && origin!==base.origin)) return error(403,'Недопустимый адрес сайта.');
       if (path==='/api/playlists') {

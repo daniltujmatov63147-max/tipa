@@ -1,5 +1,5 @@
 import { validTrack, downloadable } from './search-core.js';
-import { matchQuality } from './catalog-tools.js';
+import { sameRecording } from './catalog-tools.js';
 import { fileKey } from './playlist-model.js';
 
 // В очередь полного воспроизведения отрывки и внешние виджеты не добавляем.
@@ -7,10 +7,7 @@ export function fullTrack(t, apple = false) {
   return validTrack(t) && (downloadable(t) || t.kind==='stream' || (apple && t.source==='apple'));
 }
 
-export function sameRecording(a,b) {
-  return !!a.artist && !!b.artist && matchQuality(a,b)>=9 &&
-    (!a.duration || !b.duration || Math.abs(a.duration-b.duration)<=Math.max(4,b.duration*.03));
-}
+export { sameRecording };
 
 export function findRecording(list, wanted, apple = false) {
   if (!wanted.artist || !wanted.title) return null;

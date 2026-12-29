@@ -5,7 +5,7 @@ import * as player from './player.js';
 import { stopPreview } from './preview.js';
 import { createSearch, available, heardSeconds, SOURCES, FILES, pasted, interleave, validTrack, downloadable, fingerprint, listened, fetchRecording } from './search-core.js';
 
-import { otherQueries, matchQuality, wantedFromQuery } from './catalog-tools.js';
+import { otherQueries, matchQuality, sameRecording, wantedFromQuery } from './catalog-tools.js';
 import { fromFileName } from './text.js';
 import { appleReady } from './apple-player.js';
 import { localYouTube } from './youtube-library.js';
@@ -14,7 +14,7 @@ import { lookupApple } from './search-catalog.js';
 import { deezer } from './news.js';
 import { attachMotion } from './online-motion.js';
 
-let generation = 0, metadata;
+let generation = 0, request;
 async function describe(t,signal) {
   if (t.source==='youtube') return describeYouTube(t,signal);
   if (t.source==='apple') return lookupApple(t,signal);
@@ -25,7 +25,22 @@ async function describe(t,signal) {
   return {...t,title:x.title.trim().slice(0,300),artist:x.artist.name.trim().slice(0,300),
     duration:Number.isFinite(x.duration)?x.duration:0};
 }
-export const view = { text: '', query: '', filter: 'all', sources: [], groups: {}, localVideos: [], direct:false, pending: [], problem: '', recent: [], writing: false };
+const emptySearch = () => ({
+  text:'', query:'', filter:'all', shorter:'', wanted:null, tried:[], direct:false,
+  sources:[], groups:{}, localVideos:[], pending:[], problem:'',
+});
+export const view = { ...emptySearch(), recent: [], writing: false };
+export const hasSearch = () => !!(view.query || view.text.trim() || view.problem || view.filter!=='all');
+
+export function resetSearch() {
+  // Поздние ответы не должны возвращать результаты поверх списка жанров.
+  ++generation;
+  request?.abort();
+  request=null;
+  Object.assign(view,emptySearch());
+  emit();
+}
+
 const lookup = createSearch();
 // Для поиска по названию Apple Music участвует только после входа с подпиской.
 // Явную ссылку и уже сохранённые записи по-прежнему можно открыть.
@@ -46,14 +61,20 @@ export function videos() {
 export function results() {
   const keys=view.sources.filter(k=>k!=='youtube' && (view.direct || choose(view.filter).includes(k)));
   const list=interleave(keys.map(k=>view.groups[k]?.tracks || []));
-  if (view.wanted) list.sort((a,b)=>matchQuality(b,view.wanted) - matchQuality(a,view.wanted));
+  if (view.wanted) {
+    const score=t=>matchQuality(t,view.wanted)+(sameRecording(t,view.wanted)?10:0);
+    list.sort((a,b)=>score(b)-score(a));
+  }
   const {remote,local}=videos();
   return [...remote,...local,...list];
 }
 
 export async function search(input, filter = 'all', shorter = '', wanted = null) {
+  if (!input.trim()) return resetSearch();
   const turn = ++generation;
-  metadata?.abort();
+  request?.abort();
+  request=new AbortController();
+  const { signal }=request;
   if (!available(filter)) filter = 'all';
   const q = input.trim().replace(/\s+/g, ' ');
   const link = pasted(q);
@@ -62,8 +83,7 @@ export async function search(input, filter = 'all', shorter = '', wanted = null)
     if (wanted) shorter = wanted.title;
   }
   const keys = link ? link.map(t => t.source) : choose(filter);
-  const problem = !q ? 'Введи название песни или исполнителя.' :
-    link && !link.length ? 'Вставь ссылку на трек YouTube Music, YouTube, Apple Music или Deezer. Для других площадок введи название песни.' :
+  const problem = link && !link.length ? 'Вставь ссылку на трек YouTube Music, YouTube, Apple Music или Deezer. Для других площадок введи название песни.' :
     !link && q.length > 160 ? 'Сократи запрос до 160 символов.' :
     !link && !navigator.onLine ? 'Нет сети. Скачанные треки доступны в медиатеке.' : '';
   const localVideos=!link && !problem && ['all','youtube'].includes(filter) ? localYouTube(q,S.playlists,S.onlineTracks) : [];
@@ -75,9 +95,8 @@ export async function search(input, filter = 'all', shorter = '', wanted = null)
   }
   emit();
   if (link?.length && navigator.onLine) {
-    metadata=new AbortController();
     try {
-      const song=await describe(link[0],metadata.signal);
+      const song=await describe(link[0],signal);
       if (turn===generation && validTrack(song)) {
         view.groups[song.source]={tracks:[song]};
         emit();
@@ -100,12 +119,13 @@ export async function search(input, filter = 'all', shorter = '', wanted = null)
     await lookup(term, active, (key, result) => {
       if (turn!==generation) return;
       const first = view.groups[key]?.tracks || [];
+      if (wanted?.exclude) result.tracks=result.tracks.filter(t=>t.stream!==wanted.exclude);
       view.groups[key] = { tracks: interleave([[...first, ...result.tracks]]), error: result.error, reason:result.reason };
       view.pending = view.pending.filter(k => k !== key);
       emit();
-    });
+    },signal);
     if (turn !== generation || view.filter !== filter || !alternate.length) return;
-    if (results().some(t => !wanted || matchQuality(t,wanted) >= 9)) return;
+    if (results().some(t => !wanted || sameRecording(t,wanted))) return;
   }
 }
 
@@ -263,6 +283,8 @@ export async function download(p) {
   const ac = new AbortController();
   const job = S.transfer = { track: p.track, size: 0, total: 0, cancel: () => ac.abort() };
   p.saveError = '';
+  p.saveCancelled = false;
+  p.saveFailure = '';
   emit();
   let timer;
   const reset = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort('timeout'), 45000); };
@@ -286,9 +308,13 @@ export async function download(p) {
       toast('Скачано в «Медиатека → Треки»');
     } else if (!result.duplicates) throw new Error('invalid');
   } catch (e) {
-    if (ac.signal.aborted && ac.signal.reason !== 'timeout') toast('Загрузка отменена');
+    if (ac.signal.aborted && ac.signal.reason !== 'timeout') {
+      p.saveCancelled = true;
+      toast('Загрузка отменена');
+    }
     else {
-      p.saveError = issue[ac.signal.aborted ? 'timeout' : e.message] || 'Скачать не удалось. Проверь сеть или выбери другой источник.';
+      p.saveFailure = ac.signal.aborted ? 'timeout' : e.message;
+      p.saveError = issue[p.saveFailure] || 'Скачать не удалось. Проверь сеть или выбери другой источник.';
       if (S.onlinePlayer !== p) toast(p.saveError);
     }
   } finally { clearTimeout(timer); S.transfer = null; emit(); }

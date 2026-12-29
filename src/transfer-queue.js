@@ -2,8 +2,11 @@ import { S, emit, library, toast, saveAlbum, saveKv } from './store.js';
 import { T, patch, selected } from './transfer-state.js';
 import { createSearch, FILES, available, fingerprint, heardSeconds } from './search-core.js';
 import { listen, savedHere, download } from './discovery.js';
-import { bestCandidate, indexLocal, localCopy, queryFor, fileKey, albumOrder } from './playlist-model.js';
+import { fileTarget, otherQueries } from './catalog-tools.js';
+import { candidatesFor, indexLocal, localCopy, queryFor, fileKey, albumOrder } from './playlist-model.js';
 
+// Эти списки лежат в самом приложении и отвечают даже тогда, когда каталоги в сети молчат.
+const INSIDE=['incompetech','ccmixter'];
 const wait = ms=>new Promise(r=>setTimeout(r,ms));
 let job;
 const musicOn = ()=>S.playing || !!S.onlinePlayer?.playing;
@@ -22,41 +25,50 @@ export function skipBatch() {
   job.abort?.abort();
 }
 
-async function resolveRecording(b,t) {
-  if (!t.artist || !navigator.onLine) return null;
-  const open=()=>FILES.filter(k=>available(k) && !((b.blocked.get(k)||0)>Date.now()));
-  let keys=open();
-  // Каталоги просят подождать, когда вопросов много. Ждём, а не бросаем очередь на середине.
+const open=()=>FILES.filter(available);
+const awake=b=>open().filter(k=>!((b.blocked.get(k)||0)>Date.now()));
+// Каталоги просят подождать, когда вопросов много. Ждём, а не бросаем очередь на середине.
+async function rested(b) {
+  let keys=awake(b);
   while (!keys.length && !b.skip && !b.stopped) {
-    if (b.rests>=5) return null;
+    if (b.rests>=5) { b.silent=true;return []; }
     if (b.stage!=='rest') { b.stage='rest';b.rests++;emit(); }
     await wait(1000);
-    keys=open();
+    keys=awake(b);
   }
-  if (b.skip || b.stopped) return null;
-  if (b.stage==='rest') { b.stage='find';emit(); }
+  return keys;
+}
+
+// Подходящие записи по очереди: если файл не открылся, берём следующую копию, потом запрос попроще.
+// Один и тот же адрес не проигрываем повторно.
+async function* recordings(b,t) {
+  const search=createSearch(undefined,9500), seen=new Set(), failed=new Set();
+  const first=queryFor(t);
   let answered=false;
-  const search=createSearch(undefined,9500);
-  const hits=[];
-  const lookup = async (term,sources)=>{
-    if (!term || b.skip || b.stopped) return;
-    await search(term,sources,(k,{tracks,error})=>{
+  for (const term of [first,...otherQueries(first,t.title)].slice(0,3)) {
+    if (term!==first) await wait(400);
+    const keys=(term===first ? await rested(b) : awake(b)).filter(k=>!failed.has(k));
+    if (!keys.length || b.stopped || b.skip || !navigator.onLine) break;
+    b.stage='find';
+    emit();
+    const hits=[];
+    await search(term,keys,(k,{tracks,error})=>{
       if (error) {
+        failed.add(k);
         b.errors.set(k,(b.errors.get(k)||0)+1);
         if (b.errors.get(k)>=3) { b.blocked.set(k,Date.now()+60000);b.errors.set(k,0); }
-      } else { b.errors.set(k,0);b.rests=0;answered=true; }
+      } else { b.errors.set(k,0);if (!INSIDE.includes(k)) { b.rests=0;answered=true; } }
       hits.push(...tracks);
     },b.abort.signal);
-  };
-  await lookup(queryFor(t),keys);
-  let file=bestCandidate(hits,t);
-  if (!file && !b.skip && !b.stopped && t.title.length>=3) {
-    await wait(400);
-    await lookup(t.title.slice(0,160),keys.filter(k=>!b.errors.get(k)));
-    file=bestCandidate(hits,t);
+    for (const file of candidatesFor(hits,t)) {
+      if (b.skip || b.stopped || seen.size>=4) return;
+      if (seen.has(file.stream)) continue;
+      seen.add(file.stream);
+      yield file;
+    }
+    if (seen.size>=4) return;
   }
-  if (!file && !answered && !b.skip && !b.stopped) throw Error('silent');
-  return file;
+  if (!seen.size && !answered && !b.silent && !b.skip && !b.stopped) throw Error('silent');
 }
 
 // Перед каждой записью проигрываем тот же файл, который будет импортирован.
@@ -85,6 +97,12 @@ async function preview(b,file) {
       return true;
     }
     if (a.ended) return false;
+    // Файл так и не начал открываться: у него тоже есть предел ожидания.
+    if (!a.readyState && a.networkState===a.NETWORK_LOADING) {
+      if (++stalled>=160) return false;
+      await wait(160);
+      continue;
+    }
     stalled = a.paused || a.muted || a.volume===0 || heard>prev ? 0 : stalled+1;
     if (stalled>=160) return false;
     prev=heard;
@@ -113,7 +131,8 @@ export async function downloadSelected() {
   const b=job={total:tracks.length,done:0,saved:0,exists:0,stage:'find',status:new Map(),errors:new Map(),blocked:new Map(),rests:0,left:7};
   const ids=new Map(), copies=new Map(), misses=new Set();
   // Уже проверенные за месяц песни заново не ищем, если рядом есть непроверенные.
-  const past=S.checked[list.id]?.at>Date.now()-30*864e5 ? new Set(S.checked[list.id].none) : new Set();
+  // Когда каталогов стало больше, проверяем всё заново.
+  const kept=S.checked[list.id], past=kept?.at>Date.now()-30*864e5 && kept.from===open().join() ? new Set(S.checked[list.id].none) : new Set();
   const have=indexLocal(library());
   const skipPast=tracks.some(t=>!past.has(t.key) && !localCopy(have,t));
   S.playlistBusy=true;
@@ -124,49 +143,47 @@ export async function downloadSelected() {
     for (const t of todo) {
       if (b.done && b.done%50===0) await wait(16);
       if (b.stopped) break;
-      Object.assign(b,{stage:'find',track:t,abort:new AbortController(),skip:false,left:7});
+      Object.assign(b,{stage:'find',track:t,abort:new AbortController(),skip:false,left:7,attempt:0,source:''});
       emit();
-      const identity=fileKey(t)+'\n'+(t.duration||0);
-      const old=copies.get(identity)||localCopy(have,t);
+      const target=fileTarget(t);
+      const identity=fileKey(target)+'\n'+(target.duration||0);
+      const old=copies.get(identity)||localCopy(have,t)||localCopy(have,target);
       if (old && S.tracks.has(old.id)) { ids.set(t.key,old.id);finish(b,t,'exists');continue; }
-      if (!t.artist || misses.has(identity) || (skipPast && past.has(t.key))) { finish(b,t,'manual');continue; }
+      if (!target.artist || misses.has(identity) || (skipPast && past.has(t.key))) { finish(b,t,'manual');continue; }
       if (!navigator.onLine) { b.stopped=true;b.why='Пропала сеть.';break; }
       try {
-        const file=found.get(t.key) || await resolveRecording(b,t);
-        if (b.stopped) break;
-        if (b.skip) { finish(b,t,'skip');continue; }
-        if (!file) {
-          if (b.stage==='rest') { b.stopped=true;b.why='Каталоги не отвечают. Продолжи позже: проверенные песни второй раз искать не буду.';break; }
-          misses.add(identity);
-          finish(b,t,'manual');
-          await wait(600);
-          continue;
+        const held=found.get(t.key), files=held?.files || recordings(b,target);
+        let next=held?.next || await files.next(), copy, state='manual', later=false;
+        for (;!next.done && !b.stopped && !b.skip;next=await files.next()) {
+          const file=next.value;
+          copy=savedHere(file);
+          if (copy) { state='exists';break; }
+          if (musicOn() && !held) { found.set(t.key,{files,next});b.found=found.size;todo.push(t);later=true;break; }
+          while (musicOn() && !b.stopped && !b.skip) {
+            if (b.stage!=='pause') { b.stage='pause';emit(); }
+            await wait(500);
+          }
+          if (b.stopped || b.skip) break;
+          state='error';
+          Object.assign(b,{attempt:b.attempt+1,source:file.source,left:7});
+          try {
+            if (!await preview(b,file) || b.stopped || b.skip) continue;
+            b.stage='write';
+            emit();
+            await download(b.player);
+            copy=savedHere(file);
+            if (copy) { state='saved';break; }
+            if (b.player.saveCancelled) { b.stopped=true;break; }
+            if (['full','busy'].includes(b.player.saveFailure)) { b.stopped=true;patch({error:b.player.saveError});break; }
+          } finally { release(b); }
         }
-        let copy=savedHere(file);
-        if (copy) { ids.set(t.key,copy.id);copies.set(identity,copy);finish(b,t,'exists');continue; }
-        if (musicOn() && !found.has(t.key)) { found.set(t.key,file);b.found=found.size;todo.push(t);continue; }
-        while (musicOn() && !b.stopped && !b.skip) {
-          if (b.stage!=='pause') { b.stage='pause';emit(); }
-          await wait(500);
-        }
-        if (b.stopped) break;
-        if (b.skip) { finish(b,t,'skip');continue; }
-        if (!await preview(b,file)) {
-          if (b.stopped) break;
-          finish(b,t,b.skip?'skip':'error');continue;
-        }
-        if (b.stopped || b.skip) break;
-        b.stage='write';
-        emit();
-        await download(b.player);
-        copy=savedHere(file);
-        if (!copy) {
-          if (b.player.saveError?.includes('места')) { b.stopped=true;patch({error:b.player.saveError}); }
-          finish(b,t,'error');continue;
-        }
-        ids.set(t.key,copy.id);
-        copies.set(identity,copy);
-        finish(b,t,'saved');
+        if (later) continue;
+        if (copy) { ids.set(t.key,copy.id);copies.set(identity,copy); }
+        else if (b.stopped) break;
+        else if (b.skip) state='skip';
+        else if (b.silent) { b.stopped=true;b.why='Каталоги не отвечают. Продолжи позже: проверенные песни второй раз искать не буду.';break; }
+        else if (state==='manual') { misses.add(identity);await wait(600); }
+        finish(b,t,state);
       } catch { if (!b.stopped) finish(b,t,'error'); }
       finally { release(b); }
     }
@@ -181,7 +198,7 @@ export async function downloadSelected() {
     } catch { patch({error:'Файлы остались в «Треках». Не удалось собрать альбом.'}); }
     const none=new Set([...past].filter(k=>!ids.has(k)));
     for (const t of tracks) b.status.get(t.key)==='manual' ? none.add(t.key) : ids.has(t.key) && none.delete(t.key);
-    S.checked={...S.checked,[list.id]:{at:Date.now(),none:[...none]}};
+    S.checked={...S.checked,[list.id]:{at:Date.now(),from:open().join(),none:[...none]}};
     saveKv('checked');
     const failed=tracks.filter(t=>!['saved','exists'].includes(b.status.get(t.key)));
     job=null;

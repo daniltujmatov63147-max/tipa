@@ -35,12 +35,13 @@ const errors={
 };
 
 // Аудио остаётся в официальном виджете. Вкладка общается с ним только
-// через API управления видимым плеером. При сворачивании виджет удаляется.
+// через API управления видимым плеером. Развёрнутый и компактный режимы
+// используют один и тот же iframe. При смене режима он не перезагружается.
 export function mountYouTube(p,host) {
   const song=p.track, yt=p.youtube;
   if (!host || !yt || song.source!=='youtube' || !validTrack(song)) return;
-  let alive=true, api, visible=false, observer, ready=false, attempted=false, poll;
-  const live=()=>alive && p===S.onlinePlayer && p.expanded && !p.controller.signal.aborted;
+  let alive=true, api, visible=false, observer, ready=false, attempted=false;
+  const live=()=>alive && p===S.onlinePlayer && !p.controller.signal.aborted;
   const set=fields=>{if (live()) {Object.assign(p,fields);emit();}};
   const frame=document.createElement('iframe');
   const url=new URL(song.stream);
@@ -56,7 +57,6 @@ export function mountYouTube(p,host) {
   const manual=()=>{if (!p.problem) set({hint:'Нажми ▶ в плеере YouTube.',loading:false,playing:false});};
   const safePlay=()=>{
     if (!live() || p.problem || !ready || !visible || document.hidden || attempted) return;
-    if (host.closest('[data-morph]')) {clearTimeout(poll);poll=setTimeout(safePlay,100);return;}
     attempted=true;
     if (yt.autostart===false) return manual();
     try {api.playVideo();} catch {manual();}
@@ -68,6 +68,7 @@ export function mountYouTube(p,host) {
     safePlay();
   };
   document.addEventListener('visibilitychange',check);
+  window.addEventListener('pagehide',pause);
   if (typeof IntersectionObserver==='function') {
     observer=new IntersectionObserver(([entry])=>{visible=entry.intersectionRatio>0.5;check();},{threshold:[0,0.51,1]});
     observer.observe(frame);
@@ -109,15 +110,16 @@ export function mountYouTube(p,host) {
   yt.toggle=()=>{
     if (!live() || !ready || !api) {manual();return;}
     if (p.playing) pause();
-    else if (!document.hidden && visible) api.playVideo();
+    else if (!document.hidden && visible) { try { api.playVideo(); } catch { manual(); } }
   };
   const unmount=()=>{
     if (!alive) return;
     alive=false;
     observer?.disconnect();
     document.removeEventListener('visibilitychange',check);
+    window.removeEventListener('pagehide',pause);
     p.controller.signal.removeEventListener('abort',unmount);
-    clearTimeout(timer);clearTimeout(poll);
+    clearTimeout(timer);
     yt.autostart=p.playing || (!ready && !p.problem);
     try {yt.position=api?.getCurrentTime?.() || 0;} catch {}
     pause();
