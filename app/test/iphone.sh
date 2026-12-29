@@ -29,7 +29,7 @@ for _ in $(seq 1 220); do
     seen=$((seen+1)); line=$(sed -n "${seen}p" "$LOG"); echo "$line"
     case "$line" in
       SHOT*) shot "${line#SHOT }" ;;
-      HIDE) xcrun simctl launch "$ID" com.apple.Preferences >/dev/null; say "свернул"; sleep 25; shot 4-hidden; sleep 20
+      HIDE) xcrun simctl launch "$ID" com.apple.Preferences >/dev/null; say "свернул"; sleep 25; shot 4-hidden; sleep 75
         xcrun simctl launch "$ID" $APP >/dev/null; say "открыл снова" ;;
       BACK) break 3 ;;
     esac

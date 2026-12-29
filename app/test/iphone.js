@@ -52,7 +52,10 @@ function tone(hz, sec) {
   }
   const away = Math.round((Date.now() - from) / 1000), next = seen.find((x) => x[1] !== first && x[2] === 'играет');
   await log(`в фоне ${away} с, отметок ${seen.length}: ${JSON.stringify(seen.filter((_, i) => i % 4 === 0))}`);
-  await check('страница в фоне не засыпала', seen.length > away * 0.5, `${seen.length} из ${away}`);
+  // Таймеры в фоне WebKit замедляет, это нормально. Важно, чтобы не было долгих провалов и музыка шла без остановки.
+  const gap = Math.max(...seen.map((x, i) => (seen[i + 1]?.[0] ?? away) - x[0]));
+  await check('страница в фоне не засыпала', gap <= 10, `самый долгий провал ${gap} с`);
+  await check('музыка в фоне не останавливалась', seen.every((x) => x[2] === 'играет'), `треков ${new Set(seen.map((x) => x[1])).size}`);
   await check('в фоне включился следующий трек', !!next, `${first} → ${title()}`);
   await log('BACK');
 })();
