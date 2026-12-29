@@ -2,7 +2,7 @@
 # Проверка в симуляторе: iphone.sh App.app
 set -e
 shot() { # снимок в симуляторе иногда зависает навсегда, поэтому со сроком и запасным снимком всего экрана
-  perl -e 'alarm 25; exec @ARGV' xcrun simctl io "$ID" screenshot "shots/$1.png" 2>&1 | tail -1 || true
+  perl -e 'alarm 12; exec @ARGV' xcrun simctl io "$ID" screenshot "shots/$1.png" 2>&1 | tail -1 || true
   [ -s "shots/$1.png" ] || { say "снимок $1 не вышел, снимаю весь экран"; perl -e 'alarm 15; exec @ARGV' screencapture -x "shots/$1.png" || true; }
 }
 say() { echo "[$(date +%T)] $*"; }
@@ -21,7 +21,7 @@ LOG="$(xcrun simctl get_app_container "$ID" $APP data)/Documents/log.txt"
 xcrun simctl launch "$ID" $APP
 seen=0
 say "приложение запущено"
-for _ in $(seq 1 180); do
+for _ in $(seq 1 220); do
   sleep 1
   [ -f "$LOG" ] || continue
   total=$(wc -l < "$LOG")

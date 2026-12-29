@@ -11,12 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    # Mac с Xcode 27 у GitHub бывает занят часами, поэтому параллельно собираем и на обычном.
-    strategy:
-      fail-fast: false
-      matrix:
-        mac: [xcode-27, macos-26]
-    runs-on: ${{ matrix.mac }}
+    # Capacitor советует Xcode 27, но таких машин у GitHub часами нет. На Xcode 26 собирается и работает.
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:
@@ -47,8 +43,8 @@ jobs:
         run: |
           cp shots/* out/ || true
           cd out
-          git init -q -b app-build-ios-${{ matrix.mac }}
+          git init -q -b app-build-ios
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add . && git commit -qm "Сборка ${{ github.run_number }} из ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" app-build-ios-${{ matrix.mac }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" app-build-ios

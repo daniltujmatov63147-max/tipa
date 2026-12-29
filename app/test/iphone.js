@@ -24,14 +24,14 @@ function tone(hz, sec) {
   await log(`${navigator.userAgent} | secure ${isSecureContext} | subtle ${!!crypto.subtle} | rtc ${!!window.RTCPeerConnection} | locks ${!!navigator.locks} | wake ${!!navigator.wakeLock} | media ${!!navigator.mediaSession} | ${location.origin}`);
   const quota = await navigator.storage?.estimate?.();
   await log(`место ${Math.round((quota?.quota || 0) / 1e9)} ГБ`);
-  if (document.body.innerText.includes('3 трек')) { await check('после перезапуска музыка на месте', true); return; }
+  if (document.body.innerText.includes('8 трек')) { await check('после перезапуска музыка на месте', true); return; }
   await check('приложение открылось пустым, без «Установи»', document.body.innerText.includes('Загрузи свою музыку') && !document.querySelector('.install'));
   await log('SHOT 1-empty'); await sleep(4000);
   const input = document.querySelector('.scroll[data-on] input[type=file][multiple]'), d = new DataTransfer();
-  for (const hz of [220, 330, 440]) d.items.add(tone(hz, 25));
+  for (const hz of [220, 260, 300, 340, 380, 420, 460, 500]) d.items.add(tone(hz, 25));
   input.files = d.files;
   input.dispatchEvent(new Event('change', { bubbles: true }));
-  await check('файлы добавились', await until(() => document.body.innerText.includes('3 трек'), 40000));
+  await check('файлы добавились', await until(() => document.body.innerText.includes('8 трек'), 40000));
   await check('кнопка «По порядку»', click('По порядку'));
   const audio = await until(() => [...document.querySelectorAll('audio')].find((a) => !a.paused && a.currentTime > 0.5));
   await check('музыка играет', !!audio);
@@ -41,10 +41,10 @@ function tone(hz, sec) {
   await log('SHOT 3-player'); await sleep(4000);
   // Дальше приложение свернут снаружи, а мы каждую секунду отмечаем, что играет.
   await log('HIDE');
-  let title = navigator.mediaSession.metadata?.title;
-  const first = title;
-  await until(() => document.hidden, 60000);
-  const changed = await until(() => { title = navigator.mediaSession.metadata?.title; return document.hidden && title !== first && [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 1); }, 45000);
-  await check('в фоне включился следующий трек', !!changed, `${first} → ${title}`);
+  const title = () => navigator.mediaSession.metadata?.title, plays = () => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 1);
+  await check('приложение свернулось, музыка играет дальше', await until(() => document.hidden, 90000) && plays());
+  const first = title();
+  const changed = await until(() => document.hidden && title() !== first && plays(), 40000);
+  await check('в фоне включился следующий трек', !!changed, `${first} → ${title()}, скрыто ${document.hidden}`);
   await log('BACK');
 })();
