@@ -60,20 +60,21 @@ check('кнопка «По порядку»', await click(p, 'По порядк�
 const first = await until(() => { const s = session(); return s.playing && s; });
 check('музыка играет, телефон видит плеер', !!first, JSON.stringify(first));
 console.log(sh('dumpsys audio').split('\n').filter((l) => /AudioFocus|focus.*hollow|hollow.*focus/i.test(l)).slice(-6).join('\n'));
-await p.js(`document.querySelector('.mini-main').click()`);
+await p.js(`window.backs=0;document.addEventListener('backbutton',()=>window.backs++);document.querySelector('.mini-main').click()`);
+check('плеер открылся', await until(() => p.js(`!!document.querySelector('.sheet-wrap.shown')`)));
 await sleep(2500);
 shot('3-player');
 sh('input keyevent 4');
-await sleep(1500);
-check('«Назад» закрывает плеер', !(await p.js(`!!document.querySelector('.sheet-wrap.shown')`)));
+check('«Назад» закрывает плеер', await until(() => p.js(`!document.querySelector('.sheet-wrap.shown')`)), 'нажатий: '+await p.js('window.backs'));
 sh('cmd statusbar expand-notifications');
 await sleep(2500);
 shot('4-shade');
 sh('cmd statusbar collapse');
 
+const focus = () => sh('dumpsys window').match(/mCurrentFocus=.*/)?.[0] || '';
+await until(() => focus().includes(APP));
 sh('input keyevent 4');
-await sleep(1200);
-check('«Назад» сворачивает, музыка играет', session().playing && !/mResumedActivity.*hollow|topResumedActivity.*hollow/.test(sh('dumpsys activity activities')));
+check('«Назад» сворачивает, музыка играет', await until(() => !focus().includes(APP)) && session().playing, focus() + ' нажатий: ' + await p.js('window.backs'));
 sh('input keyevent 223');
 const before = session();
 const moved = await until(() => { const s = session(); return s.playing && s.title !== before.title && s; }, 60000);
