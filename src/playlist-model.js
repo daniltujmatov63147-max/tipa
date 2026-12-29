@@ -1,5 +1,5 @@
 import { norm, mainArtist } from './text.js';
-import { matchQuality, translit } from './catalog-tools.js';
+import { sameRecording, translit } from './catalog-tools.js';
 import { trackURL, PLAYLIST_LIMIT } from './playlist-input.js';
 import { appleLink } from './search-catalog.js';
 
@@ -123,9 +123,21 @@ export function localCopy(index,t) {
 }
 
 // При несовпадении версии или большой разнице в длине нужен ручной выбор.
+export function candidatesFor(rows,t) {
+  if (!norm(t.artist) || !norm(t.title)) return [];
+  const distance=r=>t.duration && r.duration ? Math.abs(t.duration-r.duration) : Infinity;
+  const seen=new Set();
+  return rows.filter(r=>r.download===true && r.kind==='full' && sameRecording(r,t))
+    .sort((a,b)=>distance(a)-distance(b))
+    .filter(r=>{
+      const key=r.stream || r.id || r;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
 export function bestCandidate(rows,t) {
-  if (!norm(t.artist) || !norm(t.title)) return null;
-  return closest(rows.filter(r=>r.download && r.kind==='full' && matchQuality(r,t)>=9),t);
+  return candidatesFor(rows,t)[0] || null;
 }
 
 export function albumOrder(list, prior, matches, tracks) {

@@ -1,4 +1,4 @@
-const VERSION = "d154b7da06", FILES = ["./","app.css","app.js","ghost-cover.webp","ghost-glow.webp","ghost.webp","hollow-180.png","hollow-192.png","hollow-512.png","manifest.webmanifest","mood-worker.js","unbounded-cyrillic.woff2","unbounded-latin.woff2"];
+const VERSION = "f514b4a8b0", FILES = ["./","app.css","app.js","ghost-cover.webp","ghost-glow.webp","ghost.webp","hollow-180.png","hollow-192.png","hollow-512.png","hollow-import.zip","manifest.webmanifest","mood-worker.js","unbounded-cyrillic.woff2","unbounded-latin.woff2"];
 // Приложение целиком лежит в кэше и открывается без интернета. FILES и VERSION подставляет build.mjs.
 const CACHE = `tipa-${VERSION}`;
 
@@ -14,7 +14,18 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  if (new URL(e.request.url).pathname.startsWith('/api/')) return;
   e.respondWith(caches.open(CACHE).then(async (c) => {
+    // Ключ сервера может измениться между запусками без новой сборки приложения.
+    if (e.request.mode==='navigate' && location.hostname==='127.0.0.1') {
+      try {
+        const response=await fetch('./',{cache:'no-cache'});
+        if (response.ok) {
+          await c.put('./',response.clone()).catch(()=>{});
+          return response;
+        }
+      } catch {}
+    }
     const hit = await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true });
     return hit || fetch(e.request);
   }));

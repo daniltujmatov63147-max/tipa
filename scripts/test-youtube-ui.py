@@ -12,11 +12,11 @@ sdk="""window.YT={Player:class {
   constructor(node,{events}) {
     this.events=events;
     this.el=node;
-    window.widget=this;
+    window.widget=this; this.pauses=0; this.plays=0;
     setTimeout(()=>events.onReady({target:this}),10);
   }
-  playVideo(){this.events.onStateChange({data:1});}
-  pauseVideo(){this.events.onStateChange({data:2});}
+  playVideo(){this.plays++;this.events.onStateChange({data:1});}
+  pauseVideo(){this.pauses++;this.events.onStateChange({data:2});}
   getCurrentTime(){return 15;}
   destroy(){this.el.remove();}
 }};
@@ -98,7 +98,7 @@ def test(browser,width):
     stage=page.locator('.yt-now .yt-stage iframe')
     expect(stage).to_be_visible()
     page.wait_for_function('window.widget && !document.querySelector(".yt-now").closest("[data-morph]")')
-    expect(page.locator('.yt-now .why')).to_contain_text('сворачивании')
+    expect(page.locator('.yt-now .why')).to_contain_text('Сверни плеер')
     assert stage.bounding_box()['height']>=200 and stage.bounding_box()['width']>=200
     assert stage.get_attribute('src').startswith('https://www.youtube-nocookie.com/embed/exampleId00?')
     assert page.locator('audio[src*="youtube"]').count()==0
@@ -110,11 +110,75 @@ def test(browser,width):
     expect(page.locator('.yt-now .why')).to_contain_text('Автор запретил')
     page.locator('.yt-now [aria-label=Предыдущий]').click()
     expect(page.locator('.yt-now h2')).to_have_text('Белый город')
+    page.wait_for_function('window.widget.el.src.includes("exampleId00") && window.widget.plays===1')
+    page.evaluate('window.started=window.widget')
+    def uninterrupted():
+        assert page.evaluate('window.widget===started && started.el.isConnected && started.pauses===0 && started.plays===1')
+        expect(stage).to_have_count(1)
+        assert stage.evaluate("""f=>{
+          const b=f.getBoundingClientRect();
+          return b.width>=200 && b.height>=200 && b.x>=0 && b.y>=0 &&
+            b.right<=innerWidth+1 && b.bottom<=innerHeight+1 &&
+            [[4,4],[b.width-4,4],[4,b.height-4],[b.width-4,b.height-4]].every(
+              ([x,y])=>document.elementFromPoint(b.x+x,b.y+y)===f);
+        }"""),stage.bounding_box()
+    page.locator('.yt-now [aria-label=Очередь]').click()
+    expect(page.locator('.yt-tracks li')).to_have_count(2)
+    uninterrupted()
+    page.get_by_text('К плееру',exact=True).click()
     page.locator('.yt-now [aria-label=Свернуть]').click()
-    expect(stage).to_have_count(0)
-    page.locator('.mini-main').click()
-    expect(stage).to_be_visible()
-    page.locator('.yt-now [aria-label="Остановить и закрыть плеер"]').click()
+    mini=page.locator('.yt-docked')
+    expect(mini.get_by_label('Пауза',exact=True)).to_be_visible()
+    layout()
+    shot('mini')
+    uninterrupted()
+    page.get_by_text('К жанрам',exact=True).click()
+    expect(page.locator('.genre-choices')).to_be_visible()
+    uninterrupted()
+    shot('genres')
+    page.locator('nav [data-tab=library]').click()
+    expect(page.locator('.scroll[data-on] main[data-tab=library]')).to_be_visible()
+    uninterrupted()
+    page.locator('.scroll[data-on] [aria-label="Найти музыку в сети"]').click()
+    expect(box).to_be_visible()
+    uninterrupted()
+    if width==390:
+        for w,h in [(812,375),(568,320),(320,568),(900,700),(1024,768)]:
+            page.set_viewport_size({'width':w,'height':h})
+            page.wait_for_timeout(300)
+            layout()
+            shot('view-'+str(w))
+            uninterrupted()
+            assert page.locator('.scroll[data-on]').bounding_box()['height']>=240
+            assert page.locator('nav [data-tab=settings]').evaluate('''n=>{
+              const b=n.getBoundingClientRect();
+              return n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+            }'''),(w,h)
+        page.set_viewport_size({'width':width,'height':844})
+        page.wait_for_timeout(300)
+        uninterrupted()
+    mini.locator('.yt-expand').click()
+    expect(page.locator('.yt-now h2')).to_have_text('Белый город')
+    uninterrupted()
+    page.keyboard.press('Escape')
+    expect(mini).to_be_visible()
+    uninterrupted()
+    mini.get_by_label('Пауза',exact=True).click()
+    expect(mini.get_by_label('Играть',exact=True)).to_be_visible()
+    mini.locator('.yt-expand').click()
+    expect(page.locator('.yt-now .why')).to_contain_text('Пауза')
+    page.locator('.yt-now [aria-label=Свернуть]').click()
+    assert page.evaluate('window.widget===started && started.pauses===1 && started.plays===1')
+    mini.get_by_label('Играть',exact=True).click()
+    expect(mini.get_by_label('Пауза',exact=True)).to_be_visible()
+    page.evaluate('window.widget.events.onStateChange({data:0})')
+    expect(mini.locator('.yt-caption b')).to_have_text('Второй пример')
+    page.wait_for_function('widget.el.src.includes("exampleId01") && widget.plays===1')
+    page.evaluate("""Object.defineProperty(document,'hidden',{value:true,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'))""")
+    expect(mini.get_by_label('Играть',exact=True)).to_be_visible()
+    page.evaluate("""delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))""")
+    mini.locator('[aria-label="Остановить и закрыть плеер"]').click()
     expect(stage).to_have_count(0)
     find('лимит')
     expect(page.locator('.yt-info-box')).to_contain_text('Лимит поиска YouTube')
@@ -134,7 +198,7 @@ def test(browser,width):
     assert all(not any(s in url for s in ['itunes.apple.com',token,'PLExample1234','si=private']) for url in requests)
     assert not errors,errors
     ctx.close()
-    print('OK',width,'settings, search priority, queue, blocked, close, quota, saved, direct')
+    print('OK',width,'search, uninterrupted mini player, navigation, queue, pause, visibility, close, quota, saved, direct')
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or which('chromium'),args=['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'])

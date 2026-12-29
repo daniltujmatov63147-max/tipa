@@ -10,11 +10,12 @@ import { refreshFeed } from './feed.js';
 import { BANDS, PRESETS, MAX_DB, MAX_SECONDS } from './eq.js';
 import { norm, time } from './text.js';
 import { followed } from './news.js';
-import { artistId, artistGroups, countText, playsOf } from './catalog-tools.js';
+import { downloadable } from './search-core.js';
+import { fileTarget, artistId, artistGroups, countText, playsOf } from './catalog-tools.js';
 import { ArtistFace, ArtistCards, SortMenu, orderFor, ordered, JamendoAccess } from './catalog-ui.jsx';
 import { web } from './web-player.js';
 import { YouTubeAccess } from './youtube-ui.jsx';
-import { WebCover, WebNow, WebQueue, AppleAccess } from './web-ui.jsx';
+import { WebCover, WebNow, WebQueue, YouTubeNow, AppleAccess } from './web-ui.jsx';
 import { stepIndex } from './online-plan.js';
 import { OnlineVisual } from './online-visual.jsx';
 import { mainArtist } from './text.js';
@@ -38,7 +39,7 @@ import * as I from './icons.jsx';
 import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
 import { TransferTab } from './transfer-ui.jsx';
 import { T, showSaved, reset, openLink, resumeSpotify, listenToHelper } from './transfer-state.js';
-import { nameFor, search, results, savedOnline } from './discovery.js';
+import { nameFor, search, results, savedOnline, resetSearch, hasSearch } from './discovery.js';
 
 const { tracksWord } = A;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -259,9 +260,14 @@ const onSearch = () => route().page?.type === 'search';
 function findMusic(query, filter, shorter, wanted) {
   if (!onSearch()) openPage({ type: 'search' });
   if (query?.trim()) search(query, filter, shorter, wanted);
+  else resetSearch();
   pageBox()?.scrollTo(0, 0);
 }
-const findFile = t => findMusic(nameFor(t), 'files', t.title, t);
+const findFile = track => {
+  const t=fileTarget(track);
+  if (downloadable(track)) t.exclude=track.stream;
+  findMusic(nameFor(t), 'files', t.title, t);
+};
 const openArtist = name => openPage({type:'profile', id:norm(mainArtist(name)), name:mainArtist(name)});
 function openOnline() {
   setLib({ seg: 'online', q: '' });
@@ -374,7 +380,7 @@ function Profile({ page }) {
 function Page({ page }) {
   const all = library();
   if (page.type === 'profile') return <Profile page={page} />;
-  if (page.type === 'search') return <><BackBar /><SearchTab onTransfer={link=>openTransfer(null,link)} localList={list => <TrackList tracks={list} title="На устройстве" />} onArtist={openArtist} onFiles={findFile} onSaved={openOnline} /></>;
+  if (page.type === 'search') return <><BackBar back={hasSearch() ? ()=>findMusic() : goBack} /><SearchTab onTransfer={link=>openTransfer(null,link)} localList={list => <TrackList tracks={list} title="На устройстве" />} onArtist={openArtist} onFiles={findFile} onSaved={openOnline} /></>;
   let title, tracks, cover, sub, menu, mine;
   if (page.type === 'mine') {
     mine = S.albums.find((a) => a.id === page.id);
@@ -401,7 +407,7 @@ function Page({ page }) {
     </>
   );
 }
-const BackBar = ({ children }) => <div class="backbar"><button class="icon" aria-label="Назад" onClick={goBack}><I.Back /></button>{children}</div>;
+const BackBar = ({ children, back=goBack }) => <div class="backbar"><button class="icon" aria-label="Назад" onClick={back}><I.Back /></button>{children}</div>;
 
 /* ---------- Настройки ---------- */
 
@@ -499,7 +505,7 @@ function Mini() {
   useTick();
   const p=web(), t=p?.track || current();
   const g = useRef(null);
-  if (!t || S.onlinePlayer && !p) return null;
+  if (!t || p?.youtube || S.onlinePlayer && !p) return null;
   const duration=p ? p.duration : S.duration, at=p ? p.audio?.currentTime||0 : S.position;
   // Плеер вытягивается из плашки пальцем вверх.
   const down = (e) => { if (!e.target.closest('input')) g.current = { y: e.clientY, x: e.clientX, id: e.pointerId, on: false, track: tracker() }; };
@@ -574,7 +580,7 @@ function Bar({ tab, wide, pages, children }) {
     // Плашка сжимается ровно настолько, насколько пролистали, а когда палец отпустили, доезжает сама.
     const scroll = (e) => {
       const p = e.target;
-      if (WIDE.matches || p.dataset?.on === undefined || !p.classList.contains('scroll')) return;
+      if (WIDE.matches || web()?.youtube || p.dataset?.on === undefined || !p.classList.contains('scroll')) return;
       const y = Math.max(0, Math.min(p.scrollTop, p.scrollHeight - p.clientHeight)), d = p === from ? y - last : 0;
       from = p; last = y;
       if (!d || Math.abs(d) > 400) return;
@@ -605,7 +611,7 @@ function Bar({ tab, wide, pages, children }) {
       node.removeEventListener('touchend', up); node.removeEventListener('touchcancel', up);
     };
   }, []);
-  useEffect(() => { api.current.to(0); }, [tab, wide]);
+  useEffect(() => { api.current.to(0); }, [tab, wide, !!web()?.youtube]);
   return (
     <div class={`bar glass ${small ? 'small' : ''}`} ref={box}>
       <div class="bar-in" ref={inner} inert={small}>
@@ -761,7 +767,7 @@ function TrackMenu({ m }) {
       <div class="menu-head"><TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
       <div class="menu">
         {t.artist && <button onClick={act(()=>openArtist(t.artist))}>Карточка артиста</button>}
-        {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/|www\.loc\.gov\/item\/|github\.com\/0lhi\/FreePD\/blob\/|openverse\.org\/audio\/|www\.jamendo\.com\/track\/)/.test(t.sourcePage) &&
+        {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/|www\.loc\.gov\/item\/|github\.com\/0lhi\/FreePD\/blob\/|openverse\.org\/audio\/|www\.jamendo\.com\/track\/|ccmixter\.org\/files\/|incompetech\.com\/music\/royalty-free\/|musiclibrary\.allmyfriendsaresynths\.com\/)/.test(t.sourcePage) &&
           <a class="source-credit" href={t.sourcePage} target="_blank" rel="noopener noreferrer">{t.sourceArtist || 'Источник записи'} · {t.license}<I.External size={16} /></a>}
         {t.onlineId && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) &&
           <a class="source-credit" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">Лицензия {t.license}<I.External size={16} /></a>}
@@ -919,6 +925,9 @@ function Shell({ last }) {
     if (r.page && id === r.tab) go({ tab: id });
   };
   const p=web();
+  const yt=!!p?.youtube;
+  const ytCovered=yt && !!(ui.menu || ui.albumMenu || ui.pair || ui.fill || ui.pick || ui.edit || ui.name || ui.queue || ui.eq || ui.mood);
+  const find=(t,files)=>files ? findFile(t) : findMusic(nameFor(t));
   const nav = <Nav tab={r.tab} onTab={onTab} api={drop} />;
   // Соседняя вкладка нарисована, только пока она видна на экране.
   const seen = r.page ? [] : S.tabs.filter((id) => id === r.tab || id === pager.side);
@@ -926,25 +935,26 @@ function Shell({ last }) {
   return (
     <>
       {/* Листается только .scroll, а нижняя панель лежит рядом: если закрепить её поверх прокрутки страницы, на iPhone она уезжает. */}
-      <div class="screen">
-      <div class="pages" ref={pages}>
+      <div class="screen" data-yt-mini={yt && !p.expanded?'':undefined}>
+      <div class="pages" ref={pages} inert={yt && p.expanded}>
         {r.page && <Panel key={keyOf(r)} id={keyOf(r)} on tab="page"><Page key={r.page.id} page={r.page} /></Panel>}
         {seen.map((id) => <Panel key={id} id={id} on={id === r.tab} tab={id}>
           {id === 'listen' ? <Listen /> : id === 'library' ? <LibraryTab /> : id === 'transfer' ? <TransferTab onList={openTransfer} onFiles={findFile} onSaved={openOnline}/> : id === 'news' ? <NewsTab on={id === r.tab} onFind={findMusic} /> : <Settings />}</Panel>)}
       </div>
-      <div class="dock">
+      <div class="dock" inert={yt && p.expanded}>
         {wide && nav}
         {S.update && !S.playlistBusy && <button class="glass update" onClick={applyUpdate}><span>Вышла новая версия</span><b>Обновить</b></button>}
         <Transfer />
         <OnlinePlayer onFiles={findFile} />
         <Bar tab={r.tab} wide={wide} pages={pages}>{!wide && nav}</Bar>
       </div>
+      {yt && <YouTubeNow p={p} expand={expand} covered={ytCovered} find={find} PlayButton={PlayButton}/>}
       </div>
-      <Sheet open={p ? p.expanded : ui.now && !!current()} onClose={()=>expand(false)} title="Сейчас играет" full>
-        {p ? <WebNow p={p} covered={!!ui.queue} collapse={()=>expand(false)} queue={()=>show({queue:true})}
-          find={(t,files)=>files ? findFile(t) : findMusic(nameFor(t))}
+      {!yt && <Sheet open={p ? p.expanded : ui.now && !!current()} onClose={()=>expand(false)} title="Сейчас играет" full>
+        {p ? <WebNow p={p} collapse={()=>expand(false)} queue={()=>show({queue:true})}
+          find={find}
           settings={openMusicSettings} artist={openArtist} PlayButton={PlayButton} Scrubber={Scrubber} Volume={Volume} showVolume={!PHONE || player.LIVE_VOLUME} /> : <Now/>}
-      </Sheet>
+      </Sheet>}
       <Sheet open={ui.queue} onClose={() => show({ queue: false })} title="Очередь"><div class="sheet-body" data-scroll>
         {p ? <WebQueue p={p} hide={()=>show({queue:false})}/> : <QueueView/>}
       </div></Sheet>

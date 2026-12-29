@@ -8,6 +8,7 @@ export function watchUpdates() {
   const sw = navigator.serviceWorker, updating = !!sw?.controller;
   if (!sw) return;
   sw.register('sw.js').then((r) => {
+    if (!r?.update) return;
     const look = () => r.update().catch(() => {});
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     setInterval(look, 30 * 60e3); // на компьютере вкладка бывает открыта весь день

@@ -208,9 +208,9 @@ async function resolve(p) {
   if (direct && t.source==='youtube') {
     // Только штатный видимый плеер YouTube. URL виджета не передаётся в Audio.
     p.youtube={position:0, autostart:true, ended:()=>{
-      if (!live(p) || !p.expanded || document.hidden) return;
+      if (!live(p) || document.hidden) return;
       const i=stepIndex(s,1,true);
-      if (i>=0) change(s,i,true,1);
+      if (i>=0) change(s,i,p.expanded,1);
     }};
     p.loading=false;
     emit();
@@ -259,12 +259,8 @@ function change(s,i,expanded,automatic=0) {
     close:()=>stop(p),
     toggle:()=>{
       if (!live(p)) return;
-      if (p.problem) return change(s,s.index,true);
-      if (p.youtube) {
-        if (!p.expanded) {p.youtube.autostart=true;p.expanded=true;emit();}
-        else p.youtube.toggle?.();
-        return;
-      }
+      if (p.problem) return change(s,s.index,p.youtube?p.expanded:true);
+      if (p.youtube) return p.youtube.toggle?.();
       if (!p.audio) return;
       p.automatic=0;
       if (p.playing || !p.audio.paused) { p.attempt++;p.audio.pause();p.playing=p.loading=false;emit(); }
@@ -297,11 +293,8 @@ export function playOnline(t,items=[t],title='Онлайн',playlist=false) {
   if (!t || (!validTrack(t) && !['lookup','device'].includes(t.kind))) return;
   if (activeTrack(t) && web().session.title===title && (!playlist || t.key===web().requested.key)) {
     const p=web();
-    if (p.youtube && !p.expanded) p.toggle();
-    else {
-      p.expanded=true;
-      if (!p.playing && !p.loading) p.toggle();
-    }
+    p.expanded=true;
+    if (!p.playing && !p.loading) p.toggle();
     emit();return;
   }
   S.onlinePlayer?.close();

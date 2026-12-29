@@ -2,7 +2,8 @@ import { S, emit, library, toast, saveAlbum, subscribe } from './store.js';
 import { T, patch, selected } from './transfer-state.js';
 import { createSearch, FILES, available, fingerprint, heardSeconds } from './search-core.js';
 import { listen, savedHere, download } from './discovery.js';
-import { bestCandidate, indexLocal, localCopy, queryFor, fileKey, albumOrder } from './playlist-model.js';
+import { fileTarget, otherQueries } from './catalog-tools.js';
+import { candidatesFor, indexLocal, localCopy, queryFor, fileKey, albumOrder } from './playlist-model.js';
 
 const wait = ms=>new Promise(r=>setTimeout(r,ms));
 let job;
@@ -21,30 +22,37 @@ export function skipBatch() {
   job.abort?.abort();
 }
 
-async function resolveRecording(b,t) {
-  if (!t.artist || !navigator.onLine) return null;
-  const keys=FILES.filter(k=>available(k) && !b.blocked.has(k));
-  if (!keys.length) return null;
-  const search=createSearch(undefined,9500);
-  const hits=[];
-  const lookup = async (term,sources)=>{
-    if (!term || b.skip || b.stopped) return;
-    await search(term,sources,(k,{tracks,error})=>{
+// Если все подходящие ссылки оказались недоступны, продолжаем с более
+// коротким запросом. Один и тот же адрес не проигрываем повторно.
+async function* recordings(b,t) {
+  const search=createSearch(undefined,9500), seen=new Set();
+  const first=queryFor(t);
+  const terms=[first,...otherQueries(first,t.title)].slice(0,3);
+  const failed=new Set();
+  for (const term of terms) {
+    const keys=FILES.filter(k=>available(k) && !b.blocked.has(k) && !failed.has(k));
+    if (!keys.length || b.stopped || b.skip || !navigator.onLine) return;
+    if (term!==first) await wait(400);
+    if (b.stopped || b.skip) return;
+    b.stage='find';
+    emit();
+    const hits=[];
+    await search(term,keys,(k,{tracks,error})=>{
       if (error) {
+        failed.add(k);
         b.errors.set(k,(b.errors.get(k)||0)+1);
         if (b.errors.get(k)>=2) b.blocked.add(k);
-      }
+      } else b.errors.delete(k);
       hits.push(...tracks);
     },b.abort.signal);
-  };
-  await lookup(queryFor(t),keys);
-  let file=bestCandidate(hits,t);
-  if (!file && !b.skip && !b.stopped && t.title.length>=3) {
-    await wait(400);
-    await lookup(t.title.slice(0,160),keys.filter(k=>!b.errors.has(k)));
-    file=bestCandidate(hits,t);
+    for (const file of candidatesFor(hits,t)) {
+      if (b.skip || b.stopped || seen.size>=4) return;
+      if (seen.has(file.stream)) continue;
+      seen.add(file.stream);
+      yield file;
+    }
+    if (seen.size>=4) return;
   }
-  return file;
 }
 
 // Перед каждой записью проигрываем тот же файл, который будет импортирован.
@@ -70,6 +78,12 @@ async function preview(b,file) {
       return true;
     }
     if (a.ended) return false;
+    // Если браузер ждёт жеста или пользователь нажал паузу, не меняем запись.
+    if (!a.readyState && a.networkState===a.NETWORK_LOADING) {
+      if (++stalled>=160) return false;
+      await wait(160);
+      continue;
+    }
     stalled = a.paused || a.muted || a.volume===0 || heard>prev ? 0 : stalled+1;
     if (stalled>=160) return false;
     prev=heard;
@@ -114,42 +128,50 @@ export async function downloadSelected() {
     for (const t of tracks) {
       if (b.done && b.done%50===0) await wait(16);
       if (b.stopped) break;
-      Object.assign(b,{stage:'find',track:t,abort:new AbortController(),skip:false,left:7});
+      Object.assign(b,{stage:'find',track:t,abort:new AbortController(),skip:false,left:7,attempt:0,source:''});
       emit();
-      const identity=fileKey(t)+'\n'+(t.duration||0);
-      const old=copies.get(identity)||localCopy(local,t);
+      const target=fileTarget(t);
+      const identity=fileKey(target)+'\n'+(target.duration||0);
+      const old=copies.get(identity)||localCopy(local,target);
       if (old && S.tracks.has(old.id)) { ids.set(t.key,old.id);finish(b,t,'exists');continue; }
-      if (!t.artist || misses.has(identity)) { finish(b,t,'manual');continue; }
+      if (!target.artist || misses.has(identity)) { finish(b,t,'manual');continue; }
       if (!navigator.onLine) { b.stopped=true;break; }
       try {
-        const file=await resolveRecording(b,t);
-        if (b.stopped) break;
-        if (b.skip) { finish(b,t,'skip');continue; }
-        if (!file) {
+        let copy, state='manual';
+        for await (const file of recordings(b,target)) {
+          if (b.stopped || b.skip) break;
+          copy=savedHere(file);
+          if (copy) { state='exists';break; }
+          state='error';
+          b.attempt++;
+          b.source=file.source;
+          b.left=7;
+          try {
+            if (!await preview(b,file) || b.stopped || b.skip) continue;
+            b.stage='write';
+            emit();
+            await download(b.player);
+            copy=savedHere(file);
+            if (copy) { state='saved';break; }
+            if (b.player.saveCancelled) { b.stopped=true;break; }
+            if (['full','busy'].includes(b.player.saveFailure)) {
+              b.stopped=true;
+              patch({error:b.player.saveError});
+              break;
+            }
+          } finally { release(b); }
+        }
+        if (copy) {
+          ids.set(t.key,copy.id);
+          copies.set(identity,copy);
+        } else if (b.stopped) break;
+        else if (b.skip) state='skip';
+        else if (state==='manual') {
           misses.add(identity);
-          finish(b,t,b.blocked.size===FILES.filter(available).length ? 'error' : 'manual');
-          if (b.blocked.size===FILES.filter(available).length) { b.stopped=true;break; }
-          await wait(600);
-          continue;
+          if (b.blocked.size===FILES.filter(available).length) { state='error';b.stopped=true; }
+          else await wait(350);
         }
-        let copy=savedHere(file);
-        if (copy) { ids.set(t.key,copy.id);copies.set(identity,copy);finish(b,t,'exists');continue; }
-        if (!await preview(b,file)) {
-          if (b.stopped) break;
-          finish(b,t,b.skip?'skip':'error');continue;
-        }
-        if (b.stopped || b.skip) break;
-        b.stage='write';
-        emit();
-        await download(b.player);
-        copy=savedHere(file);
-        if (!copy) {
-          if (b.player.saveError?.includes('места')) { b.stopped=true;patch({error:b.player.saveError}); }
-          finish(b,t,'error');continue;
-        }
-        ids.set(t.key,copy.id);
-        copies.set(identity,copy);
-        finish(b,t,'saved');
+        finish(b,t,state);
       } catch { if (!b.stopped) finish(b,t,'error'); }
       finally { release(b); }
     }
