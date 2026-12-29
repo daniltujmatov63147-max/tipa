@@ -79,7 +79,7 @@ def run(browser):
     page.locator('.yt-row .file-lookup').click()
     expect(box).to_have_value('Север Маяк')
     page.locator('.file-catalogs summary').click()
-    expect(page.locator('.file-catalogs li')).to_have_count(14)
+    expect(page.locator('.file-catalogs li')).to_have_count(15)
     expect(page.locator('.catalog-row')).to_have_count(3)
     expect(page.locator('.catalog-row').first).to_contain_text('Совпадение')
     assert not calls
@@ -141,7 +141,7 @@ def run(browser):
       return state;
     }""",entries[0]['id'])
     assert info==[40,True] and len(calls)==count and not errors,(info,calls,errors)
-    print('OK · metadata only, 14 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
+    print('OK · metadata only, 15 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
     context.close()
 
 def run_genre(browser):
@@ -328,9 +328,87 @@ def run_audius(browser):
     context.close()
 
 
+def run_artists(browser):
+    context=browser.new_context(viewport={'width':360,'height':800},locale='ru-RU',service_workers='block')
+    media=[]
+    def intercept(route):
+        req=route.request
+        u=urlparse(req.url)
+        if req.url.startswith(base):return handle(route)
+        if u.hostname in ('www.quoteunquoterecords.com','static.wixstatic.com','promodj.com') and u.path.endswith('.mp3'):
+            media.append((u.hostname,req.resource_type))
+            if u.hostname=='promodj.com':
+                return route.fulfill(status=403,headers=cors)
+            return route.fulfill(content_type='audio/wav',body=make_fixture(2),headers=cors)
+        # Не выходить в сеть. Непроверенная ссылка не должна стать источником звука.
+        assert req.resource_type!='media',req.url
+        handle(route)
+    context.route('**/*',intercept)
+    context.route_web_socket('**/*',lambda ws:ws.close())
+    page=context.new_page()
+    errors=[]
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.set_default_timeout(8500)
+    page.add_init_script("""if(window===top && !sessionStorage.artists){
+      history.replaceState({route:{tab:'listen',page:{type:'search'}}},'');sessionStorage.artists='yes';}""")
+    page.goto(base)
+    box=page.get_by_label('Поиск музыки')
+    for q,title,note in [('Roar Christmas Kids','Christmas Kids','Целиком'),('TheFatRat Unity','Unity','Скачать бесплатно')]:
+        box.fill(q)
+        box.press('Enter')
+        row=page.locator('.catalog-row').filter(has=page.get_by_text(title,exact=True))
+        expect(row.first).to_contain_text(note)
+        expect(row.first).to_be_in_viewport()
+        if os.getenv('SHOTS') and title=='Unity':
+            page.screenshot(path=str(Path(os.getenv('SHOTS'))/'search-artists.png'))
+    box.fill('DJ Грув Счастье есть 2008')
+    box.press('Enter')
+    expect(page.locator('.artist-release')).to_have_attribute('href','https://promodj.com/djgroove/tracks/341057/DJ_Gruv_Schaste_Est_2008')
+    box.fill('Каста — Созвон')
+    box.press('Enter')
+    expect(page.locator('.artist-release')).to_have_attribute('href','https://kasta.world/release/novinki/')
+    assert not media and not stored(page)
+    page.goto(base)
+    page.locator('nav [data-tab=listen]').click()
+    page.locator('.scroll[data-on]').get_by_text('Перенести плейлист').first.click()
+    page.get_by_text('Вставить список песен',exact=True).click()
+    page.get_by_label('Список песен',exact=True).fill('TheFatRat — Unity\nRoar — Christmas Kids\nDJ Грув — Счастье есть 2008\nКаста — Созвон\nКаста — Созвон (Remix)')
+    page.get_by_text('Разобрать список',exact=True).click()
+    rows=page.locator('.pl-song')
+    expect(rows).to_have_count(5)
+    expect(rows.nth(0)).to_contain_text('MP3 · TheFatRat')
+    expect(rows.nth(1).locator('.pl-artist-link')).to_have_attribute('href','https://www.quoteunquoterecords.com/qur044.htm')
+    expect(rows.nth(3).locator('.pl-artist-link')).to_have_attribute('href','https://kasta.world/release/novinki/')
+    expect(rows.nth(4).locator('.pl-artist-link')).to_have_count(0)
+    if os.getenv('SHOTS'):
+        page.screenshot(path=str(Path(os.getenv('SHOTS'))/'transfer-before.png'))
+    page.get_by_text('Скачать разрешённые',exact=True).click()
+    status=page.locator('.pl-progress')
+    expect(status).to_contain_text('Прослушиваю запись')
+    assert not stored(page)
+    expect(status).to_contain_text('Проверил 5 треков',timeout=30000)
+    expect(status).to_contain_text('Скачано · 1')
+    expect(status).to_contain_text('Скачать у исполнителя · 3')
+    expect(rows.nth(2).locator('.pl-artist-link')).to_have_attribute('href','https://promodj.com/djgroove/tracks/341057/DJ_Gruv_Schaste_Est_2008')
+    expect(rows.nth(4)).to_contain_text('Нет файла')
+    entries=stored(page)
+    assert {r['title'] for r in entries}=={'Unity'},entries
+    assert all(r['sourcePage'].startswith(('https://www.thefatrat.com/release/','https://www.quoteunquoterecords.com/')) for r in entries)
+    assert [k for k,kind in media if kind=='fetch']==['static.wixstatic.com'],media
+    assert not errors,errors
+    page.set_viewport_size({'width':320,'height':800})
+    rows.last.scroll_into_view_if_needed()
+    assert rows.evaluate_all('(rows)=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)')
+    if os.getenv('SHOTS'):
+        page.screenshot(path=str(Path(os.getenv('SHOTS'))/'transfer-after.png'))
+    print('OK · artist MP3s, preview, free releases, blocked source, no misleading success, wrong versions excluded')
+    context.close()
+
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or which('chromium'),
         args=['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND','--autoplay-policy=no-user-gesture-required'])
+    run_artists(browser)
     run_audius(browser)
     run_personal(browser)
     run(browser)

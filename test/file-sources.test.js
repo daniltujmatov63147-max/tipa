@@ -38,11 +38,11 @@ test('Запасные файлы сортируются по хронометр
 
 test('Четыре новых каталога включены без ключа, у карточек проверяется лицензия и предпрослушивание',async t=>{
   const sources=['incompetech','ccmixter','amfas','netlabels'];
-  for (const k of sources) assert.ok(FILES.includes(k) && available(k)===(k!=='ccmixter'));
+  for (const k of sources) assert.ok(FILES.includes(k) && available(k)===(!['ccmixter','promodj'].includes(k)));
   // Сайты, которые не отдают файл странице, не участвуют в скачивании.
-  for (const k of ['ccmixter','incompetech','zenapolae','soundhelix']) assert.ok(!givesFiles(k) && !savable({source:k}));
+  for (const k of ['ccmixter','incompetech','zenapolae','soundhelix','quoteunquote','promodj']) assert.ok(!givesFiles(k) && !savable({source:k}));
   for (const k of ['amfas','netlabels','openalbums','blocsonic','dustedwax','audiusfiles','communityaudio','enough','archive']) assert.ok(givesFiles(k),k);
-  assert.equal(FILES.filter(k=>k!=='jamendo').length,19);
+  assert.equal(FILES.filter(k=>k!=='jamendo').length,22);
   assert.ok(!FILES.some(k=>['youtube','audius','apple'].includes(k)));
   const prev=Object.getOwnPropertyDescriptor(globalThis,'window');
   Object.defineProperty(globalThis,'window',{value:{},configurable:true});

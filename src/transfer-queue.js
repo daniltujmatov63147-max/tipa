@@ -1,8 +1,9 @@
 import { S, emit, library, toast, saveAlbum, saveKv, updateTrack } from './store.js';
 import { T, patch, selected } from './transfer-state.js';
-import { fingerprint, heardSeconds } from './search-core.js';
+import { artistSources, fingerprint, heardSeconds } from './search-core.js';
 import { listen, savedHere, download } from './discovery.js';
 import { findRecordings, transferSources, resolveTransferSong } from './transfer-sources.js';
+import { releaseFor } from './release-pages.js';
 import { fileTarget } from './catalog-tools.js';
 import { indexLocal, localCopy, songId, fileKey, albumOrder } from './playlist-model.js';
 import { addFiles } from './actions.js';
@@ -82,6 +83,7 @@ function release(b) {
   b.player=null;
 }
 function finish(b,t,state) {
+  if (['manual','unavailable','error'].includes(state) && (b.pages.has(t.key) || releaseFor(t))) state='artist';
   b.status.set(t.key,state);
   b.done++;
   if (state==='saved') b.saved++;
@@ -95,7 +97,7 @@ export async function downloadSelected(only) {
   if (S.importing || S.transfer) return toast('Дождись завершения текущей загрузки.');
   if (!navigator.onLine && !T.personal?.size) return patch({error:'Для поиска доступных файлов нужна сеть.'});
   const sources=transferSources(), health=new Map(), from=[...sources.indexed,...sources.remote].join();
-  const b=job={total:tracks.length,done:0,saved:0,exists:0,stage:'find',status:new Map(),issues:new Set(),
+  const b=job={total:tracks.length,done:0,saved:0,exists:0,stage:'find',status:new Map(),pages:new Map(),issues:new Set(),
     count:sources.indexed.length+sources.remote.length,rests:0,left:7};
   const ids=new Map(), copies=new Map(), misses=new Set(), found=new Map();
   // Уже проверенные за месяц песни заново не ищем, если рядом есть непроверенные.
@@ -178,6 +180,11 @@ export async function downloadSelected(only) {
           if (b.stopped || b.skip) break;
           state='error';
           Object.assign(b,{attempt:b.attempt+1,source:file.source,left:7});
+          // Запоминаем только проверенную страницу автора или лейбла. Если сеть не даст
+          // загрузить MP3, останется переход к кнопке автора.
+          if (Object.hasOwn(artistSources,file.source) && artistSources[file.source].valid(file)) {
+            b.pages.set(t.key,{page:file.page,source:file.source});
+          }
           try {
             if (!await preview(b,file) || b.stopped || b.skip) continue;
             b.stage='write';
@@ -214,7 +221,7 @@ export async function downloadSelected(only) {
       }
     } catch { patch({error:'Файлы остались в «Треках». Не удалось собрать альбом.'}); }
     const none=new Set([...past].filter(k=>!ids.has(k)));
-    for (const t of tracks) b.status.get(t.key)==='manual' ? none.add(t.key) : ids.has(t.key) && none.delete(t.key);
+    for (const t of tracks) b.status.get(t.key)==='manual' || (b.status.get(t.key)==='artist' && !b.pages.has(t.key)) ? none.add(t.key) : ids.has(t.key) && none.delete(t.key);
     S.checked={...S.checked,[list.id]:{at:Date.now(),from,none:[...none]}};
     saveKv('checked');
     const failed=tracks.filter(t=>!['saved','exists'].includes(b.status.get(t.key)));

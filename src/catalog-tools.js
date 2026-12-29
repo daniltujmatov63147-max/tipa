@@ -153,7 +153,10 @@ function fold(value) {
   return norm((value || '').normalize('NFC').replace(/\p{Script=Latin}/gu,
     c=>c.normalize('NFD').replace(/\p{M}/gu,'')).replace(/['’ʼ]/g,''));
 }
-const aliases=new Map([['киш','король и шут'],['korol i shut','король и шут']]);
+const aliases=new Map([['киш','король и шут'],['korol i shut','король и шут'],
+  ['the fat rat','thefatrat'],['зе фэт рэт','thefatrat'],['зэ фэт рэт','thefatrat'],
+  ['dj groove','dj грув'],['диджей грув','dj грув'],['девятый район','9 район'],
+  ['9 й район','9 район'],['роар','roar']]);
 export function spellings(text,artist=false) {
   const raw=fold(text), key=artist && aliases.get(raw) || raw;
   const forms=new Set([key]);
@@ -238,6 +241,10 @@ export function artwork(value) {
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
     if (['blocsonic.com','enoughrecords.scene.org','www.zenapolae.com'].includes(u.hostname) &&
         /\.(?:png|webp|jpe?g)$/i.test(u.pathname)) return u.href;
+    if (!u.search && !u.hash && (
+        u.hostname==='static.wixstatic.com' && /^\/media\/[a-f0-9]{6}_[a-f0-9]{32}(?:~mv2)?\.(?:jpg|png)$/.test(u.pathname) ||
+        u.hostname==='www.quoteunquoterecords.com' && /^\/qur\d{3}\/(?:cover\.(?:jpg|png)|front\.jpg)$/.test(u.pathname)
+    )) return u.href;
     if (u.hostname==='i.ytimg.com' && /^\/vi(?:_webp)?\/[\w-]{11}\/[\w-]+\.(?:jpg|webp)$/.test(u.pathname)) return u.href;
     return /(^|\.)(mzstatic\.com|audius\.co|audius\.org|audius\.music|audius\.network|audius\.io|archive\.org|loc\.gov|jamendo\.com|wikimedia\.org|openverse\.org|dzcdn\.net|audiuscdn\.com)$/i.test(u.hostname) ? u.href : '';
   } catch { return ''; }

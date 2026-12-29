@@ -10,12 +10,12 @@ const options=(keys,search)=>({sources:{indexed:[],remote:keys},makeSearch:()=>s
   signal:new AbortController().signal,online:()=>true});
 const all=async iter=>{const out=[]; for await(const row of iter)out.push(row);return out;};
 
-test('Перенос проверяет 15 источников без ключа, которые отдают файл странице, у Audius отдельная выдача с разрешением',()=>{
+test('Перенос проверяет 16 источников без ключа, которые отдают файл странице, у Audius отдельная выдача с разрешением',()=>{
   const {indexed,remote}=transferSources();
-  assert.equal(new Set([...indexed,...remote]).size,15);
-  for (const id of ['ccmixter','incompetech','zenapolae','soundhelix','wiredcc']) assert.ok(![...indexed,...remote].includes(id));
+  assert.equal(new Set([...indexed,...remote]).size,16);
+  for (const id of ['ccmixter','incompetech','zenapolae','soundhelix','wiredcc','quoteunquote','promodj']) assert.ok(![...indexed,...remote].includes(id));
   assert.ok(!FILES.includes('audiusfiles') && !TRANSFER_FILES.includes('audius'));
-  for (const id of ['wiredcc','dustedwax','communityaudio','audiusfiles']) assert.ok(TRANSFER_FILES.includes(id));
+  for (const id of ['wiredcc','dustedwax','communityaudio','audiusfiles','thefatrat','quoteunquote','promodj']) assert.ok(TRANSFER_FILES.includes(id));
 });
 
 test('Ответ по второму запросу приходит до первого ответа медленного источника, после выбора всё отменяется',{timeout:3000},async()=>{
