@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
-const OUT = 'docs';
+const OUT = process.env.OUT || 'docs'; // приложение для телефона собирается в app/www
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT);
 cpSync('public', OUT, { recursive: true });
@@ -17,4 +17,4 @@ const version = createHash('sha256').update(files.map((f) => readFileSync(`${OUT
 const list = ['./', ...files.filter((f) => f !== 'index.html')];
 writeFileSync(`${OUT}/sw.js`, `const VERSION = ${JSON.stringify(version)}, FILES = ${JSON.stringify(list)};\n${readFileSync('src/sw.js', 'utf8')}`);
 writeFileSync(`${OUT}/.nojekyll`, '');
-console.log(`docs/ готово, версия ${version}`);
+console.log(`${OUT}/ готово, версия ${version}`);

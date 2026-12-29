@@ -1,0 +1,7 @@
+{
+  "appId": "app.hollow.music",
+  "appName": "Hollow",
+  "webDir": "www",
+  "backgroundColor": "#120820",
+  "android": { "path": "android" }
+}

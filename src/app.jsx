@@ -495,7 +495,7 @@ function Settings() {
     <>
       <h1>Настройки</h1>
       <div class="version"><p class="plain">Версия от {new Date(built).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
-        <button class="btn" onClick={checkUpdate}>Обновить</button></div>
+        {!window.hollowApp && <button class="btn" onClick={checkUpdate}>Обновить</button>}</div>
       <LinkSettings onPair={() => show({ pair: true })} />
       <h2>Тема</h2>
       <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', IOS ? 'Как в iPhone' : 'Как в системе']]} />
@@ -813,9 +813,11 @@ async function exportCopy(t) {
   try {
     const file = await db.get('files',t.id);
     if (!file) return toast('Копии на устройстве больше нет');
-    const a = document.createElement('a');
     const ext = t.fileName?.match(/\.[a-z0-9]{2,5}$/i)?.[0] || '';
-    a.download = [t.artist,t.title].filter(Boolean).join(' — ').replace(/[\\/:*?"<>|]/g,'-').slice(0,160) + ext;
+    const name = [t.artist,t.title].filter(Boolean).join(' — ').replace(/[\\/:*?"<>|]/g,'-').slice(0,160) + ext;
+    if (window.hollowApp) { await window.hollowApp.save(file, name); return toast('Копия сохранена в «Загрузки»'); }
+    const a = document.createElement('a');
+    a.download = name;
     a.href = URL.createObjectURL(file);
     document.body.append(a);
     a.click();
@@ -1094,6 +1096,6 @@ load()
   .then(() => { followTabs(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {
+if (!window.hollowApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {
   watchUpdates();
 }

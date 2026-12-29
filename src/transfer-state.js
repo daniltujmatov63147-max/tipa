@@ -205,6 +205,7 @@ export async function openLink(input=T.link) {
   const options=settings();
   if (info.accessKey) return patch({manual:true,error:'В ссылке VK есть ключ доступа. Он останется на устройстве. Вставь список песен или открой сохранённую страницу.'});
   if (info.short && (platform==='spotify' || !options.server)) return patch({manual:true,error:'Открой короткую ссылку в браузере и скопируй полный адрес плейлиста.'});
+  if (platform==='spotify' && window.hollowApp) return patch({manual:true,error:NO_SPOTIFY});
   if (platform==='spotify' && !hasSpotify(options.spotifyId)) {
     if (options.spotifyId) return authorizeSpotify(options);
     return patch({setup:true,error:'Spotify отдаёт список только по Client ID. Вставь его ниже и нажми «Открыть» ещё раз.'});
@@ -244,8 +245,11 @@ export async function openLink(input=T.link) {
   } finally {clearTimeout(timer); reader=null;lock('');}
 }
 
+// Spotify возвращает после входа только на адрес сайта, в приложение он не попадёт.
+const NO_SPOTIFY='Плейлисты Spotify открываются в Hollow на компьютере. Перенеси список там и подключи компьютер в настройках, песни появятся и здесь.';
 export async function authorizeSpotify(prefs) {
   if (T.busy) return;
+  if (window.hollowApp) return patch({error:NO_SPOTIFY,notice:''});
   try {
     const options=setSettings(prefs);
     const info=sharedPlaylist(T.link);

@@ -7,7 +7,7 @@ import { Check, Close } from './icons.jsx';
 
 const PHONE = /iPhone|iPad|iPod|Android/.test(navigator.userAgent);
 const other = () => S.link?.name || (PHONE ? 'Компьютер' : 'iPhone');
-const address = location.host + location.pathname.replace(/\/$/, '');
+const address = window.hollowApp ? 'daniltujmatov63147-max.github.io/tipa' : location.host + location.pathname.replace(/\/$/, '');
 
 // Что сейчас происходит между устройствами, одной фразой.
 function status() {
