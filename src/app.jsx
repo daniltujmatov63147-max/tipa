@@ -815,7 +815,7 @@ async function exportCopy(t) {
     if (!file) return toast('Копии на устройстве больше нет');
     const ext = t.fileName?.match(/\.[a-z0-9]{2,5}$/i)?.[0] || '';
     const name = [t.artist,t.title].filter(Boolean).join(' — ').replace(/[\\/:*?"<>|]/g,'-').slice(0,160) + ext;
-    if (window.hollowApp) { await window.hollowApp.save(file, name); return toast('Копия сохранена в «Загрузки»'); }
+    if (window.hollowApp) { await window.hollowApp.save(file, name); if (window.hollowApp.saved) toast(window.hollowApp.saved); return; }
     const a = document.createElement('a');
     a.download = name;
     a.href = URL.createObjectURL(file);
