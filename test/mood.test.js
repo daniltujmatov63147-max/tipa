@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan } from '../src/shuffle.js';
+import { plan, heldLimit } from '../src/shuffle.js';
 
 const NOW = 1.8e12;
 function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
@@ -108,4 +108,18 @@ test('подходящих мало: диджей добирает близки�
     assert.equal(new Set(got).size, 12);
     assert.ok(Math.max(...got) < 0.8, String(got));
   }
+});
+test('шаффл держит выбранное настроение так же, как диджей', () => {
+  const pool = scale(80);
+  for (let s = 1; s < 20; s++) {
+    const low = held(pool, 'low', { rnd: rng(s), dj: false }), fire = held(pool, 'fire', { rnd: rng(s), dj: false });
+    assert.ok(mean(es(pool, low)) < 0.25 && mean(es(pool, fire)) > 0.75);
+    assert.equal(low[0].say, 'Время погрустить');
+    assert.ok(!low.some((x) => x.turn));
+  }
+});
+test('очередь под настроение не длиннее, чем подходящих треков', () => {
+  assert.equal(heldLimit(scale(300), 'fire', (t) => t.e), 25);
+  assert.equal(heldLimit(scale(40), 'fire', (t) => t.e), 12);
+  assert.equal(heldLimit(scale(10), 'fire', () => null), 5);
 });

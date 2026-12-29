@@ -21,7 +21,7 @@ export const S = {
   feed: { stories: [], storiesAt: 0, artists: {}, own: {}, recs: [], asked: [] },
   feedBusy: false, feedError: false,
   // Очередь и плеер
-  queue: [], qi: -1, ctx: null, shuffle: true, dj: false, djMood: '', repeat: 'off',
+  queue: [], qi: -1, ctx: null, shuffle: true, dj: false, djMood: '', mood: '', repeat: 'off',
   playing: false, loading: false, eqBusy: false, position: 0, duration: 0,
   lyrics: null, // текст текущего трека
   importing: null, toast: null,
@@ -89,7 +89,7 @@ export async function load() {
   if (session) {
     const queue = session.queue.filter((q) => S.tracks.has(q.id));
     const at = queue.findIndex((q) => q.key === session.queue[session.qi]?.key);
-    Object.assign(S, { shuffle: session.shuffle, dj: !!session.dj, djMood: DJ_MOODS[session.djMood] ? session.djMood : '', repeat: session.repeat, ctx: session.ctx });
+    Object.assign(S, { shuffle: session.shuffle, dj: !!session.dj, djMood: DJ_MOODS[session.djMood] ? session.djMood : '', mood: DJ_MOODS[session.mood] ? session.mood : '', repeat: session.repeat, ctx: session.ctx });
     if (at >= 0) Object.assign(S, { queue, qi: at, position: session.position, duration: S.tracks.get(queue[at].id).duration });
   }
   S.ready = true;
@@ -119,8 +119,8 @@ export const followTabs = () => db.onOtherTab(() => {
 
 export const saveKv = (k) => db.put('kv', k, S[k]).catch(() => {});
 export function saveSession() {
-  const { queue, qi, ctx, shuffle, dj, djMood, repeat, position } = S;
-  return db.put('kv', 'session', { queue, qi, ctx, shuffle, dj, djMood, repeat, position }).catch(() => {});
+  const { queue, qi, ctx, shuffle, dj, djMood, mood, repeat, position } = S;
+  return db.put('kv', 'session', { queue, qi, ctx, shuffle, dj, djMood, mood, repeat, position }).catch(() => {});
 }
 export function updateTrack(id, patch) {
   const t = S.tracks.get(id);

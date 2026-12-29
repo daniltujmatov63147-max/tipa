@@ -6,29 +6,34 @@ import * as db from './db.js';
 import { S, emit, library, updateTrack } from './store.js';
 import { inTurn } from './eq.js';
 import { RATE } from './features.js';
-import { score, cuts, moodBy, closeness } from './feel.js';
+import { score, cuts, moodBy, closeness, place } from './feel.js';
+import { blend, loadKnown, people } from './known.js';
 
 const V = 1, SECONDS = 45, IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 export const MOODS = { up: 'Качовый', mid: 'Спокойный', low: 'Грустный' };
 
-let cache = { from: null, cuts: null };
+// Звук плюс то, грустной или весёлой эту песню считают люди: по одному звуку тихая радость похожа на грусть.
+const feeling = (t) => blend(score(t?.mood), people(t));
+let sheet = { from: null, all: [] };
+// Замеры всей медиатеки по порядку. Пересчитываем, когда добавились треки или узнали новые.
+function scores() {
+  if (sheet.from !== S.tracks || sheet.size !== S.tracks.size || sheet.n !== known) {
+    const all = library().map(feeling).filter((x) => x !== null).sort((a, b) => a - b);
+    sheet = { from: S.tracks, size: S.tracks.size, n: known, all, cuts: cuts(all) };
+  }
+  return sheet;
+}
 export function moodOf(t) {
   if (t?.feel) return t.feel;
-  if (cache.from !== S.tracks) cache = { from: S.tracks, n: 0, cuts: null };
-  if (!cache.cuts || Math.abs(cache.n - known) > 20) cache = { ...cache, n: known, cuts: cuts(library().map((x) => score(x.mood)).filter((x) => x !== null)) };
-  return moodBy(score(t?.mood), cache.cuts);
+  return moodBy(feeling(t), scores().cuts);
 }
-// Место трека в медиатеке по напору: 0 самый тихий, 1 самый качовый. Настроение, поставленное вручную, важнее замера.
-let ranks = { from: null, all: [] };
+// Место трека в медиатеке по напору: 0 самый грустный, 1 самый качовый. Настроение, поставленное вручную, важнее замера.
 export function energyOf(t) {
   if (t?.feel) return { up: 0.9, mid: 0.5, low: 0.12 }[t.feel];
-  const s = score(t?.mood);
-  if (s === null) return null;
-  if (ranks.from !== S.tracks || ranks.n !== known) ranks = { from: S.tracks, n: known, all: library().map((x) => score(x.mood)).filter((x) => x !== null).sort((a, b) => a - b) };
-  const below = ranks.all.findIndex((x) => x >= s);
-  return ranks.all.length > 1 ? (below < 0 ? ranks.all.length : below) / (ranks.all.length - 1) : 0.5;
+  const s = feeling(t);
+  return s === null ? null : place(s, scores().all);
 }
-export const near = (a, b) => closeness(a.mood, b.mood);
+export const near = (a, b) => closeness(a.mood, b.mood, feeling(a), feeling(b));
 
 /* ---------- Разбор ---------- */
 
@@ -60,13 +65,15 @@ async function listen(t) {
   return count(x.slice(from, from + n));
 }
 
-let running = false, onReady = () => {};
+let knowing = false, running = false, onReady = () => {};
 export const whenMoods = (f) => { onReady = f; };
 const todo = () => library().filter((t) => t.mood?.v !== V && t.duration <= 20 * 60);
 
 export async function learnMoods() {
   if (running || !S.ready) return;
   running = true;
+  // Таблица приходит раньше замеров: с ней настроение известных песен понятно сразу.
+  if (!knowing) { knowing = await loadKnown(); if (knowing) known++; }
   const failed = new Set();
   let fresh = 0, list;
   while ((list = todo().filter((t) => !failed.has(t.id))).length) {

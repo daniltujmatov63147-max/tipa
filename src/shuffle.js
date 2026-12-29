@@ -111,24 +111,30 @@ export const DJ_MOODS = {
   lift: { say: 'Поднимаю настроение', about: 'Начну спокойнее и буду разгонять', range: (k, from) => near10(Math.min(0.75, Math.max(0.4, from ?? 0) + 0.05 * (k + 1))) },
   fire: { say: 'Прибавляю огня', about: 'Только самое качовое', range: () => [0.8, 1] },
   mid: { say: 'Держу ровный ритм', about: 'Спокойные треки, без скачков', range: () => [0.35, 0.65] },
-  low: { say: 'Время погрустить', about: 'Самые грустные и тихие', range: () => [0, 0.28] },
+  low: { say: 'Время погрустить', about: 'Самое грустное из твоей музыки', range: () => [0, 0.28] },
 };
 // Подходящие кончились: сначала берём самые близкие, и чем дальше трек от нужного, тем он реже.
 const fits = (e, [lo, hi]) => (e === null ? 0.05 : Math.exp(-Math.max(0, lo - e, e - hi) / 0.05));
 
+// Сколько треков подходит под выбранное настроение. Очередь не длиннее этого, иначе в конец попадёт совсем другое.
+export function heldLimit(pool, hold, energy) {
+  const [lo, hi] = DJ_MOODS[hold].range(9, null);
+  return Math.max(5, Math.min(25, pool.filter((t) => { const e = energy(t); return e !== null && e >= lo - 0.1 && e <= hi + 0.1; }).length));
+}
+
 /**
  * Составляет очередь: взвешенный случайный порядок блоками по настроению, один исполнитель не идёт подряд,
  * а в альбом после каждых трёх треков подмешивается похожий из остальной медиатеки.
- * hold: ключ из DJ_MOODS, если настроение диджея выбрали вручную; energy(t) от 0 до 1 или null, если трек ещё не разобран.
+ * hold: ключ из DJ_MOODS, если настроение выбрали вручную, для диджея или для шаффла; energy(t) от 0 до 1 или null, если трек ещё не разобран.
  * moodOf(t) отдаёт 'up', 'mid', 'low' или '' (ещё неизвестно), near(a, b) от 0 до 1: насколько треки близки по звуку.
  */
 export function plan(pool, { library = [], recent = [], sessionSkips = {}, now = Date.now(), rnd = Math.random, limit = 200,
   moodOf = () => '', near = () => 1, dj = false, avoid = '', hold = '', energy = () => null, hour = new Date(now).getHours() } = {}) {
-  const held = dj && DJ_MOODS[hold];
+  const held = DJ_MOODS[hold];
   const bags = new Map(), extras = new Map();
   const fill = (map, list) => { for (const t of list) { const m = held ? 'all' : moodOf(t); if (!map.has(m)) map.set(m, []); map.get(m).push({ t, w: weight(t, now, sessionSkips) }); } };
   fill(bags, pool);
-  if (pool.length >= 3 && !dj) fill(extras, similar(pool, library));
+  if (pool.length >= 3 && !dj && !held) fill(extras, similar(pool, library));
   const history = recent.map((t) => ({ artist: artistKey(t), album: norm(t.album) }));
   const out = [];
   // Пока почти всё в медиатеке новое, эта пометка ничего не говорит.
@@ -167,8 +173,8 @@ export function plan(pool, { library = [], recent = [], sessionSkips = {}, now =
     for (let k = 0; k < set.size && out.length < limit; k++) {
       const t = draw(main), item = { id: t.id, reason: dj ? '' : reason(t, now, mostlyNew) };
       left--;
-      if (dj && k === 0) item.say = set.say;
-      if (!dj && k === 0 && !set.whole && !set.more && set.mood) item.turn = set.mood;
+      if ((dj || held) && k === 0) item.say = set.say;
+      if (!dj && k === 0 && !set.whole && !set.more && !held && set.mood) item.turn = set.mood;
       out.push(item);
       if (extra?.length && out.length % 4 === 3 && left) out.push({ id: draw(extra).id, reason: 'Похожее из медиатеки', added: true });
     }
