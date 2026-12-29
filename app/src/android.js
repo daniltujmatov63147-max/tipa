@@ -79,4 +79,6 @@ export function setup() {
     else if (history.state?.route?.page) history.back();
     else App.minimizeApp(); // музыка продолжает играть
   });
+
+  return (color) => { if (/^#[0-9a-f]{6}$/.test(color)) Phone.paint({ color }).catch(quiet); };
 }

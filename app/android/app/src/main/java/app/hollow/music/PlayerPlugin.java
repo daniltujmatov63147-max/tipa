@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Environment;
 import android.provider.MediaStore;
@@ -83,6 +84,16 @@ public class PlayerPlugin extends Plugin {
         getBridge().executeOnMainThread(() -> {
             if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void paint(PluginCall call) {
+        int color = Color.parseColor(call.getString("color", "#120820"));
+        getBridge().executeOnMainThread(() -> {
+            getActivity().getWindow().getDecorView().setBackgroundColor(color);
+            getBridge().getWebView().setBackgroundColor(color);
             call.resolve();
         });
     }
