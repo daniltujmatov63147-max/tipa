@@ -42,9 +42,17 @@ function tone(hz, sec) {
   // Дальше приложение свернут снаружи, а мы каждую секунду отмечаем, что играет.
   await log('HIDE');
   const title = () => navigator.mediaSession.metadata?.title, plays = () => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 1);
-  await check('приложение свернулось, музыка играет дальше', await until(() => document.hidden, 90000) && plays());
-  const first = title();
-  const changed = await until(() => document.hidden && title() !== first && plays(), 40000);
-  await check('в фоне включился следующий трек', !!changed, `${first} → ${title()}, скрыто ${document.hidden}`);
+  // В фоне мост к файлам может спать, хотя страница играет. Поэтому запоминаем у себя, а пишем, когда приложение снова откроют.
+  await until(() => document.hidden, 120000);
+  const from = Date.now(), first = title(), seen = [];
+  while (document.hidden) {
+    const a = [...document.querySelectorAll('audio')].find((x) => x.src.startsWith('blob:'));
+    seen.push([Math.round((Date.now() - from) / 1000), title(), a?.paused ? 'пауза' : 'играет', Math.round(a?.currentTime)]);
+    await sleep(1000);
+  }
+  const away = Math.round((Date.now() - from) / 1000), next = seen.find((x) => x[1] !== first && x[2] === 'играет');
+  await log(`в фоне ${away} с, отметок ${seen.length}: ${JSON.stringify(seen.filter((_, i) => i % 4 === 0))}`);
+  await check('страница в фоне не засыпала', seen.length > away * 0.5, `${seen.length} из ${away}`);
+  await check('в фоне включился следующий трек', !!next, `${first} → ${title()}`);
   await log('BACK');
 })();

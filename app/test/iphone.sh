@@ -29,12 +29,12 @@ for _ in $(seq 1 220); do
     seen=$((seen+1)); line=$(sed -n "${seen}p" "$LOG"); echo "$line"
     case "$line" in
       SHOT*) shot "${line#SHOT }" ;;
-      HIDE) xcrun simctl launch "$ID" com.apple.Preferences >/dev/null ;;
+      HIDE) xcrun simctl launch "$ID" com.apple.Preferences >/dev/null; say "свернул"; sleep 25; shot 4-hidden; sleep 20
+        xcrun simctl launch "$ID" $APP >/dev/null; say "открыл снова" ;;
       BACK) break 3 ;;
     esac
   done
 done
-shot 4-hidden
 grep -q '^BACK' "$LOG" || { echo "FAIL проверка не дошла до конца"; xcrun simctl spawn "$ID" log show --last 3m --predicate 'process == "App"' --style compact | tail -60; exit 1; }
 xcrun simctl terminate "$ID" $APP
 xcrun simctl launch "$ID" $APP; sleep 12
