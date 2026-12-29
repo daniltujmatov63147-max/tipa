@@ -29,7 +29,7 @@ import { applyUpdate, built, checkUpdate, resumeAfterUpdate, watchUpdates } from
 import { Lyrics } from './lyrics.jsx';
 import { forgetLyrics, loadLyrics } from './lyrics.js';
 import { DJ_MOODS } from './shuffle.js';
-import { MOODS, learnMoods, moodOf } from './mood.js';
+import { MOODS, energyOf, learnMoods, moodOf } from './mood.js';
 import { ComputerHint, LinkBar, LinkSettings, Pair } from './link.jsx';
 import { start as startLink } from './link.js';
 import { refract } from './glass.js';
@@ -742,7 +742,6 @@ function Scrubber() {
 
 function Now() {
   const t = current();
-  const item = S.queue[S.qi];
   if (!t) return null;
   return (
     <div class="now">
@@ -755,8 +754,8 @@ function Now() {
       <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette'].includes(lookOf(current())) && <Poke />}</div>
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
-      {S.dj ? <button class="why dj-line" data-nodrag onClick={() => show({ mood: true })}><span>{player.djLine() || 'Диджей выбирает'}</span><i>Выбрать<I.Down size={16} /></i></button>
-        : <p class="why">{(S.shuffle && item?.reason) || '\u00a0'}</p>}
+      {S.shuffle || S.dj ? <button class="why dj-line" aria-label={`Настроение: ${player.djLine() || 'выбирает диджей'}. Выбрать`} data-nodrag onClick={() => show({ mood: true })}><span>{player.djLine() || 'Диджей выбирает'}</span><i>Выбрать<I.Down size={16} /></i></button>
+        : <p class="why">{'\u00a0'}</p>}
       <Scrubber />
       <div class="now-controls">
         <button class={`icon ${S.shuffle ? 'lit' : ''}`} aria-pressed={S.shuffle} aria-label="Умный шаффл" onClick={player.toggleShuffle}><I.Shuffle /></button>
@@ -781,7 +780,7 @@ function QueueView() {
   return (
     <>
       <h2>Дальше</h2>
-      <p class="plain dim">{S.dj && S.djMood ? 'Диджей держит настроение, которое ты выбрал.' : S.dj ? 'Диджей сам меняет настроение. Пропусти два трека подряд, и он сменит его раньше.' : S.shuffle ? 'Умный шаффл ставит примерно по пять треков одного настроения и учитывает, что ты любишь и пропускаешь.' : 'Треки идут по порядку.'}</p>
+      <p class="plain dim">{S.dj && S.djMood ? 'Диджей держит настроение, которое ты выбрал.' : !S.dj && S.shuffle && S.mood ? 'Умный шаффл держит настроение, которое ты выбрал.' : S.dj ? 'Диджей сам меняет настроение. Пропусти два трека подряд, и он сменит его раньше.' : S.shuffle ? 'Умный шаффл ставит примерно по пять треков одного настроения и учитывает, что ты любишь и пропускаешь.' : 'Треки идут по порядку.'}</p>
       {!rest.length && <p class="none">После этого трека музыка остановится. Включи шаффл, и она продолжится.</p>}
       <ul class="rows"><Lazy items={rest} render={(q) => {
         const t = S.tracks.get(q.id);
@@ -795,14 +794,16 @@ function QueueView() {
 }
 
 function MoodPick() {
-  const pick = (m) => () => { show({ mood: false }); if (m !== S.djMood || !S.dj) player.setDjMood(m); };
-  const list = [['', { say: 'Диджей решает сам', about: 'Меняет настроение каждые 3–7 треков' }], ...Object.entries(DJ_MOODS)];
+  const now = S.dj ? S.djMood : S.mood, unknown = library().filter((t) => energyOf(t) === null).length;
+  const pick = (m) => () => { show({ mood: false }); if (m !== now) player.setMood(m); };
+  const list = [['', S.dj ? { say: 'Диджей решает сам', about: 'Меняет настроение каждые 3–7 треков' } : { say: 'Любое настроение', about: 'Чередует примерно по пять треков' }], ...Object.entries(DJ_MOODS)];
   return (
     <>
-      <h2>Настроение диджея</h2>
+      <h2>{S.dj ? 'Настроение диджея' : 'Настроение шаффла'}</h2>
       <div class="menu moods">{list.map(([k, m]) => (
-        <button key={k} aria-pressed={S.djMood === k} onClick={pick(k)}><span><b>{m.say}</b><small>{m.about}</small></span>{S.djMood === k && <I.Check />}</button>))}</div>
-      {S.listening && <p class="fine dim">Ещё узнаю настроение треков: {S.listening.done} из {S.listening.total}. Чем больше узнаю, тем точнее подбор.</p>}
+        <button key={k} aria-pressed={now === k} onClick={pick(k)}><span><b>{m.say}</b><small>{m.about}</small></span>{now === k && <I.Check />}</button>))}</div>
+      {S.listening ? <p class="fine dim">Ещё узнаю настроение треков: {S.listening.done} из {S.listening.total}. Чем больше узнаю, тем точнее подбор.</p>
+        : unknown > 0 && <p class="fine dim">Не удалось узнать настроение у {unknown} из {S.tracks.size}. Его можно поставить самому: нажми «⋯» у трека.</p>}
     </>
   );
 }
@@ -1062,7 +1063,7 @@ function Shell({ last }) {
       <Sheet open={ui.queue} onClose={() => show({ queue: false })} title="Очередь"><div class="sheet-body" data-scroll>
         {p ? <WebQueue p={p} hide={()=>show({queue:false})}/> : <QueueView/>}
       </div></Sheet>
-      <Sheet open={ui.mood} onClose={() => show({ mood: false })} title="Настроение диджея"><div class="sheet-body" data-scroll><MoodPick /></div></Sheet>
+      <Sheet open={ui.mood} onClose={() => show({ mood: false })} title={S.dj ? 'Настроение диджея' : 'Настроение шаффла'}><div class="sheet-body" data-scroll><MoodPick /></div></Sheet>
       <Sheet open={ui.eq} onClose={() => show({ eq: false })} title="Эквалайзер"><div class="sheet-body" data-scroll><h2>Эквалайзер</h2><Equalizer /></div></Sheet>
       <Sheet open={!!ui.fill} onClose={close('fill')} title="Добавить треки" bare><div class="sheet-body" data-scroll><Fill id={last.fill} /></div></Sheet>
       <Sheet open={!!ui.menu} onClose={close('menu')} title="Действия с треком"><div class="sheet-body" data-scroll><TrackMenu m={last.menu} /></div></Sheet>

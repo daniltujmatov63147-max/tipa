@@ -20,9 +20,18 @@ export function cuts(scores) {
 export const moodBy = (s, c) => (s === null ? '' : s >= c.up ? 'up' : s < c.low ? 'low' : 'mid');
 
 // Насколько два трека подходят друг к другу: похожий напор и темп (вдвое быстрее считается тем же темпом).
-export function closeness(a, b) {
-  const x = score(a), y = score(b);
+export function closeness(a, b, x = score(a), y = score(b)) {
   if (x === null || y === null) return 1;
-  const d = Math.log2((a.bpm || 1) / (b.bpm || 1)), tempo = a.bpm && b.bpm ? Math.abs(d - Math.round(d)) : 0;
+  const d = Math.log2((a?.bpm || 1) / (b?.bpm || 1)), tempo = a?.bpm && b?.bpm ? Math.abs(d - Math.round(d)) : 0;
   return Math.exp(-3 * Math.abs(x - y) - 1.5 * tempo);
+}
+
+// Место по порядку среди всех замеров, но с оглядкой на само число: весёлая песня не станет грустной только потому,
+// что остальные в медиатеке ещё веселее, и наоборот.
+export function place(s, all) {
+  if (all.length < 2) return s;
+  const below = all.findIndex((x) => x >= s), rank = (below < 0 ? all.length : below) / (all.length - 1);
+  if (s > 0.55) return Math.max(rank, 0.35);
+  if (s < 0.4) return Math.min(rank, 0.6);
+  return Math.min(1, rank);
 }
