@@ -1,8 +1,9 @@
 import { S, emit, library, toast, saveAlbum, subscribe } from './store.js';
 import { T, patch, selected } from './transfer-state.js';
-import { fingerprint, heardSeconds } from './search-core.js';
+import { artistSources, fingerprint, heardSeconds } from './search-core.js';
 import { listen, previewOwn, savedHere, download } from './discovery.js';
 import { findRecordings, transferSources, resolveTransferSong } from './transfer-sources.js';
+import { releaseFor } from './release-pages.js';
 import { fileTarget } from './catalog-tools.js';
 import { indexLocal, localCopy, fileKey, albumOrder } from './playlist-model.js';
 
@@ -67,6 +68,7 @@ function release(b) {
   b.player=null;
 }
 function finish(b,t,state) {
+  if (['manual','unavailable','error'].includes(state) && (b.pages.has(t.key) || releaseFor(t))) state='artist';
   b.status.set(t.key,state);
   b.done++;
   if (state==='saved') b.saved++;
@@ -80,7 +82,7 @@ export async function downloadSelected(single) {
   if (S.importing || S.transfer) return toast('Дождись завершения текущей загрузки.');
   const sources=transferSources();
   const health=new Map();
-  const b=job={total:tracks.length,done:0,saved:0,exists:0,stage:'find',status:new Map(),issues:new Set(),count:sources.indexed.length+sources.remote.length,left:7};
+  const b=job={total:tracks.length,done:0,saved:0,exists:0,stage:'find',status:new Map(),pages:new Map(),issues:new Set(),count:sources.indexed.length+sources.remote.length,left:7};
   const ids=new Map(), copies=new Map(), misses=new Set();
   const local=indexLocal(library());
   // Не прерываем музыку, включённую пользователем во время поиска.
@@ -135,6 +137,11 @@ export async function downloadSelected(single) {
           state='error';
           b.attempt++;
           b.source=file.source;
+          // Запоминаем только проверенную страницу лейбла. Если сеть не даст
+          // загрузить MP3, у слушателя останется переход к кнопке автора.
+          if (Object.hasOwn(artistSources,file.source) && artistSources[file.source].valid(file)) {
+            b.pages.set(t.key,{page:file.page,source:file.source});
+          }
           b.left=7;
           try {
             if (!await preview(b,file) || b.stopped || b.skip) continue;

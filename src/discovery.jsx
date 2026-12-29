@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { S, emit, library, toast } from './store.js';
-import { norm, time } from './text.js';
+import { norm, time, mainArtist } from './text.js';
 import * as I from './icons.jsx';
 import { view, search, hasSearch, resetSearch, previewOwn, savedOnline, savedHere, results, download, toggleSave } from './discovery.js';
 import { playOnline, playable, activeTrack, web } from './web-player.js';
@@ -11,7 +11,8 @@ import { youtubeConfig, youtubeLink } from './search-youtube.js';
 import { sharedPlaylist } from './playlist-input.js';
 import { SavedPlaylists } from './transfer-ui.jsx';
 import { skipBatch, stopBatch } from './transfer-queue.js';
-import { LABELS, FILES, pasted, downloadable } from './search-core.js';
+import { searchReleases } from './release-pages.js';
+import { LABELS, FILES, pasted, downloadable, artistSources } from './search-core.js';
 
 import { ArtistCards, Artwork, hueFor, SortMenu, orderFor, ordered } from './catalog-ui.jsx';
 import { OnlineVisual } from './online-visual.jsx';
@@ -84,6 +85,7 @@ function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
   const caption=genreFile ? local ? 'На устройстве' : 'Можно скачать'
     : t.source==='youtube' ? 'Плеер YouTube'
     : scope==='search' && view.wanted && full && sameRecording(t,view.wanted) ? 'Совпадение'
+    : full && Object.hasOwn(artistSources,t.source) ? 'Скачать бесплатно'
     : native ? 'Целиком' : t.source==='apple' ? 'Нужна подписка' : 'Поиск полной версии';
   return <li class={'catalog-row' + (active ? ' active' : '')}>
     <div class="row">
@@ -141,6 +143,14 @@ export function OnlineLibrary({ query, onFind, onFiles, onArtist, onList }) {
         <div class="head small"><span>Сохранённые</span><SortMenu scope="saved"/></div>
         <CatalogTracks list={list} onFiles={onFiles} onArtist={onArtist} scope="saved" /></>}
   </>;
+}
+
+function ArtistReleases({items}) {
+  const links=items.map(t=><a key={t.page} class="artist-release" href={t.page} target="_blank" rel="noopener noreferrer">
+    <span><b>{mainArtist(t.artist)}</b> · {t.album}</span>
+    <span>Скачать у исполнителя <I.External size={14}/></span>
+  </a>);
+  return items.length>1 ? <details class="artist-releases"><summary>Бесплатные альбомы у исполнителя · {items.length}</summary>{links}</details> : links;
 }
 
 function CatalogStatus() {
@@ -203,6 +213,15 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
   const files = filter === 'files' || FILES.includes(filter);
   const genre=!files && genreFor(text);
   const own = files && !link ? localMatches(library(),query,view.wanted) : [];
+  const releases=!link && query && !genre && !problem ? searchReleases(query,view.wanted) : [];
+  const focus=(!files && !genre && !link && orderFor('search')==='rank') ?
+    list.filter(t=>{
+      if (!Object.hasOwn(artistSources,t.source)) return false;
+      const by=mainArtist(t.artist).replace(/\s+feat\..+$/i,''), name=norm(t.title);
+      return [name,norm(by)+' '+name,name+' '+norm(by),norm(t.artist)+' '+name].includes(norm(query));
+    }) : [];
+  const leading=focus.length>0 && focus.length<=3;
+  const more=leading ? list.filter(t=>!focus.includes(t)) : list;
   const noExact = view.wanted && !list.some(t => sameRecording(t,view.wanted));
   const retry = () => text.trim() === query ? search(query, filter,view.shorter,view.wanted) : search(text,filter);
   const send=q=>{
@@ -266,31 +285,33 @@ export function SearchTab({ onSaved, onFiles, onArtist, localList, onTransfer })
     {problem && <p class="notice" role="alert">{problem}</p>}
     {problem && !genre && <OwnFile/>}
     {query && !problem && (!genre || genreFor(query)===genre) && <>
+      {releases.length>0 && <ArtistReleases items={releases}/>}
+      {leading && <CatalogTracks list={focus} queue={list} onFiles={onFiles} onArtist={onArtist} scope="search" />}
       {showVideos && <YouTubeSearch paste={pasteVideo} onFiles={onFiles}/>}
       {view.tried?.length > 0 && <p class="fine catalog-note">Другие запросы · {view.tried.map(q => '«' + q + '»').join(', ')}</p>}
       {list.length > 0 && !files && !link && <ArtistCards items={list} query={query} onArtist={onArtist} />}
-      {(!!list.length || !!waiting.length || !showVideos) && <div class="head small catalog-count" role="status" aria-live="polite">
-        <span>{genre || showVideos ? list.length ? 'Другие результаты · '+list.length : waiting.length ? 'Ищу по названию…' : '' : list.length ? 'Найдено · ' + list.length : waiting.length ? 'Ищу музыку…' : 'Нет совпадений'}</span>
+      {(!!more.length || !!waiting.length || !showVideos) && <div class="head small catalog-count" role="status" aria-live="polite">
+        <span>{genre || showVideos ? more.length ? 'Другие результаты · '+more.length : waiting.length ? 'Ищу по названию…' : '' : list.length ? 'Найдено · ' + list.length : waiting.length ? 'Ищу музыку…' : releases.length ? 'Прямых файлов нет' : 'Нет совпадений'}</span>
         {list.length > 0 && <SortMenu scope="search" />}
       </div>}
       {files && <CatalogStatus/>}
       {!files && waiting.length > 0 && <p class="fine catalog-note busy">Ищу · {waiting.map(k => LABELS[k]).join(', ')}</p>}
       {files && (list.length > 0 || !waiting.length) && <div class="file-options">
         <p>{!waiting.length && (!list.length || noExact)
-          ? (list.length ? 'Нашлись другие версии. Проверь исполнителя и звучание.' : own.length ? 'Других файлов в сети не нашлось.' : 'В доступных каталогах файл не найден. Можно выбрать свою копию с устройства или из облака.')
+          ? (releases.length ? 'Скачай MP3 на сайте группы и выбери файл здесь.' : list.length ? 'Нашлись другие версии. Проверь исполнителя и звучание.' : own.length ? 'Других файлов в сети не нашлось.' : 'В доступных каталогах файл не найден. Можно выбрать свою копию с устройства или из облака.')
           : 'Сначала послушай запись. Если версия подходит, нажми «Скачать».'}</p>
         <OwnFile />
       </div>}
       {failed.some(visible) && <div class="catalog-fail">
         <span>Нет ответа · {failed.filter(visible).map(k => LABELS[k]).join(', ')}</span>
         <button class="link" onClick={retry}>Повторить</button></div>}
-      {!waiting.length && !combined.length && !pending.includes('youtube') && !files && !genre && !showVideos && <div class="file-options">
+      {!waiting.length && !combined.length && !releases.length && !pending.includes('youtube') && !files && !genre && !showVideos && <div class="file-options">
         <p>Совпадений нет. Проверь написание или выбери свою копию.</p>
         <OwnFile />
       </div>}
       {!waiting.length && files && view.shorter && query !== view.shorter && !view.tried?.includes(view.shorter) &&
         <button class="link search-elsewhere" onClick={() => search(view.shorter, 'files')}><I.Search size={16} />Искать только по названию</button>}
-      {list.length > 0 && <CatalogTracks list={list} onFiles={onFiles} onArtist={onArtist} scope="search" />}
+      {more.length > 0 && <CatalogTracks list={more} onFiles={onFiles} onArtist={onArtist} scope="search" />}
     </>}
   </>;
 }

@@ -10,11 +10,11 @@ const options=(keys,search)=>({sources:{indexed:[],remote:keys},makeSearch:()=>s
   signal:new AbortController().signal,online:()=>true});
 const all=async iter=>{const out=[]; for await(const row of iter)out.push(row);return out;};
 
-test('Перенос проверяет 20 источников без ключа, у Audius отдельная выдача с разрешением',()=>{
+test('Перенос проверяет 23 источника без ключа, у Audius отдельная выдача с разрешением',()=>{
   const {indexed,remote}=transferSources();
-  assert.equal(new Set([...indexed,...remote]).size,20);
+  assert.equal(new Set([...indexed,...remote]).size,23);
   assert.ok(!FILES.includes('audiusfiles') && !TRANSFER_FILES.includes('audius'));
-  for (const id of ['wiredcc','dustedwax','communityaudio','audiusfiles']) assert.ok(TRANSFER_FILES.includes(id));
+  for (const id of ['wiredcc','dustedwax','communityaudio','audiusfiles','thefatrat','quoteunquote','promodj']) assert.ok(TRANSFER_FILES.includes(id));
 });
 
 test('Ответ по второму запросу приходит до первого ответа медленного источника, после выбора всё отменяется',{timeout:3000},async()=>{

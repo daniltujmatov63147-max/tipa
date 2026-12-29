@@ -1,6 +1,7 @@
 import { indexedCollections, TRANSFER_FILES, createTransferSearch, available, validTrack, downloadable } from './search-core.js';
 import { localCatalog } from './catalog-json.js';
 import { candidatesFor, transferQueries } from './playlist-model.js';
+import { artistFile } from './release-pages.js';
 import { fileTarget } from './catalog-tools.js';
 import { youtubeLink, describeYouTube } from './search-youtube.js';
 
@@ -109,6 +110,14 @@ export async function* findRecordings(song, {
   for (const hit of candidatesFor(saved.filter(t=>validTrack(t) && downloadable(t)),target)) {
     if (signal.aborted) return;
     if (unique(hit)) yield hit;
+  }
+  // Даже при нескольких сотнях одноимённых результатов запись из индекса
+  // не пропадёт из-за лимита длины обычной поисковой выдачи.
+  const direct=artistFile(song);
+  if (direct && sources.indexed.includes(direct.source) && unique(direct)) {
+    if (signal.aborted || !online()) return;
+    report(direct.source,false);
+    yield direct;
   }
   for (const keys of [sources.indexed,sources.remote]) {
     if (signal.aborted || !online()) return;
