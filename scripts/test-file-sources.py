@@ -79,7 +79,7 @@ def run(browser):
     page.locator('.yt-row .file-lookup').click()
     expect(box).to_have_value('Север Маяк')
     page.locator('.file-catalogs summary').click()
-    expect(page.locator('.file-catalogs li')).to_have_count(16)
+    expect(page.locator('.file-catalogs li')).to_have_count(12)
     expect(page.locator('.catalog-row')).to_have_count(3)
     expect(page.locator('.catalog-row').first).to_contain_text('Совпадение')
     assert not calls
@@ -141,7 +141,7 @@ def run(browser):
       return state;
     }""",entries[0]['id'])
     assert info==[40,True] and len(calls)==count and not errors,(info,calls,errors)
-    print('OK · metadata only, 16 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
+    print('OK · metadata only, 12 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
     context.close()
 
 def run_genre(browser):

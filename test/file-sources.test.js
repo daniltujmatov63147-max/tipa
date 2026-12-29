@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileTarget, sameRecording } from '../src/catalog-tools.js';
 import { candidatesFor } from '../src/playlist-model.js';
-import { createSearch, FILES, available, validTrack, downloadable, fingerprint, fetchRecording } from '../src/search-core.js';
+import { createSearch, FILES, available, givesFiles, savable, validTrack, downloadable, fingerprint, fetchRecording } from '../src/search-core.js';
 
 const expected={artist:'Тишина',title:'Дождь',duration:181};
 test('Запрос по видео оставляет только название, исполнителя и длительность',()=>{
@@ -38,7 +38,10 @@ test('Запасные файлы сортируются по хронометр
 
 test('Четыре новых каталога включены без ключа, у карточек проверяется лицензия и предпрослушивание',async t=>{
   const sources=['incompetech','ccmixter','amfas','netlabels'];
-  for (const k of sources) assert.ok(FILES.includes(k) && available(k));
+  for (const k of sources) assert.ok(FILES.includes(k) && available(k)===(k!=='ccmixter'));
+  // Сайты, которые не отдают файл странице, не участвуют в скачивании.
+  for (const k of ['ccmixter','incompetech','zenapolae','soundhelix']) assert.ok(!givesFiles(k) && !savable({source:k}));
+  for (const k of ['amfas','netlabels','openalbums','blocsonic','enough','archive']) assert.ok(givesFiles(k),k);
   assert.equal(FILES.filter(k=>k!=='jamendo').length,16);
   assert.ok(!FILES.some(k=>['youtube','audius','apple'].includes(k)));
   const prev=Object.getOwnPropertyDescriptor(globalThis,'window');

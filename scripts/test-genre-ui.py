@@ -74,7 +74,7 @@ def test(browser,width):
             expect(row).to_contain_text('Можно скачать')
         expect(card).not_to_contain_text('YouTube')
         check()
-    expect(names.first).to_have_text('I dunno')
+    expect(names.first).to_have_text('Spacewalkers')
     expect(names.nth(1)).to_be_visible()
     # Даём пройти отложенному запросу, если он ещё используется.
     page.wait_for_timeout(350)
@@ -100,7 +100,7 @@ def test(browser,width):
     assert not calls,calls
     box.fill('плейлист с репом')
     box.press('Enter')
-    expect(names.first).to_have_text('I dunno')
+    expect(names.first).to_have_text('Spacewalkers')
     box.fill('Рок острова')
     expect(card).not_to_be_visible()
     box.fill('рок')

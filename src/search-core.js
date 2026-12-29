@@ -27,7 +27,8 @@ const licensed = new Map([
   ['jamendo', {valid:validJamendo, url:jamendoURL}],
 ]);
 
-export const available = key => key === 'youtube' ? !!youtubeConfig() : key !== 'jamendo' || !!jamendoId();
+// ccMixter не отдаёт музыку чужим страницам: на сайте её не включить и не скачать.
+export const available = key => key === 'ccmixter' ? false : key === 'youtube' ? !!youtubeConfig() : key !== 'jamendo' || !!jamendoId();
 export const LABELS = {
   ccmixter:'ccMixter', amfas:'AMFAS', incompetech:'Incompetech',
   ...Object.fromEntries(collections.map(([id,c])=>[id,c.label])),
@@ -64,6 +65,11 @@ export function downloadable(t) {
     && mediaURL(t.source, t.stream) && /^audio\/[a-z0-9.+-]+$/i.test(t.mime)
     && /\.(mp3|m4a|flac|wav|oga|ogg|opus|aac)$/i.test(t.filename);
 }
+
+// Эти сайты дают слушать запись, но не дают странице забрать файл.
+const LISTEN_ONLY = new Set(['incompetech', 'zenapolae', 'soundhelix', 'ccmixter']);
+export const givesFiles = key => FILES.includes(key) && !LISTEN_ONLY.has(key) && available(key);
+export const savable = t => !LISTEN_ONLY.has(t?.source) && downloadable(t);
 
 export function validTrack(t) {
   if (!t || !Object.hasOwn(LABELS, t.source) || typeof t.title !== 'string' || typeof t.artist !== 'string'

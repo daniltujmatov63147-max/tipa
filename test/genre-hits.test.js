@@ -21,10 +21,11 @@ test('Число слушателей сопоставляется с конкр
 test('Прямые ссылки остаются на своих местах после сохранения и повторной загрузки',()=>{
   for (const g of genres) {
     const one=genreSeed(g);
+    if (!one.length) continue;
     one[0].stream='https://invalid.example/test';
     assert.notEqual(genreSeed(g)[0].stream,one[0].stream);
   }
   const rock=genreSeed(genreFor('рок'));
   assert.ok(rock.some(t=>t.title==='Discipline' && t.artist==='Nine Inch Nails' && t.listeners>=50000));
-  assert.equal(genreSeed(genreFor('рэп'))[0].title,'I dunno');
+  assert.equal(genreSeed(genreFor('рэп'))[0].title,'Spacewalkers');
 });

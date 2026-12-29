@@ -1,4 +1,5 @@
 import { norm } from './text.js';
+import { missingReleases, missingFiles } from './archive-missing.js';
 import { blocSonic, enoughRecords } from './composers-index.js';
 
 // Точное соответствие тегам лейблов. Например, трип-хоп не попадает в хип-хоп.
@@ -7,7 +8,7 @@ const tags={
   'alternative-rock':'alternative', pop:'pop', 'indie-pop':'pop', electropop:'pop',
   electronic:'electronic', electronica:'electronic', electro:'electronic',
   jazz:'jazz', house:'house', techno:'techno', ambient:'ambient', metal:'metal',
-  classical:'classical', 'drum-n-bass':'dnb',
+  classical:'classical', 'drum-n-bass':'dnb', soul:'rnb', indie:'alternative',
 };
 const aliases={
   rap:'рэп реп хип хоп хипхоп hip hop hiphop', rock:'рок', alternative:'альтернатива',
@@ -28,7 +29,12 @@ function enoughTrack(filename,cat) {
   return {id:cat+'-'+number,title,filename,duration:0,page:'https://enoughrecords.scene.org/release/'+cat};
 }
 
-function source(id,label,origin,media,albums,decode) {
+// Сайты лейблов не отдают файлы другим страницам, поэтому берём их же релизы
+// из Internet Archive: имена папок и файлов там те же.
+const media='https://archive.org/download/';
+const folderOf=folder=>folder.replace(/^archive\/download\//,'');
+
+function source(id,label,origin,albums,decode) {
   let index;
   function catalog() {
     if (index) return index;
@@ -42,7 +48,8 @@ function source(id,label,origin,media,albums,decode) {
       const terms=norm([artist,album,label,genre,...genres,...genres.map(g=>aliases[g])].join(' '));
       for (const file of files) {
         const part=decode(file,release);
-        const stream=media+folder+part.filename;
+        if (missingFiles.has(part.filename)) continue;
+        const stream=media+folderOf(folder)+part.filename;
         const track={...part,id:id+':'+part.id,source:id,artist,album,year,genre,art,
           kind:'full',download:true,stream,mime:'audio/mpeg',license,licenseUrl};
         const title=norm(track.title);
@@ -62,8 +69,14 @@ function source(id,label,origin,media,albums,decode) {
       return !!known && ['title','artist','album','duration','art','year','page','kind','download','stream','filename','mime','license','licenseUrl']
         .every(field=>known[field]===t[field]);
     },
-    url(value) {
-      return typeof value==='string' && value.startsWith(media) && catalog().urls.has(value);
+    url(value,redirect=false) {
+      if (typeof value!=='string') return false;
+      if (!redirect) return catalog().urls.has(value);
+      // Archive отправляет на сервер хранения: /N/items/<релиз>/<файл>.
+      let u;
+      try { u=new URL(value); } catch { return false; }
+      if (u.protocol!=='https:' || u.port || u.username || u.password || u.search || u.hash || !/^(?:[a-z0-9-]+\.)*archive\.org$/.test(u.hostname)) return false;
+      return catalog().urls.has(media+u.pathname.replace(/^\/(?:\d+\/items|download)\//,''));
     },
     async search(query,signal) {
       signal?.throwIfAborted();
@@ -96,7 +109,8 @@ function source(id,label,origin,media,albums,decode) {
 }
 
 export const composerSources={
-  blocsonic:source('blocsonic','blocSonic','https://blocsonic.com','https://assets.blocsonic.com/',blocSonic,blocTrack),
+  blocsonic:source('blocsonic','blocSonic','https://blocsonic.com',
+    blocSonic.filter(row=>row[5].startsWith('archive/download/')),blocTrack),
   enough:source('enough','Enough Records','https://enoughrecords.scene.org',
-    'https://archive.scene.org/pub/music/groups/enough_records/',enoughRecords,enoughTrack),
+    enoughRecords.filter(row=>!missingReleases.has(row[7])),enoughTrack),
 };

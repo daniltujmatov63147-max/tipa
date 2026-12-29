@@ -3,7 +3,7 @@ import { useState, useLayoutEffect, useRef } from 'preact/hooks';
 import { S, emit } from './store.js';
 import { web, webName } from './web-player.js';
 import { appleReady, configureApple, authorizeApple, disconnectApple } from './apple-player.js';
-import { validTrack, downloadable, LABELS } from './search-core.js';
+import { validTrack, savable, LABELS } from './search-core.js';
 import { download, savedHere, toggleSave, listen } from './discovery.js';
 import { stepIndex } from './online-plan.js';
 import { Artwork } from './catalog-ui.jsx';
@@ -181,7 +181,7 @@ export function YouTubeNow({p,expand,covered,find,PlayButton}) {
 
 export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubber,Volume,showVolume}) {
   const t=p.track, s=p.session;
-  const full=downloadable(t), stored=full && savedHere(t);
+  const full=savable(t), stored=full && savedHere(t);
   const bookmarked=S.onlineTracks.some(x=>x.id===t.id);
   const canPreview=p.problem && p.requested.kind==='embed' && validTrack(p.requested);
   const status=p.problem || p.hint || (s.title==='Перед скачиванием' && !stored && !p.loading ?

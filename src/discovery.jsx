@@ -12,7 +12,7 @@ import { youtubeConfig, youtubeLink } from './search-youtube.js';
 import { sharedPlaylist } from './playlist-input.js';
 import { SavedPlaylists } from './transfer-ui.jsx';
 import { skipBatch, stopBatch } from './transfer-queue.js';
-import { LABELS, FILES, pasted, downloadable } from './search-core.js';
+import { LABELS, FILES, pasted, savable } from './search-core.js';
 
 import { ArtistCards, Artwork, hueFor, SortMenu, orderFor, ordered } from './catalog-ui.jsx';
 import { OnlineVisual } from './online-visual.jsx';
@@ -49,7 +49,7 @@ function OwnFile() {
 }
 
 function FileButton({t, onFiles}) {
-  const full=downloadable(t), copy=!!savedHere(t);
+  const full=savable(t), copy=!!savedHere(t);
   const p=S.onlinePlayer;
   const canSave=full && p?.track.id===t.id && p.track.stream===t.stream && !!p.heard && !p.problem;
   const title=copy?'Уже скачано':canSave?'Скачать':full?'Скачать после предпрослушивания':'Скачать · подобрать запись';
@@ -65,7 +65,7 @@ function FileButton({t, onFiles}) {
 }
 
 function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
-  const full = downloadable(t);
+  const full = savable(t);
   const native=playable(t);
   const genreFile=scope==='genre' && full;
   const local=genreFile && !!savedHere(t);

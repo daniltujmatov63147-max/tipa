@@ -1,9 +1,8 @@
 import { genres, loadGenre, popularJamendo } from './genre.js';
-import { genreCCMixter } from './search-ccmixter.js';
 import { incompetechByTitle } from './search-incompetech.js';
 import { openAlbums } from './search-openalbums.js';
-import { featuredSources } from './search-featured.js';
-import { validTrack, downloadable } from './search-core.js';
+import { composerSources } from './search-composers.js';
+import { validTrack, savable, downloadable, interleave } from './search-core.js';
 import { listeners } from './genre-listeners.js';
 import { popularIncompetech } from './genre-incompetech.js';
 import { norm } from './text.js';
@@ -15,7 +14,7 @@ const builtIn=new Map();
 function uniqueFiles(rows) {
   const songs=new Set(), files=new Set(), selected=[];
   for (const t of rows) {
-    if (!validTrack(t) || !downloadable(t) || !t.licenseUrl || !t.stream) continue;
+    if (!validTrack(t) || !savable(t) || !t.licenseUrl || !t.stream) continue;
     const key=recordingKey(t);
     if (songs.has(key) || files.has(t.stream)) continue;
     songs.add(key);
@@ -50,11 +49,9 @@ function catalog(g) {
     if (track) known.push({...track,listeners:count});
   }
   const popular=byArtist(known.filter(t=>t.listeners>=50000));
-  // Только тройка лидеров жанра по рекомендациям из рейтинга ccMixter
-  // и треки из опубликованной десятки Zenapolæ. Нижние границы обязательны.
-  const leaders=genreCCMixter(g.id).filter(t=>t.recommendationCount>=30).slice(0,3);
-  const top=featuredSources.zenapolae.genre(g.id).filter(t=>t.platformDownloads>=2000);
-  const list=uniqueFiles([...popular,...leaders,...top]).map(t=>({...t,genre:g.label}));
+  // Дальше по песне от разных артистов открытых лейблов: файл точно скачается.
+  const labels=interleave(Object.values(composerSources).map(s=>s.genre(g.id))).slice(0,12);
+  const list=uniqueFiles([...popular,...labels]).map(t=>({...t,genre:g.label}));
   const index=new Map(list.map(t=>[t.id,t]));
   builtIn.set(g.id,index);
   return index;

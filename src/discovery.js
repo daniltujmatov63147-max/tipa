@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { addFiles } from './actions.js';
 import * as player from './player.js';
 import { stopPreview } from './preview.js';
-import { createSearch, available, heardSeconds, SOURCES, FILES, pasted, interleave, validTrack, downloadable, fingerprint, listened, fetchRecording } from './search-core.js';
+import { createSearch, available, heardSeconds, SOURCES, FILES, givesFiles, pasted, interleave, validTrack, downloadable, fingerprint, listened, fetchRecording } from './search-core.js';
 
 import { otherQueries, matchQuality, sameRecording, wantedFromQuery } from './catalog-tools.js';
 import { fromFileName } from './text.js';
@@ -44,7 +44,7 @@ export function resetSearch() {
 const lookup = createSearch();
 // Для поиска по названию Apple Music участвует только после входа с подпиской.
 // Явную ссылку и уже сохранённые записи по-прежнему можно открыть.
-const choose = filter => (filter === 'files' ? FILES : filter === 'all' ? SOURCES : [filter])
+const choose = filter => (filter === 'files' ? FILES.filter(givesFiles) : filter === 'all' ? SOURCES : [filter])
   .filter(key=>available(key) && (key!=='apple' || appleReady()));
 export const nameFor = t => [t.artist, t.title].filter(Boolean).join(' ').slice(0, 160);
 export const savedOnline = () => S.onlineTracks.filter(validTrack);

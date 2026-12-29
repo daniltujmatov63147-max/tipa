@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { composerSources } from '../src/search-composers.js';
+import { missingReleases, missingFiles } from '../src/archive-missing.js';
 import { blocSonic, enoughRecords } from '../src/composers-index.js';
 
 const examples=[
-  ['blocsonic','A-Grav Lab','Spacewalkers','blocsonic.com','assets.blocsonic.com',blocSonic],
-  ['enough','ps','Lost in familiar alleys','enoughrecords.scene.org','archive.scene.org',enoughRecords],
+  ['blocsonic','A-Grav Lab','Spacewalkers','blocsonic.com','archive.org',blocSonic.filter(r=>r[5].startsWith('archive/'))],
+  ['enough','ps','Lost in familiar alleys','enoughrecords.scene.org','archive.org',enoughRecords.filter(r=>!missingReleases.has(r[7]))],
 ];
 
 for (const [id,artist,title,page,media,albums] of examples) {
@@ -45,16 +46,17 @@ for (const [id,artist,title,page,media,albums] of examples) {
         track.stream.replace(media,media+'.invalid'),track.stream.replace('https:','http:'),
         track.stream.replace(track.filename,'not-listed.mp3')]) assert.equal(provider.url(u,redirect),false);
     }
+    assert.ok(provider.url(track.stream.replace('https://archive.org/download/','https://ia800100.us.archive.org/5/items/'),true));
+    assert.equal(provider.url(track.stream.replace('https://archive.org/download/','https://ia800100.us.archive.org/5/items/')),false);
     const ids=new Set();
     for (const row of albums) {
       for (const f of row.at(-1)) {
         const [part,name]=typeof f==='string' ? [row[7]+'-'+f.split('_')[0],f] : [f[0],f[3]];
         assert.ok(!ids.has(part));
         ids.add(part);
-        const root=id==='enough' ? 'https://archive.scene.org/pub/music/groups/enough_records/' : 'https://assets.blocsonic.com/';
-        const url=root+row[5]+name;
+        const url='https://archive.org/download/'+row[5].replace('archive/download/','')+name;
         assert.equal(new URL(url).href,url);
-        assert.ok(provider.url(url));
+        assert.equal(provider.url(url),!missingFiles.has(name));
       }
     }
     assert.ok(ids.size>100);
