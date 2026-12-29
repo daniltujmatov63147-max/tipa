@@ -50,6 +50,12 @@ export function validIncompetech(t) {
     .every(field=>t[field]===known[field]);
 }
 
+// Сопоставление с известным названием по полному совпадению.
+export function incompetechByTitle(title) {
+  for (const {track} of index().byID.values()) if (track.title===title) return {...track};
+  return null;
+}
+
 const authorWords=new Set(norm('Kevin MacLeod Кевин Кэвин Маклауд Маклеод Incompetech').split(' '));
 export async function searchIncompetech(query,signal) {
   signal?.throwIfAborted();

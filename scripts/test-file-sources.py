@@ -79,7 +79,7 @@ def run(browser):
     page.locator('.yt-row .file-lookup').click()
     expect(box).to_have_value('Север Маяк')
     page.locator('.file-catalogs summary').click()
-    expect(page.locator('.file-catalogs li')).to_have_count(9)
+    expect(page.locator('.file-catalogs li')).to_have_count(16)
     expect(page.locator('.catalog-row')).to_have_count(3)
     expect(page.locator('.catalog-row').first).to_contain_text('Совпадение')
     assert not calls
@@ -140,11 +140,83 @@ def run(browser):
       return state;
     }""",entries[0]['id'])
     assert info==[40,True] and len(calls)==count and not errors,(info,calls,errors)
-    print('OK · metadata only, 9 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
+    print('OK · metadata only, 16 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
+    context.close()
+
+def run_genre(browser):
+    # Полный путь от карточки жанра до локальной копии. Внешняя сеть отключена.
+    context=browser.new_context(viewport={'width':390,'height':844},locale='ru-RU')
+    requests=[]
+    def intercept(route):
+        req=route.request
+        u=urlparse(req.url)
+        if u.hostname=='archive.org' and u.path.startswith('/download/nine_inch_nails_the_slip/'):
+            requests.append((req.resource_type,monotonic()))
+            return route.fulfill(content_type='audio/wav',body=silence,headers=cors)
+        handle(route)
+    context.route('**/*',intercept)
+    context.route_web_socket('**/*',lambda ws:ws.close())
+    page=context.new_page()
+    errors=[]
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.set_default_timeout(5500)
+    page.add_init_script('delete Navigator.prototype.serviceWorker;')
+    page.add_init_script("""if(window===top && !sessionStorage.genre){
+      history.replaceState({route:{tab:'listen',page:{type:'search'}}},''); sessionStorage.genre='yes';}""")
+    page.goto(base)
+    page.get_by_label('Поиск музыки').fill('рок')
+    card=page.locator('.genre-card:visible').first
+    card.get_by_text('Сохранить',exact=True).click()
+    expect(card).to_contain_text('В медиатеке')
+    expect(card.locator('.genre-tabs')).to_have_count(0)
+    rows=card.locator('.catalog-row')
+    item=rows.filter(has=page.get_by_text('Discipline',exact=True))
+    def expand():
+        expect(rows.first).to_be_visible()
+        more=card.locator('.genre-more[aria-expanded=false]')
+        if more.count():
+            more.click()
+        expect(item).to_have_count(1)
+        expect(card.locator('iframe,.file-lookup')).to_have_count(0)
+    expand()
+    for row in rows.all():
+        expect(row.locator('.result-save:not(.file-lookup)')).to_be_visible()
+        expect(row).to_contain_text('Можно скачать')
+    assert not requests
+    item.locator('.result-save').click()
+    player=page.locator('.web-now:visible').first
+    button=player.get_by_role('button',name='Скачать',exact=True)
+    expect(button).to_be_disabled()
+    expect(button).to_be_enabled()
+    assert requests and all(kind=='media' for kind,ts in requests) and not stored(page)
+    button.click()
+    expect(player).to_contain_text('Скачано')
+    tracks=stored(page)
+    assert len(tracks)==1 and tracks[0]['onlineId'].startswith('openalbums:'),tracks
+    assert tracks[0]['genre']=='Рок' and tracks[0]['sourceArtist']=='Nine Inch Nails'
+    assert requests[-1][0]=='fetch' and requests[-1][1]-requests[0][1]>.95
+    page.goto(base)
+    page.locator('nav [data-tab=library]').click()
+    page.locator('.scroll[data-on]').get_by_text('Онлайн',exact=True).click()
+    card.locator('.genre-title').click()
+    expect(card.locator('.genre-tabs')).to_have_count(0)
+    expand()
+    expect(item).to_contain_text('На устройстве')
+    expect(item.locator('.catalog-play')).to_be_visible()
+    n=len(requests)
+    context.set_offline(True)
+    page.wait_for_function('!navigator.onLine')
+    card.locator('.genre-play').click()
+    expect(player.locator('.now-title h2')).to_have_text('Discipline')
+    expect(player.locator('.now-cover:not(.paused)')).to_be_visible()
+    expect(player.get_by_label('Следующий')).to_be_disabled()
+    assert len(requests)==n and not errors,(requests,errors)
+    print('OK · rock, licensed file, preview required, import, saved playlist, local offline playback')
     context.close()
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or which('chromium'),
         args=['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND','--autoplay-policy=no-user-gesture-required'])
     run(browser)
+    run_genre(browser)
     browser.close()

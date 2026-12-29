@@ -1,19 +1,24 @@
 import { useState, useEffect, useMemo } from 'preact/hooks';
 import { S, emit, toast, library } from './store.js';
 import * as db from './db.js';
-import { genres, genreFor, loadGenre } from './genre.js';
-import { playOnline, playable } from './web-player.js';
-import { playlistEntry } from './online-plan.js';
+import { genres, genreFor } from './genre.js';
+import { genreSeed, genreTracks, refreshGenre } from './genre-selection.js';
+import { jamendoId } from './search-jamendo.js';
+import { playOnline } from './web-player.js';
 import { ordered, SortMenu } from './catalog-ui.jsx';
 import { tracksWord } from './actions.js';
-import { norm, time } from './text.js';
+import { norm } from './text.js';
 import * as I from './icons.jsx';
 
 const record = id => S.genrePlaylists.find(item=>item.id===id);
-const current = entry=>entry?.tracks?.filter(t=>t && ['audius','jamendo'].includes(t.source) && playable(t)) || [];
-const own = genre=>library().filter(t=>t.genre && genreFor(t.genre)===genre).slice(0,200);
+const current=entry=>genreTracks(entry?.id,entry?.tracks);
 const identity=t=>norm(t.artist)+'\n'+norm(t.title);
 const sessionCache=new Map();
+
+// Жанровые списки живут отдельно от обычного поиска. Профиль исполнителя
+// должен показывать выбранную песню и до отправки обычного запроса.
+export const savedGenreTracks=()=>S.genrePlaylists.flatMap(current);
+export const genreProfileTracks=()=>[...sessionCache.values()].flat().concat(savedGenreTracks());
 
 export function GenreChoices({select}) {
   const [more,setMore]=useState(false);
@@ -29,11 +34,11 @@ export function GenreChoices({select}) {
 }
 
 let writing=false;
-async function save(genre,tracks,local,remove=false) {
+async function save(genre,tracks,remove=false) {
   if (writing) return;
   writing=true;
   const lists=S.genrePlaylists.filter(x=>x.id!==genre.id);
-  if (!remove) lists.unshift({id:genre.id,tracks,device:local.map(x=>x.id)});
+  if (!remove) lists.unshift({id:genre.id,tracks:genreTracks(genre.id,tracks),device:[]});
   try {
     await db.put('kv','genrePlaylists',lists);
     S.genrePlaylists=lists;
@@ -43,70 +48,73 @@ async function save(genre,tracks,local,remove=false) {
   finally {writing=false;}
 }
 
-export function GenrePlaylist({genre:g,shelf=false,Catalog,onFiles,onArtist}) {
+// Копия этой же записи играет на своём месте в очереди. Другие файлы
+// устройства не добавляются только из-за совпадения тега жанра.
+export function playGenre(t,rows,title) {
+  const local=new Map(library().filter(x=>x.onlineId).map(x=>[x.onlineId,x.id]));
+  const queue=rows.flatMap(row=>{
+    const deviceId=local.get(row.id);
+    return deviceId ? [{...row,deviceId}] : navigator.onLine ? [row] : [];
+  });
+  const start=t ? queue.find(x=>x.id===t.id) : queue[0];
+  if (!start) return toast('Для этой записи нужен интернет');
+  playOnline(start,queue,title,true);
+}
+
+export function GenrePlaylist({genre:g,shelf=false,Catalog,onArtist}) {
   const stored=record(g.id);
-  const [expanded,expand]=useState(false);
+  const [expanded,expand]=useState(!shelf);
+  const [more,showAll]=useState(false);
   const [turn,retry]=useState(0);
-  const [state,set]=useState(()=>({tracks:sessionCache.get(g.id) || current(stored),pending:!shelf}));
+  const [state,set]=useState(()=>({tracks:shelf ? [] : sessionCache.get(g.id) || genreSeed(g)}));
   useEffect(()=>{
     if (shelf) return;
+    if (!sessionCache.has(g.id)) sessionCache.set(g.id,state.tracks);
+    if (!navigator.onLine || !jamendoId()) return;
     const ctrl=new AbortController();
-    const update=(tracks,failed)=>set(prev=>({tracks:tracks.length ? tracks : prev.tracks,pending:false,failed}));
     let timeout;
     const timer=setTimeout(async()=>{
-      if (!navigator.onLine) {update([],true); return;}
       timeout=setTimeout(()=>ctrl.abort('timeout'),12000);
       try {
-        const list=(await loadGenre(g,ctrl.signal)).filter(playable);
+        const tracks=await refreshGenre(g,ctrl.signal);
         if (ctrl.signal.aborted) return;
-        if (list.length) sessionCache.set(g.id,list);
-        update(list,!list.length);
+        sessionCache.set(g.id,tracks);
+        set({tracks});
       } catch {
-        if (!ctrl.signal.aborted || ctrl.signal.reason==='timeout') update([],true);
+        if (!ctrl.signal.aborted || ctrl.signal.reason==='timeout') set(prev=>({...prev,failed:true}));
       } finally {clearTimeout(timeout);}
     },260);
     return ()=>{clearTimeout(timer);clearTimeout(timeout);ctrl.abort();};
   },[g,turn,shelf]);
-  const local=useMemo(()=>shelf ? (stored?.device||[]).map(id=>S.tracks.get(id)).filter(Boolean) : own(g),
-    [g,shelf,stored,S.tracks.size,turn]);
-  const rows=shelf ? current(stored) : state.tracks;
-  const copies=new Set(local.map(identity));
-  const remote=rows.filter(t=>!copies.has(identity(t)));
-  const devices=local.map(t=>playlistEntry({key:'device:'+t.id},null,t));
-  const queue=[...ordered(remote,'genre'),...devices];
-  const count=queue.length;
-  const start=t=>{
-    const ready=!navigator.onLine && devices.length ? devices : queue;
-    if (t || ready.length) playOnline(t || ready[0],ready,g.label,true);
-  };
-  const rerun=()=>{set({...state,pending:true,failed:false});retry(turn+1);};
-  const changed=stored && (JSON.stringify([...current(stored).map(x=>x.id),...stored.device]) !== JSON.stringify([...rows.map(x=>x.id),...local.map(x=>x.id)]));
-  const remove=()=>{if (confirm('Убрать плейлист «'+g.label+'» из «Онлайн»?')) save(g,[],[],true);};
+  const rows=useMemo(()=>shelf ? current(stored) : state.tracks,[shelf,stored,state.tracks]);
+  const queue=ordered(rows,'genre');
+  const count=rows.length;
+  const changed=stored && (stored.tracks.length!==count || rows.some((t,i)=>stored.tracks[i]?.id!==t.id));
+  const remove=()=>{if (confirm('Убрать плейлист «'+g.label+'» из «Онлайн»?')) save(g,[],true);};
   return <section class="genre-card" style={{'--tone':g.hue}} aria-label={'Жанровый плейлист «'+g.label+'»'}>
     <div class="genre-face">
       <button class="genre-title" onClick={()=>expand(!expanded)} aria-expanded={expanded} disabled={!count}>
         <span class="genre-art" aria-hidden="true"><i/></span>
-        <span><small>Плейлист по жанру</small><b>{g.label}</b>
-          <span role="status">{count ? tracksWord(count)+(local.length ? ' · свои '+local.length : '') :
-            state.pending ? 'Собираю треки…' : shelf ? 'Записи недоступны' : 'Нет доступных треков'}</span>
+        <span><small>Плейлист по жанру</small><b>{g.label}{count>0 && <I.Down size={15}/>}</b>
+          <span role="status">{count ? tracksWord(count) : 'Пока нет популярных треков с файлом для скачивания'}</span>
         </span>
       </button>
-      {count>0 && <button class="genre-play" aria-label={'Слушать плейлист «'+g.label+'»'} onClick={()=>start()}><I.Play size={21}/></button>}
+      {count>0 && <button class="genre-play" aria-label={'Слушать плейлист «'+g.label+'»'} onClick={()=>playGenre(null,queue,g.label)}><I.Play size={21}/></button>}
     </div>
     {count>0 && <div class="genre-actions">
-      <button class="link" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Скрыть':'Треки'} <I.Down size={15}/></button>
+      {expanded ? <SortMenu scope="genre"/> :
+        <button class="link" aria-expanded={false} onClick={()=>expand(true)}>Треки <I.Down size={15}/></button>}
       {shelf ? <button class="link" onClick={remove}>Убрать</button> :
-        <button class="link" disabled={!!stored && !changed || state.pending} onClick={()=>save(g,rows,local)}>
+        <button class="link" disabled={!!stored && !changed} onClick={()=>save(g,rows)}>
           {stored ? <I.Check size={16}/> : <I.Plus size={16}/>}{stored ? changed ? 'Обновить' : 'В медиатеке' : 'Сохранить'}
         </button>}
     </div>}
     {!count && shelf && <button class="link" onClick={remove}>Убрать из медиатеки</button>}
-    {!!state.failed && navigator.onLine && <p class="fine genre-error">Не удалось обновить подборку. <button class="link" onClick={rerun}>Повторить</button></p>}
+    {!!state.failed && navigator.onLine && <p class="fine genre-error">Не удалось обновить Jamendo. <button class="link" onClick={()=>retry(turn+1)}>Повторить</button></p>}
     {expanded && count>0 && <>
-      {!!remote.length && <><div class="head small"><span>Онлайн</span><SortMenu scope="genre"/></div>
-        <Catalog list={remote} onFiles={onFiles} onArtist={onArtist} scope="genre" queue={queue} queueTitle={g.label}/></>}
-      {!!devices.length && <><h2>На устройстве</h2>{devices.map(t=>
-        <button key={t.id} class="genre-device" onClick={()=>start(t)}><I.Play size={16}/><span class="row-text"><b>{t.title}</b><span>{t.artist}</span></span>{time(t.duration)}</button>)}</>}
+      <Catalog list={rows} onArtist={onArtist} scope="genre" queue={queue} queueTitle={g.label} limit={more ? undefined : 4}/>
+      {count>4 && <button class="link genre-more" aria-expanded={more}
+        onClick={()=>showAll(!more)}>{more ? 'Свернуть список' : 'Все треки · '+count}<I.Down size={16}/></button>}
     </>}
   </section>;
 }

@@ -17,15 +17,16 @@ export const ordered = (items, scope) => sortTracks(items,orderFor(scope),S.onli
 
 export function SortMenu({ scope }) {
   const key = orderFor(scope);
+  const title=k=>k==='rank' && scope==='genre' ? 'Порядок подборки' : sortLabels[k];
   const change = e => {
     S.sortOrders[scope] = e.currentTarget.value;
     saveKv('sortOrders');
     emit();
   };
   return <label class="catalog-sort">
-    <span>{sortLabels[key]}</span><I.Down size={15}/>
+    <span>{title(key)}</span><I.Down size={15}/>
     <select aria-label="Сортировка треков" value={key} onChange={change}>
-      {menus[scope].map(k => <option key={k} value={k}>{sortLabels[k]}</option>)}
+      {menus[scope].map(k => <option key={k} value={k}>{title(k)}</option>)}
     </select>
   </label>;
 }

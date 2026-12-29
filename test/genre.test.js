@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { genreFor, genres, loadGenre } from '../src/genre.js';
-import { validAudiusStream } from '../src/search-audius.js';
+import { searchAudiusGenre, validAudiusStream } from '../src/search-audius.js';
 import { validJamendo } from '../src/search-jamendo.js';
 
 const row = (id, fields = {}) => ({
@@ -11,7 +11,7 @@ const row = (id, fields = {}) => ({
 const cc = (id, fields = {}) => ({
   id, name: 'Пример', artist_name: 'Исполнитель', duration: '211', audiodownload_allowed: true,
   audiodownload: 'https://storage.jamendo.com/download/track/' + id + '/mp32/',
-  license_ccurl: 'https://creativecommons.org/licenses/by/4.0/', ...fields,
+  license_ccurl: 'https://creativecommons.org/licenses/by/4.0/', stats:{rate_listened_total:'100000'}, ...fields,
 });
 const audius = data => Response.json({data});
 const jamendo = results => Response.json({headers: {status:'success'}, results});
@@ -55,7 +55,7 @@ test('Audius запрашивает недельный чарт и провер�
     row('g',{duration:0}), row('h',{genre:'hip hop / rap'}),
   ]));
   const signal = new AbortController().signal;
-  const list = await loadGenre(genreFor('реп'),signal);
+  const list = await searchAudiusGenre(genreFor('реп').audius,signal);
   assert.equal(calls.length,1);
   const [{url,options}] = calls;
   assert.equal(url.origin + url.pathname,'https://api.audius.co/v1/tracks/trending');
@@ -66,13 +66,13 @@ test('Audius запрашивает недельный чарт и провер�
   assert.equal(options.signal,signal);
   assert.equal(options.credentials,'omit');
   assert.deepEqual(list.map(t=>t.id),['audius:a','audius:h']);
-  assert.ok(list.every(t=>validAudiusStream(t) && t.genre==='Рэп'));
+  assert.ok(list.every(t=>validAudiusStream(t)));
 });
 
 test('Если чарт пуст после фильтрации, используется поиск с тем же жанром',async t=>{
   const calls=mocks(t,url=>url.pathname.endsWith('/trending') ?
     audius([row('a',{is_streamable:false})]) : audius([row('a'), row('b',{genre:'Jazz'})]));
-  assert.deepEqual((await loadGenre('rap')).map(t=>t.id),['audius:a']);
+  assert.deepEqual((await searchAudiusGenre('Hip-Hop/Rap')).map(t=>t.id),['audius:a']);
   assert.equal(calls.length,2);
   const {url} = calls[1];
   assert.equal(url.pathname,'/v1/tracks/search');
@@ -81,38 +81,45 @@ test('Если чарт пуст после фильтрации, использ
 });
 
 test('Jamendo получает тег и сортировку, сохраняются только полные записи с лицензией',async t=>{
-  const calls = mocks(t,url=>url.hostname==='api.audius.co' ? audius([row('a'),row('b')]) : jamendo([
+  const calls = mocks(t,()=>jamendo([
     cc('101'), cc('101'), cc('102',{audiodownload_allowed:false}), cc('103',{license_ccurl:''}),
-    cc('104',{name:'Пример — превью'}), cc('105',{duration:0}), cc('106',{is_preview:true}),
+    cc('104',{name:'Пример — превью'}), cc('105',{duration:0}), cc('106',{is_preview:true}),cc('107',{stats:{rate_listened_total:'99999'}}),
+    cc('108',{stats:{}}),cc('109',{stats:{listens_total:200000}}),
   ]),'test-key');
   const list = await loadGenre({id:'rap',tag:'untrusted'});
-  assert.equal(calls.length,2);
+  assert.equal(calls.length,1);
   const {url} = calls.find(({url})=>url.hostname==='api.jamendo.com');
   assert.equal(url.pathname,'/v3.0/tracks/');
   assert.equal(url.searchParams.get('client_id'),'test-key');
   assert.equal(url.searchParams.get('tags'),'hiphop');
   assert.equal(url.searchParams.get('order'),'popularity_total');
   assert.equal(url.searchParams.has('search'),false);
-  assert.deepEqual(list.map(t=>t.id),['audius:a','jamendo:101','audius:b']);
-  assert.ok(validJamendo(list[1]));
+  assert.deepEqual(list.map(t=>t.id),['jamendo:109','jamendo:101']);
+  assert.ok(list.every(t=>validJamendo(t) && t.genre==='Рэп' && t.platformPlays>=100000));
 });
 
-test('Один источник работает при сбое другого, полный отказ отличается от пустого списка',async t=>{
+test('Недоступность Jamendo не запускает резервный поиск потоков без скачивания',async t=>{
   let hasResults=true;
   const calls=mocks(t,url=>hasResults && url.hostname==='api.jamendo.com' ?
     jamendo([cc('123')]) : new Response(null,{status:429}), 'test-key');
   assert.deepEqual((await loadGenre('rap')).map(t=>t.id),['jamendo:123']);
   hasResults=false;
   await assert.rejects(loadGenre('rap'),/429/);
-  assert.equal(calls.length,4);
+  assert.equal(calls.length,2);
 });
 
 test('Отмена не запускает резервный поиск и отбрасывает запоздалый результат',async t=>{
   const c = new AbortController();
-  const calls=mocks(t,()=>{ c.abort(); return audius([]); });
+  const calls=mocks(t,()=>{ c.abort(); return jamendo([]); },'test-key');
   await assert.rejects(loadGenre('rap', AbortSignal.abort()),{name:'AbortError'});
   assert.deepEqual(await loadGenre('нет такого жанра'),[]);
   assert.equal(calls.length,0);
   await assert.rejects(loadGenre('rap', c.signal),{name:'AbortError'});
   assert.equal(calls.length,1);
+});
+
+test('Без ключа в жанре нет запросов на сторонние площадки',async t=>{
+  const calls=mocks(t,()=>audius([row('hit',{play_count:9000000})]));
+  assert.deepEqual(await loadGenre('rap'),[]);
+  assert.equal(calls.length,0);
 });

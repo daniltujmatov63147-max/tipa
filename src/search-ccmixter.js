@@ -1,3 +1,4 @@
+import { genreMixes, mixIDs } from './ccmixter-genres.js';
 import { ccMixterIndex } from './ccmixter-index.js';
 import { localCatalog, catalogJSON } from './catalog-json.js';
 import { norm } from './text.js';
@@ -95,8 +96,29 @@ export function ccMixterRows(data,query='') {
   return [...unique.values()].slice(0,16);
 }
 
-// На GitHub Pages у JSON API нет CORS. Ограничиваем поиск небольшим
-// набором сведений о композициях CC BY, не запрашивая внешний посредник.
+// Для статического сайта храним только карточки с каноническими адресами.
+let ranked;
+function mixTable() {
+  if (ranked) return ranked;
+  ranked=new Map();
+  for (const [id,owner,artist,title,file,duration,licensePath,recommendationCount] of genreMixes) {
+    const flac=/\.flac$/i.test(file);
+    const track={id:'ccmixter:'+id, source:'ccmixter', title, artist, duration, album:'', art:'',
+      page:'https://ccmixter.org/files/'+owner+'/'+id,
+      stream:'https://ccmixter.org/content/'+owner+'/'+file,
+      ...license('https://creativecommons.org/licenses/'+licensePath), recommendationCount,
+      kind:'full', download:true, mime:flac?'audio/flac':'audio/mpeg', filename:'ccmixter-'+id+(flac?'.flac':'.mp3')};
+    if (validCCMixter(track)) ranked.set(id,track);
+  }
+  return ranked;
+}
+
+export function genreCCMixter(id) {
+  if (!Object.hasOwn(mixIDs,id)) return [];
+  const table=mixTable();
+  return mixIDs[id].flatMap(k=>table.has(k) ? [{...table.get(k)}] : []);
+}
+
 const aliases=new Map([
   ['рэп','hip hop'],['реп','hip hop'],['rap','hip hop'],['хип хоп','hip hop'],['hiphop','hip hop'],
   ['электроника','electronic'],['инструментальная','instrumental'],['джаз','jazz'],['рок','rock'],
@@ -124,7 +146,18 @@ function fromIndex(query) {
       matches.push({track,score});
     }
   }
-  return matches.sort((a,b)=>b.score-a.score).slice(0,16).map(entry=>entry.track);
+  for (const t of mixTable().values()) {
+    const by=norm(t.artist), name=norm(t.title), text=by+' '+name;
+    if (terms.some(term=>!text.includes(term))) continue;
+    const score=q===name || q===text || q===name+' '+by ? 3 : q===by ? 2 : name.includes(q) ? 1 : 0;
+    matches.push({track:{...t},score});
+  }
+  const unique=new Map();
+  for (const {track} of matches.sort((a,b)=>b.score-a.score || (b.track.recommendationCount||0)-(a.track.recommendationCount||0))) {
+    if (!unique.has(track.id)) unique.set(track.id,track);
+    if (unique.size===16) break;
+  }
+  return [...unique.values()];
 }
 
 export async function searchCCMixter(query,signal) {
