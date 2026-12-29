@@ -1,0 +1,48 @@
+name: Приложение для iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [app]
+    paths-ignore: ['app/android/**', 'app/test/phone.*', '.github/workflows/android.yml']
+permissions:
+  contents: write
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    env:
+      VERSION: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm ci --prefix ..
+      - run: npm run sync -- ios
+      # Без подписи: её при установке ставит программа на компьютере по Apple ID владельца телефона.
+      - run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CURRENT_PROJECT_VERSION=$VERSION MARKETING_VERSION=1.0.$VERSION CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= -quiet
+          mkdir -p Payload out shots
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry out/hollow.ipa Payload
+          ls -la out
+      - run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath sim CODE_SIGNING_ALLOWED=NO -quiet
+          xcrun simctl list devices available | grep iPhone
+      - run: bash test/iphone.sh sim/Build/Products/Debug-iphonesimulator/App.app
+      - if: always()
+        run: |
+          cp shots/* out/ || true
+          cd out
+          git init -q -b app-build-ios
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add . && git commit -qm "Сборка ${{ github.run_number }} из ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" app-build-ios

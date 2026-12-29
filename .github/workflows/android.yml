@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [app]
-    paths-ignore: ['app/ios/**', '.github/workflows/ios.yml']
+    paths-ignore: ['app/ios/**', 'app/test/iphone.*', '.github/workflows/ios.yml']
 permissions:
   contents: write
 concurrency:
