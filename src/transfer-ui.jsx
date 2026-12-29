@@ -12,6 +12,7 @@ import { playlistEntry } from './online-plan.js';
 import { sharedPlaylist, trackURL } from './playlist-input.js';
 import { hasSpotify, disconnectSpotify } from './playlist-direct.js';
 import { services, serviceName, embedFromLink, queryFor, indexLocal, localCopy, toggleKeys } from './playlist-model.js';
+import { releaseFor, artistFile } from './release-pages.js';
 import { T, patch, connectFiles, stopScan, settings, setSettings, authorizeSpotify, saveSelected, removeSaved, reset, importText, openLink, cancelRead, pasteList } from './transfer-state.js';
 import { downloadSelected, skipBatch, stopBatch } from './transfer-queue.js';
 
@@ -144,7 +145,7 @@ function Start({onList}) {
   </>;
 }
 
-const statusText={saved:'Скачано',exists:'На устройстве',skip:'Пропущено',manual:'Нет файла, который разрешено скачать',metadata:'YouTube не вернул название',noArtist:'Не указан исполнитель',offline:'Нет сети',unavailable:'Каталоги не ответили',error:'Файл не открылся'};
+const statusText={saved:'Скачано',exists:'На устройстве',skip:'Пропущено',manual:'Нет файла, который разрешено скачать',artist:'Скачать у исполнителя',metadata:'YouTube не вернул название',noArtist:'Не указан исполнитель',offline:'Нет сети',unavailable:'Каталоги не ответили',error:'Файл не открылся'};
 const STAGES={preview:'Прослушиваю запись',write:'Сохраняю',rest:'Каталоги просят подождать минуту',pause:'Поставь музыку на паузу, чтобы проверить найденное',find:'Ищу разрешённую запись'};
 const OwnFiles=()=><label class="btn">
   <I.Plus size={17}/>Загрузить свои файлы
@@ -158,16 +159,22 @@ function Song({t, copy, play, onFiles}) {
   const state=(T.progress||T.result)?.status.get(t.key);
   const personal=T.personal?.has(t.key);
   const retry=!!state && !['saved','exists','skip'].includes(state);
+  const direct=useMemo(()=>artistFile(t),[t]);
+  const page=!copy && !personal && (releaseFor(t) || state==='artist' && (T.progress||T.result)?.pages.get(t.key));
   return <li class={'pl-song'+(T.progress?.track?.key===t.key?' now-working':'')}>
     <label><input type="checkbox" checked={chosen} disabled={!!T.busy} onChange={()=>patch({keys:toggleKeys(T.keys,[t])})}/>
       <span class="row-text"><b title={t.title}>{t.title}</b><span>{[t.artist,t.duration && time(t.duration)].filter(Boolean).join(' · ') || 'Исполнитель неизвестен'}</span>
-        {(state || copy || personal || (embed && playable(embed))) && <small>{copy?'На устройстве':personal?'Есть в моих файлах':state?statusText[state]:embed?.source==='youtube'?'Плеер YouTube':'Целиком'}</small>}
+        {!page && (state || copy || personal || direct || (embed && playable(embed))) && <small>{copy?'На устройстве':personal?'Есть в моих файлах':state?statusText[state]:direct?'MP3 · '+LABELS[direct.source]:embed?.source==='youtube'?'Плеер YouTube':'Целиком'}</small>}
       </span>
     </label>
     {retry && !personal && <button class="icon" disabled={!!T.busy} aria-label={'Искать вручную · '+t.title} onClick={()=>onFiles(t)}><I.Search size={17}/></button>}
     {source && <a class="icon" aria-label={'Открыть оригинал · '+t.title} target="_blank" rel="noopener noreferrer" href={source}><I.External size={16}/></a>}
     <button class="icon" disabled={!!T.busy} aria-label={(exact?'Слушать · ':'Найти полную запись · ')+t.title} onClick={play}><I.Play size={17}/></button>
     <button class="icon pl-download" disabled={!!T.busy||!!copy} aria-label={(copy?'Уже на устройстве · ':'Скачать · ')+t.title} onClick={()=>downloadSelected([t])}>{copy?<I.Check size={18}/>:<I.Download size={18}/>}</button>
+    {page && <a class="pl-artist-link" href={page.page} target="_blank" rel="noopener noreferrer"
+      aria-label={'Скачать у исполнителя · '+t.title} title={page.album || LABELS[page.source]}>
+      {page.source==='quoteunquote'?'Скачать на сайте лейбла':'Скачать у исполнителя'} <I.External size={13}/>
+    </a>}
   </li>;
 }
 
@@ -196,6 +203,7 @@ function BatchStatus() {
     {r.why && <p>{r.why}</p>}
     <p>Скачано · {r.saved}<br/>Уже было на устройстве · {r.exists}<br/>Нет файла, который разрешено скачать · {r.none}
       {[...counts].map(([key,n])=><span key={key}><br/>{key==='wait' ? 'Не проверено' : statusText[key]} · {n}</span>)}</p>
+    {counts.has('artist') && <p class="fine">У части песен автор раздаёт файл на своём сайте. Скачай его по ссылке под песней, затем нажми «Мои файлы».</p>}
     {!!r.none && <p class="fine">Эти песни остались в «Треках» с пометкой «Онлайн». Если загрузишь свои файлы, они сами займут места в списке.</p>}
     {!!r.none && <OwnFiles/>}
     {!!r.issues.size && <details class="pl-errors"><summary>Не ответили при поиске · {r.issues.size}</summary>

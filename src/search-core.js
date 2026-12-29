@@ -9,6 +9,9 @@ import { featuredSources } from './search-featured.js';
 import { searchAudius, validAudiusStream } from './search-audius.js';
 
 import { audiusFiles } from './search-audius-files.js';
+import { electronicSources } from './search-electronic.js';
+import { vocalSources } from './search-vocal.js';
+import { promoSources } from './search-promodj.js';
 import { additionalSources } from './search-additions.js';
 import { searchLoc, locURL, validLoc } from './search-loc.js';
 import { searchFreePD, freePDURL, validFreePD } from './search-freepd.js';
@@ -19,7 +22,8 @@ import { searchIncompetech, validIncompetech, incompetechURL } from './search-in
 import { searchCCMixter, validCCMixter, ccMixterURL } from './search-ccmixter.js';
 import { searchAmfas, validAmfas, amfasURL } from './search-amfas.js';
 
-export const indexedCollections = {openalbums:openAlbums, ...featuredSources, ...composerSources, ...additionalSources};
+export const artistSources = {...electronicSources, ...vocalSources, ...promoSources};
+export const indexedCollections = {...artistSources, openalbums:openAlbums, ...featuredSources, ...composerSources, ...additionalSources};
 const collections = Object.entries({...archiveCollections, ...indexedCollections});
 const licensed = new Map([
   ['incompetech', {valid:validIncompetech, url:incompetechURL}],
@@ -30,8 +34,9 @@ const licensed = new Map([
   ['jamendo', {valid:validJamendo, url:jamendoURL}],
 ]);
 
-// ccMixter не отдаёт музыку чужим страницам: на сайте её не включить и не скачать.
-export const available = key => key === 'ccmixter' ? false : key === 'youtube' ? !!youtubeConfig() : key !== 'jamendo' || !!jamendoId();
+// ccMixter и PromoDJ не отдают музыку чужим страницам: на сайте её не включить и не скачать.
+// Для PromoDJ показываем ссылку на страницу артиста (release-pages.js).
+export const available = key => ['ccmixter','promodj'].includes(key) ? false : key === 'youtube' ? !!youtubeConfig() : key !== 'jamendo' || !!jamendoId();
 export const LABELS = {
   audiusfiles:audiusFiles.label, ccmixter:'ccMixter', amfas:'AMFAS', incompetech:'Incompetech',
   ...Object.fromEntries(collections.map(([id,c])=>[id,c.label])),
@@ -73,7 +78,7 @@ export function downloadable(t) {
 }
 
 // Эти сайты дают слушать запись, но не дают странице забрать файл.
-const LISTEN_ONLY = new Set(['incompetech', 'zenapolae', 'soundhelix', 'wiredcc', 'ccmixter']);
+const LISTEN_ONLY = new Set(['incompetech', 'zenapolae', 'soundhelix', 'wiredcc', 'ccmixter', 'quoteunquote', 'promodj']);
 export const givesFiles = key => TRANSFER_FILES.includes(key) && !LISTEN_ONLY.has(key) && available(key);
 export const savable = t => !LISTEN_ONLY.has(t?.source) && downloadable(t);
 
