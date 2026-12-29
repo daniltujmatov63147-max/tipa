@@ -571,6 +571,10 @@ main.with-online[data-transfer=yes] { padding-bottom:calc(550px + env(safe-area-
 .pl-song .icon { width:39px; }
 .pl-download, .result-save { color:var(--lit); }
 .pl-rows .row-text, .pl-open .row-text { grid-template-columns:minmax(0,1fr); }
+.pl-files, .pl-progress .pl-retry { display:flex; flex-wrap:wrap; gap:0 18px; align-items:center; justify-content:flex-start; }
+.pl-files { margin:4px 0 12px; color:var(--dim); font-size:.86rem; }
+.pl-files .link, .pl-retry .link { padding:7px 0; font-size:.86rem; }
+.pl-errors summary { cursor:pointer; padding:6px 0; color:var(--dim); font-size:.84rem; }
 .pl-progress progress { display:block; width:100%; height:7px; border:none; margin:10px 0 4px; accent-color:var(--sun); }
 .pl-progress > div, .pl-preview, .pl-search-mode { justify-content:space-between; gap:8px; }
 .pl-preview { font-size:.82rem; margin-top:5px; }

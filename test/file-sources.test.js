@@ -41,8 +41,8 @@ test('Четыре новых каталога включены без ключ�
   for (const k of sources) assert.ok(FILES.includes(k) && available(k)===(k!=='ccmixter'));
   // Сайты, которые не отдают файл странице, не участвуют в скачивании.
   for (const k of ['ccmixter','incompetech','zenapolae','soundhelix']) assert.ok(!givesFiles(k) && !savable({source:k}));
-  for (const k of ['amfas','netlabels','openalbums','blocsonic','enough','archive']) assert.ok(givesFiles(k),k);
-  assert.equal(FILES.filter(k=>k!=='jamendo').length,16);
+  for (const k of ['amfas','netlabels','openalbums','blocsonic','dustedwax','audiusfiles','communityaudio','enough','archive']) assert.ok(givesFiles(k),k);
+  assert.equal(FILES.filter(k=>k!=='jamendo').length,19);
   assert.ok(!FILES.some(k=>['youtube','audius','apple'].includes(k)));
   const prev=Object.getOwnPropertyDescriptor(globalThis,'window');
   Object.defineProperty(globalThis,'window',{value:{},configurable:true});

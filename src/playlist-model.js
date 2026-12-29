@@ -1,5 +1,5 @@
 import { norm, mainArtist } from './text.js';
-import { sameRecording, translit, plainTitle } from './catalog-tools.js';
+import { fileTarget, plainTitle, recordingParts, sameRecording, spellings, translit } from './catalog-tools.js';
 import { trackURL, PLAYLIST_LIMIT } from './playlist-input.js';
 import { appleLink } from './search-catalog.js';
 
@@ -93,17 +93,60 @@ export function embedFromLink(t) {
     page:safe, stream,kind:'embed',download:false,license:'',art:'',album:''};
 }
 
-export const fileKey = t => translit(mainArtist(t.artist)) + '\n' + translit(t.title);
+// По этому ключу песни хранятся в медиатеке и привязаны к файлам. Не менять.
+const songKey = t => translit(mainArtist(t.artist)) + '\n' + translit(t.title);
 // Одна и та же песня в разных списках.
-export const songId = t => (t.url && trackURL(t.url)) || fileKey(t);
-const plainKey = t => 'plain:' + fileKey({title:plainTitle(t.title || ''),artist:t.artist});
+export const songId = t => (t.url && trackURL(t.url)) || songKey(t);
+const plainKey = t => 'plain:' + songKey({title:plainTitle(t.title || ''),artist:t.artist});
+
+// Сокращения используются только для поиска. Перед прослушиванием каждого
+// кандидата всё равно сверяем полные исходные метаданные.
+export function transferQueries(t) {
+  if (/(?:https?:\/\/|www\.)/i.test([t?.artist,t?.title].join(' '))) return [];
+  const {artist,title,guests}=recordingParts(t);
+  if (!norm(artist) || !norm(title)) return [];
+  const exact=queryFor({artist,title});
+  const names=spellings(artist,true), titles=spellings(title);
+  const variants=[exact,title,translit(exact)];
+  if (names[0]!==norm(artist)) variants.push(names[0]+' '+title);
+  if (guests.length) variants.push(artist+' '+guests.join(' ')+' '+title);
+  for (let i=2;i<Math.max(names.length,titles.length);i++)
+    variants.push((names[i]||names.at(-1))+' '+(titles[i]||titles.at(-1)));
+  variants.push(translit(title));
+  const seen=new Set(), result=[];
+  for (const raw of variants) {
+    const text=raw.replace(/[«»“”"]/g,'').replace(/\s+/g,' ').trim().slice(0,160);
+    const key=norm(text);
+    if (!key || key.length<2 || seen.has(key) || /(?:https?:\/\/|www\.)/i.test(raw)) continue;
+    seen.add(key);
+    result.push(text);
+    if (result.length===4) break;
+  }
+  return result;
+}
+
+// Ключ очереди не должен объединять версии с разными приглашёнными
+// артистами или разные русские названия с одинаковой транслитерацией.
+export function fileKey(t) {
+  const target=fileTarget(t);
+  return norm(target.artist)+'\n'+norm(target.title);
+}
+
+function localKeys(t) {
+  const {artist,title}=recordingParts(t);
+  const titles=spellings(title);
+  return spellings(artist,true).flatMap(name=>titles.map(s=>name+'\n'+s));
+}
+const sourceFields=t=>t.sourceTitle && t.sourceArtist ?
+  {title:t.sourceTitle,artist:t.sourceArtist,duration:t.duration} : null;
 export function indexLocal(items) {
   const m = new Map();
   for (const t of items) {
-    const keys = new Set([fileKey(t),plainKey(t)]);
+    const source=sourceFields(t);
+    const keys=new Set([...localKeys(t),'own:'+songKey(t),plainKey(t)]);
     if (t.song) keys.add('song:'+t.song); // файл привязали к песне вручную
-    if (norm(t.artist)) keys.add('swap:'+fileKey({title:t.artist,artist:t.title})); // «Песня - Артист» в имени файла
-    if (t.sourceTitle && t.sourceArtist) keys.add(fileKey({title:t.sourceTitle,artist:t.sourceArtist}));
+    if (norm(t.artist)) keys.add('swap:'+songKey({title:t.artist,artist:t.title})); // «Песня - Артист» в имени файла
+    if (source) for (const k of [...localKeys(source),'own:'+songKey(source)]) keys.add(k);
     for (const k of keys) {
       if (!m.has(k)) m.set(k,[]);
       m.get(k).push(t);
@@ -113,7 +156,8 @@ export function indexLocal(items) {
 }
 
 // У исходных тегов файла название может отличаться от карточки в каталоге.
-function closest(rows,t,gap = Math.max(4,t.duration*0.03)) {
+// Свой файл называют как попало, поэтому после точного сравнения пробуем мягкие.
+function closest(rows=[],t,gap = Math.max(4,t.duration*0.03)) {
   let best=null, distance=Infinity;
   for (const row of rows) {
     const d = t.duration && row.duration ? Math.abs(t.duration-row.duration) : Infinity;
@@ -123,17 +167,30 @@ function closest(rows,t,gap = Math.max(4,t.duration*0.03)) {
   return best;
 }
 export function localCopy(index,t) {
-  if (!norm(t.artist) || !norm(t.title)) return null;
-  const own = index.get('song:'+songId(t));
+  const own=index.get('song:'+songId(t));
   if (own) return own[0];
-  const rows = index.get(fileKey(t)) || [];
-  // Свой файл той же песни часто взят из клипа: он длиннее или короче на вступление.
-  return closest(rows,t) || closest(rows,t,45) || closest(index.get(plainKey(t)) || [],t) || closest(index.get('swap:'+fileKey(t)) || [],t);
+  const exact=strictCopy(index,t);
+  if (exact || !norm(t.artist) || !norm(t.title)) return exact;
+  const rows=index.get('own:'+songKey(t));
+  // Файл той же песни часто взят из клипа: он длиннее или короче на вступление.
+  return closest(rows,t) || closest(rows,t,45) || closest(index.get(plainKey(t)),t) || closest(index.get('swap:'+songKey(t)),t);
+}
+function strictCopy(index,t) {
+  const rows=new Set(localKeys(t).flatMap(k=>index.get(k) || []));
+  let best=null, distance=Infinity;
+  for (const row of rows) {
+    const source=sourceFields(row);
+    if (!sameRecording(row,t) && !(source && sameRecording(source,t))) continue;
+    const d = t.duration && row.duration ? Math.abs(t.duration-row.duration) : Infinity;
+    if (!best || d<distance) { best=row;distance=d; }
+  }
+  return best;
 }
 
 // При несовпадении версии или большой разнице в длине нужен ручной выбор.
 export function candidatesFor(rows,t) {
-  if (!norm(t.artist) || !norm(t.title)) return [];
+  const target=fileTarget(t);
+  if (!norm(target.artist) || !norm(target.title)) return [];
   const distance=r=>t.duration && r.duration ? Math.abs(t.duration-r.duration) : Infinity;
   const seen=new Set();
   return rows.filter(r=>r.download===true && r.kind==='full' && sameRecording(r,t))

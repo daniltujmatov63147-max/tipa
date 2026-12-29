@@ -844,7 +844,7 @@ function TrackMenu({ m }) {
       <div class="menu-head"><TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
       <div class="menu">
         {t.artist && <button onClick={act(()=>openArtist(t.artist))}>Карточка артиста</button>}
-        {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/|www\.loc\.gov\/item\/|github\.com\/0lhi\/FreePD\/blob\/|openverse\.org\/audio\/|www\.jamendo\.com\/track\/|ccmixter\.org\/files\/|incompetech\.com\/music\/royalty-free\/|musiclibrary\.allmyfriendsaresynths\.com\/|www\.zenapolae\.com\/zen[0-9]+$|www\.soundhelix\.com\/audio-examples$|blocsonic\.com\/releases\/track\/|enoughrecords\.scene\.org\/)/.test(t.sourcePage) &&
+        {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/|www\.loc\.gov\/item\/|github\.com\/0lhi\/FreePD\/blob\/|openverse\.org\/audio\/|www\.jamendo\.com\/track\/|ccmixter\.org\/files\/|incompetech\.com\/music\/royalty-free\/|musiclibrary\.allmyfriendsaresynths\.com\/|www\.zenapolae\.com\/zen[0-9]+$|www\.soundhelix\.com\/audio-examples$|blocsonic\.com\/releases\/track\/|enoughrecords\.scene\.org\/|audius\.co\/|dustedwax\.org\/dwk\d+\.html$|creativecommons\.org\/extras\/wired\/)/.test(t.sourcePage) &&
           <a class="source-credit" href={t.sourcePage} target="_blank" rel="noopener noreferrer">{t.sourceArtist || 'Источник записи'} · {t.license}<I.External size={16} /></a>}
         {t.onlineId && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) &&
           <a class="source-credit" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">Лицензия {t.license}<I.External size={16} /></a>}

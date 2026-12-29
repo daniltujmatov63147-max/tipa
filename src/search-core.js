@@ -8,6 +8,8 @@ import { openAlbums } from './search-openalbums.js';
 import { featuredSources } from './search-featured.js';
 import { searchAudius, validAudiusStream } from './search-audius.js';
 
+import { audiusFiles } from './search-audius-files.js';
+import { additionalSources } from './search-additions.js';
 import { searchLoc, locURL, validLoc } from './search-loc.js';
 import { searchFreePD, freePDURL, validFreePD } from './search-freepd.js';
 import { searchOpenverse, openverseURL, validOpenverse } from './search-openverse.js';
@@ -17,20 +19,21 @@ import { searchIncompetech, validIncompetech, incompetechURL } from './search-in
 import { searchCCMixter, validCCMixter, ccMixterURL } from './search-ccmixter.js';
 import { searchAmfas, validAmfas, amfasURL } from './search-amfas.js';
 
-export const indexedCollections = {openalbums:openAlbums, ...featuredSources, ...composerSources};
+export const indexedCollections = {openalbums:openAlbums, ...featuredSources, ...composerSources, ...additionalSources};
 const collections = Object.entries({...archiveCollections, ...indexedCollections});
 const licensed = new Map([
   ['incompetech', {valid:validIncompetech, url:incompetechURL}],
   ['ccmixter', {valid:validCCMixter, url:ccMixterURL}],
   ['amfas', {valid:validAmfas, url:amfasURL}],
   ...collections,
+  ['audiusfiles',audiusFiles],
   ['jamendo', {valid:validJamendo, url:jamendoURL}],
 ]);
 
 // ccMixter не отдаёт музыку чужим страницам: на сайте её не включить и не скачать.
 export const available = key => key === 'ccmixter' ? false : key === 'youtube' ? !!youtubeConfig() : key !== 'jamendo' || !!jamendoId();
 export const LABELS = {
-  ccmixter:'ccMixter', amfas:'AMFAS', incompetech:'Incompetech',
+  audiusfiles:audiusFiles.label, ccmixter:'ccMixter', amfas:'AMFAS', incompetech:'Incompetech',
   ...Object.fromEntries(collections.map(([id,c])=>[id,c.label])),
   spotify:'Spotify', youtube:'YouTube Music', soundcloud:'SoundCloud', local: 'Мой файл', freepd: 'FreePD', loc: 'National Jukebox', openverse: 'Openverse', jamendo: 'Jamendo', apple: 'Apple Music', audius: 'Audius', archive: 'Internet Archive', commons: 'Wikimedia Commons', deezer: 'Deezer' };
 const providers = { youtube: searchYouTube, audius: searchAudius, apple: searchApple, jamendo: searchJamendo,
@@ -39,6 +42,9 @@ const providers = { youtube: searchYouTube, audius: searchAudius, apple: searchA
   archive: searchArchive, commons: searchCommons, openverse: searchOpenverse, freepd: searchFreePD, loc: searchLoc };
 export const SOURCES = Object.keys(providers);
 export const FILES = SOURCES.filter(k => !['youtube', 'apple', 'audius'].includes(k));
+export const TRANSFER_FILES = [...FILES,'audiusfiles'];
+const transferProviders = {...providers, audiusfiles:audiusFiles.search};
+export const createTransferSearch = (timeout) => createSearch(transferProviders,timeout);
 const MAX = 100 * 1024 * 1024;
 const LICENSES = new Set(['CC0', 'Public domain']);
 
@@ -49,8 +55,8 @@ function validURL(url, pattern, path) {
   } catch { return false; }
 }
 
-const mediaURL = (source, url, redirect = false) =>
-  licensed.has(source) ? licensed.get(source).url(url, redirect) :
+const mediaURL = (source, url, redirect = false, track) =>
+  licensed.has(source) ? licensed.get(source).url(url, redirect, track) :
   source === 'freepd' ? freePDURL(url) :
   source === 'loc' ? locURL(url) :
   source === 'openverse' ? openverseURL(url) :
@@ -67,8 +73,8 @@ export function downloadable(t) {
 }
 
 // Эти сайты дают слушать запись, но не дают странице забрать файл.
-const LISTEN_ONLY = new Set(['incompetech', 'zenapolae', 'soundhelix', 'ccmixter']);
-export const givesFiles = key => FILES.includes(key) && !LISTEN_ONLY.has(key) && available(key);
+const LISTEN_ONLY = new Set(['incompetech', 'zenapolae', 'soundhelix', 'wiredcc', 'ccmixter']);
+export const givesFiles = key => TRANSFER_FILES.includes(key) && !LISTEN_ONLY.has(key) && available(key);
 export const savable = t => !LISTEN_ONLY.has(t?.source) && downloadable(t);
 
 export function validTrack(t) {
@@ -110,7 +116,7 @@ export function pasted(query) {
 // запрос, чтобы при медленной сети его результаты не затёрли новый поиск.
 export function createSearch(catalogs = providers, timeout = 18000) {
   let active;
-  return (q, keys, onResult, signal) => {
+  return (q, keys, onResult, signal, target) => {
     active?.abort();
     const search = active = new AbortController();
     if (signal?.aborted) return Promise.resolve([]);
@@ -123,7 +129,7 @@ export function createSearch(catalogs = providers, timeout = 18000) {
       const timer = setTimeout(abort, timeout);
       let tracks = [], error = false, reason = '';
       try {
-        const rows = await catalogs[source](q, controller.signal);
+        const rows = await catalogs[source](q, controller.signal, target);
         tracks = rows.filter(t => t.source === source && validTrack(t));
         if (controller.signal.aborted) error = true;
       } catch (e) {
@@ -180,8 +186,8 @@ async function localName(t) {
 
 export async function fetchRecording(t, heard, signal, progress = () => {}) {
   if (!validTrack(t) || !downloadable(t) || heard !== fingerprint(t)) throw new Error('preview');
-  const response = await fetch(t.stream, { mode: 'cors', credentials: 'omit', signal, referrerPolicy: 'no-referrer' });
-  if (response.status !== 200 || (response.url && !mediaURL(t.source, response.url, true))) throw new Error('unavailable');
+  const response = await fetch(t.stream, { ...(t.source==='audiusfiles' && {redirect:'error',cache:'no-store'}), mode: 'cors', credentials: 'omit', signal, referrerPolicy: 'no-referrer' });
+  if (response.status !== 200 || (response.url && !mediaURL(t.source, response.url, true, t))) throw new Error('unavailable');
   const type = (response.headers.get('content-type') || '').split(';')[0].trim();
   if (type && !/^(?:audio\/[\w.+-]+|application\/(?:ogg|octet-stream|x-flac))$/i.test(type)) throw new Error('invalid');
   const total = Number(response.headers.get('content-length')) || 0;

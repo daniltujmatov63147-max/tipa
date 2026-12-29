@@ -12,7 +12,7 @@ import { playlistEntry } from './online-plan.js';
 import { sharedPlaylist, trackURL } from './playlist-input.js';
 import { hasSpotify, disconnectSpotify } from './playlist-direct.js';
 import { services, serviceName, embedFromLink, queryFor, indexLocal, localCopy, toggleKeys } from './playlist-model.js';
-import { T, patch, settings, setSettings, authorizeSpotify, saveSelected, removeSaved, reset, importText, openLink, cancelRead, pasteList } from './transfer-state.js';
+import { T, patch, connectFiles, stopScan, settings, setSettings, authorizeSpotify, saveSelected, removeSaved, reset, importText, openLink, cancelRead, pasteList } from './transfer-state.js';
 import { downloadSelected, skipBatch, stopBatch } from './transfer-queue.js';
 
 const symbols = {spotify:'S',soundcloud:'SC',apple:'♪',vk:'VK',youtube:'▶',yandex:'Я',file:'♫'};
@@ -144,7 +144,7 @@ function Start({onList}) {
   </>;
 }
 
-const statusText={saved:'Скачано',exists:'На устройстве',skip:'Пропущено',manual:'Нет файла, который разрешено скачать',error:'Каталоги не ответили'};
+const statusText={saved:'Скачано',exists:'На устройстве',skip:'Пропущено',manual:'Нет файла, который разрешено скачать',metadata:'YouTube не вернул название',noArtist:'Не указан исполнитель',offline:'Нет сети',unavailable:'Каталоги не ответили',error:'Файл не открылся'};
 const STAGES={preview:'Прослушиваю запись',write:'Сохраняю',rest:'Каталоги просят подождать минуту',pause:'Поставь музыку на паузу, чтобы проверить найденное',find:'Ищу разрешённую запись'};
 const OwnFiles=()=><label class="btn">
   <I.Plus size={17}/>Загрузить свои файлы
@@ -156,15 +156,18 @@ function Song({t, copy, play, onFiles}) {
   const exact=copy || (embed && playable(embed));
   const source=trackURL(t.url);
   const state=(T.progress||T.result)?.status.get(t.key);
+  const personal=T.personal?.has(t.key);
+  const retry=!!state && !['saved','exists','skip'].includes(state);
   return <li class={'pl-song'+(T.progress?.track?.key===t.key?' now-working':'')}>
     <label><input type="checkbox" checked={chosen} disabled={!!T.busy} onChange={()=>patch({keys:toggleKeys(T.keys,[t])})}/>
       <span class="row-text"><b title={t.title}>{t.title}</b><span>{[t.artist,t.duration && time(t.duration)].filter(Boolean).join(' · ') || 'Исполнитель неизвестен'}</span>
-        {(state || copy || (embed && playable(embed))) && <small>{copy?'На устройстве':state?statusText[state]:embed?.source==='youtube'?'Плеер YouTube':'Целиком'}</small>}
+        {(state || copy || personal || (embed && playable(embed))) && <small>{copy?'На устройстве':personal?'Есть в моих файлах':state?statusText[state]:embed?.source==='youtube'?'Плеер YouTube':'Целиком'}</small>}
       </span>
     </label>
+    {retry && !personal && <button class="icon" disabled={!!T.busy} aria-label={'Искать вручную · '+t.title} onClick={()=>onFiles(t)}><I.Search size={17}/></button>}
     {source && <a class="icon" aria-label={'Открыть оригинал · '+t.title} target="_blank" rel="noopener noreferrer" href={source}><I.External size={16}/></a>}
     <button class="icon" disabled={!!T.busy} aria-label={(exact?'Слушать · ':'Найти полную запись · ')+t.title} onClick={play}><I.Play size={17}/></button>
-    <button class="icon pl-download" disabled={!!T.busy||!!copy} aria-label={(copy?'Уже на устройстве · ':'Скачать · ')+t.title} onClick={()=>onFiles(t)}>{copy?<I.Check size={18}/>:<I.Download size={18}/>}</button>
+    <button class="icon pl-download" disabled={!!T.busy||!!copy} aria-label={(copy?'Уже на устройстве · ':'Скачать · ')+t.title} onClick={()=>downloadSelected([t])}>{copy?<I.Check size={18}/>:<I.Download size={18}/>}</button>
   </li>;
 }
 
@@ -174,21 +177,57 @@ function BatchStatus() {
     <b>{STAGES[b.stage]} · {Math.min(b.done+1,b.total)} из {b.total}</b>
     <p class="cut">{b.track?.title}</p>
     <p class="fine">Скачано · {b.saved}　Уже было · {b.exists}　Не нашлось · {b.done-b.saved-b.exists}</p>
+    {b.stage==='find' && !!b.checked?.size && <p class="fine">Каталоги · {b.checked.size} из {b.count}</p>}
     {b.stage!=='find' && b.source && <p class="fine">{LABELS[b.source]}{b.attempt>1 && ' · попытка '+b.attempt}</p>}
     <progress max={b.total} value={b.done}/>
     <div><button class="link" disabled={b.stage==='write'} onClick={skipBatch}>Пропустить</button>
       <button class="link" onClick={stopBatch}>Остановить</button></div>
   </aside>;
   const r=T.result;
-  return r && <aside class="pl-progress" role="status">
+  if (!r) return null;
+  const remaining=()=>patch({keys:new Set(r.failed),filter:''});
+  const counts=new Map();
+  for (const key of r.failed) {
+    const state=r.status.get(key) || 'wait';
+    if (state!=='manual') counts.set(state,(counts.get(state)||0)+1);
+  }
+  return <aside class="pl-progress" role="status">
     <b>{r.stopped?'Остановлено, проверено '+r.done+' из '+r.total:'Проверил '+tracksWord(r.total)}</b>
     {r.why && <p>{r.why}</p>}
     <p>Скачано · {r.saved}<br/>Уже было на устройстве · {r.exists}<br/>Нет файла, который разрешено скачать · {r.none}
-      {r.failed.length>r.none && <><br/>Не проверено или с ошибкой · {r.failed.length-r.none}</>}</p>
+      {[...counts].map(([key,n])=><span key={key}><br/>{key==='wait' ? 'Не проверено' : statusText[key]} · {n}</span>)}</p>
     {!!r.none && <p class="fine">Эти песни остались в «Треках» с пометкой «Онлайн». Если загрузишь свои файлы, они сами займут места в списке.</p>}
     {!!r.none && <OwnFiles/>}
-    {!!r.failed.length && <button class="link" onClick={()=>patch({keys:new Set(r.failed),filter:''})}>Выбрать оставшиеся</button>}
+    {!!r.issues.size && <details class="pl-errors"><summary>Не ответили при поиске · {r.issues.size}</summary>
+      <p class="fine">{[...r.issues].map(k=>LABELS[k]).join(', ')}</p></details>}
+    {!!r.failed.length && <div class="pl-retry">
+      <button class="link" disabled={!!T.busy} onClick={remaining}>Выбрать оставшиеся</button>
+      {r.failed.length>r.none && <button class="link" disabled={!!T.busy} onClick={()=>{remaining();downloadSelected();}}>Повторить поиск</button>}
+      {!T.saved && <button class="link" disabled={!!T.busy} onClick={()=>{remaining();saveSelected();}}>Сохранить оставшиеся онлайн</button>}
+    </div>}
   </aside>;
+}
+
+function PersonalFiles() {
+  const read=e=>{
+    const files=[...e.currentTarget.files];
+    e.currentTarget.value='';
+    connectFiles(files);
+  };
+  if (T.scanning) return <div class="pl-files" role="status">
+    <span>Проверяю файлы · {T.scanning.done} из {T.scanning.total}</span>
+    <button class="link" onClick={stopScan}>Отменить</button>
+  </div>;
+  if (T.busy) return null;
+  return <div class="pl-files">
+    <label class="link"><I.Plus size={15}/>Мои файлы
+      <input class="hidden-input" type="file" multiple accept={ACCEPT} aria-label="Выбрать аудиофайлы" onChange={read}/></label>
+    {'webkitdirectory' in HTMLInputElement.prototype && <label class="link">Выбрать папку
+      <input class="hidden-input" type="file" multiple webkitdirectory={true} aria-label="Выбрать папку" onChange={read}/></label>}
+    {T.personal && <><span role="status">Совпадений · {T.personal.size} из {T.draft.tracks.length}</span>
+      {!!T.personal.size && <button class="link" onClick={()=>downloadSelected(T.draft.tracks.filter(t=>T.personal.has(t.key)))}>Добавить в медиатеку</button>}
+      <button class="link" onClick={()=>patch({personal:null,personalIndex:null})}>Отключить</button></>}
+  </div>;
 }
 
 function Selection({onFiles,onSaved}) {
@@ -197,7 +236,7 @@ function Selection({onFiles,onSaved}) {
   const all=T.keys.size===list.tracks.length;
   const full=rows.length>0 && rows.every(t=>T.keys.has(t.key));
   const off=!!T.busy || !T.keys.size;
-  const local=indexLocal(library());
+  const local=useMemo(()=>indexLocal(library()),[S.tracks,S.tracks.size,list.id,T.busy]);
   const play=(start)=>{
     const entries=list.tracks.filter(t=>T.keys.has(t.key) || t===start)
       .map(t=>playlistEntry(t,embedFromLink(t),localCopy(local,t)));
@@ -208,7 +247,7 @@ function Selection({onFiles,onSaved}) {
   };
   return <>
     <div class="head pl-back">
-      <button class="link" disabled={!!T.busy} onClick={()=>{ if (!T.saved && T.text) {patch({draft:null,manual:true,error:'',notice:'',result:null});top();} else own(); }}><I.Back size={19}/>{!T.saved && T.text ? 'К тексту' : 'Перенос'}</button>
+      <button class="link" disabled={!!T.busy} onClick={()=>{ if (!T.saved && T.text) {patch({draft:null,personal:null,personalIndex:null,manual:true,error:'',notice:'',result:null});top();} else own(); }}><I.Back size={19}/>{!T.saved && T.text ? 'К тексту' : 'Перенос'}</button>
       {T.saved ? <button class="link danger" disabled={!!T.busy} onClick={removeSaved}>Удалить список</button>
         : <button class="link" disabled={!!T.busy} onClick={onSaved}>В медиатеку</button>}
     </div>
@@ -221,10 +260,11 @@ function Selection({onFiles,onSaved}) {
     {list.partial && <p class="pl-message">Список может быть неполным. Сверь количество треков перед переносом.</p>}
     <div class="pl-actions">
       {!T.saved && <button class="btn main" disabled={off} onClick={saveSelected}><I.Migrate size={17}/>{all?'Перенести всё':'Перенести · '+T.keys.size}</button>}
-      <button class={'btn'+(T.saved?' main':'')} disabled={off} onClick={downloadSelected}><I.Download size={17}/>{all?'Скачать разрешённые':'Скачать разрешённые · '+T.keys.size}</button>
+      <button class={'btn'+(T.saved?' main':'')} disabled={off} onClick={()=>downloadSelected()}><I.Download size={17}/>{all?'Скачать разрешённые':'Скачать разрешённые · '+T.keys.size}</button>
       {T.saved && <button class="btn" disabled={off} onClick={()=>play()}><I.Play size={16}/>Слушать · {T.keys.size}</button>}
     </div>
     {!T.busy && !T.result && <p class="fine pl-help">{!T.saved && 'Перенос сохранит весь список в медиатеку. '}Скачиваются только записи, которые автор разрешил скачивать. У песен с больших лейблов таких почти не бывает, они играют онлайн. Каждая найденная запись сначала звучит до 7 секунд.</p>}
+    <PersonalFiles/>
     <Message/><BatchStatus/>
     <label class="search"><I.Search size={18}/><input aria-label="Найти в плейлисте" type="search" value={T.filter} placeholder="Найти в плейлисте" onInput={e=>patch({filter:e.currentTarget.value})}/></label>
     <div class="head pl-select"><span>Выбрано {T.keys.size} из {list.tracks.length}</span>

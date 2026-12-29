@@ -19,7 +19,7 @@ function audiusPage(value) {
   } catch { return ''; }
 }
 
-function audiusTrack(t) {
+export function audiusTrack(t) {
   if (typeof t?.id !== 'string' || !trackId.test(t.id)) return;
   if (t.is_streamable === false || t.is_available === false || t.access?.stream === false ||
       t.is_stream_gated || t.is_private || t.is_unlisted || t.is_delete || t.is_deleted ||
