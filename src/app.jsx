@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as db from './db.js';
-import { S, emit, load, library, current, toast, saveKv, updateTrack, saveAlbum, deleteAlbum, dropCover } from './store.js';
+import { S, emit, load, library, current, toast, saveKv, updateTrack, saveAlbum, deleteAlbum, dropCover, followTabs } from './store.js';
 import * as player from './player.js';
 import * as A from './actions.js';
 import { squareImage } from './import.js';
@@ -21,7 +21,7 @@ import { OnlineVisual } from './online-visual.jsx';
 import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
 import { Backdrop } from './backdrop.jsx';
-import { applyUpdate, resumeAfterUpdate, watchUpdates } from './update.js';
+import { applyUpdate, built, checkUpdate, resumeAfterUpdate, watchUpdates } from './update.js';
 import { Lyrics } from './lyrics.jsx';
 import { forgetLyrics, loadLyrics } from './lyrics.js';
 import { DJ_MOODS } from './shuffle.js';
@@ -484,6 +484,8 @@ function Settings() {
   return (
     <>
       <h1>Настройки</h1>
+      <div class="version"><p class="plain">Версия от {new Date(built).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
+        <button class="btn" onClick={checkUpdate}>Обновить</button></div>
       <LinkSettings onPair={() => show({ pair: true })} />
       <h2>Тема</h2>
       <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', IOS ? 'Как в iPhone' : 'Как в системе']]} />
@@ -1046,7 +1048,7 @@ addEventListener('keydown', (e) => {
 
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
+  .then(() => { followTabs(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {

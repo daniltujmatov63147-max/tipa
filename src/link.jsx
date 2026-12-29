@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { S, emit, saveKv } from './store.js';
+import { S, emit, saveKv, library } from './store.js';
+import { onlineSongs } from './songs.js';
 import { showPairCode, enterPairCode, stopPairing, unlink } from './link.js';
 import { cleanCode, showCode } from './sync.js';
 import { Check, Close } from './icons.jsx';
@@ -10,12 +11,14 @@ const address = location.host + location.pathname.replace(/\/$/, '');
 
 // Что сейчас происходит между устройствами, одной фразой.
 function status() {
-  const { state, get, give, error, left } = S.sync;
+  const { state, get, give, error, left, old } = S.sync;
   const step = (x) => `${Math.min(x.done + 1, x.total)} из ${x.total}`;
   if (get) return `Переношу сюда: ${step(get)}`;
   if (give) return `Отправляю: ${step(give)}`;
   if (left && state !== 'on') return `${other()} не на связи, осталось перенести: ${left}`;
-  if (state === 'on') return 'На связи, всё перенесено';
+  if (state === 'on' && old) return `На связи, но на втором устройстве (${other()}) старая версия, списки песен она не берёт. Закрой там Hollow Music совсем и открой снова`;
+  if (state === 'on') return `На связи, всё перенесено. Песен здесь: ${library().length + onlineSongs().length}`;
+  if (state === 'other') return 'Hollow Music открыт ещё в одной вкладке, связь сейчас держит она';
   if (error) return error;
   return `Жду второе устройство (${other()}). Открой на нём Hollow Music`;
 }

@@ -96,6 +96,27 @@ export async function load() {
   emit();
 }
 
+// Другая вкладка что-то сохранила: берём медиатеку из хранилища заново, иначе эта показывала бы старое и затёрла новое.
+let rereadTimer;
+export const followTabs = () => db.onOtherTab(() => {
+  clearTimeout(rereadTimer);
+  rereadTimer = setTimeout(async () => {
+    if (!S.ready) return;
+    try {
+      const [tracks, albums, playlists, online, genre, gone, link] = await Promise.all([db.all('tracks'), db.all('albums'), ...['playlists', 'onlineTracks', 'genrePlaylists', 'gone', 'link'].map((k) => db.get('kv', k))]);
+      S.tracks = new Map(tracks.sort((a, b) => b.added - a.added).map((t) => [t.id, t]));
+      S.albums = albums.sort((a, b) => b.created - a.created);
+      S.playlists = playlists || [];
+      S.onlineTracks = online || [];
+      S.genrePlaylists = genre || [];
+      S.gone = gone || [];
+      S.link = link || null;
+      changed();
+      emit();
+    } catch { /* прочитаем при следующем изменении */ }
+  }, 400);
+});
+
 export const saveKv = (k) => db.put('kv', k, S[k]).catch(() => {});
 export function saveSession() {
   const { queue, qi, ctx, shuffle, dj, djMood, repeat, position } = S;

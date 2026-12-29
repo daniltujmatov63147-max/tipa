@@ -119,14 +119,22 @@ export async function unlink() {
 
 let live = null; // { room, peers: Map(peerId -> { sent, tracks, same }), acts, free }
 
-export function start() {
-  if (!S.link || live || !navigator.onLine) return;
-  const me = live = { peers: new Map(), wants: new Map(), calls: new Map() };
+// Если приложение открыто в нескольких вкладках, связь держит та, на которую смотрят. Остальные ждут своей очереди.
+export function start(take = !document.hidden) {
+  if (!S.link || !navigator.onLine) return;
+  if (live?.room || (live && !take)) return;
+  leave();
+  const me = live = { secret: S.link.secret, peers: new Map(), wants: new Map(), calls: new Map() };
   me.closed = new Promise((r) => { me.free = r; });
-  set({ state: 'search', get: null, give: null });
+  set({ state: 'search', get: null, give: null, error: '' });
   const run = async () => { if (live === me) { open(me); await me.closed; } };
-  // Если приложение открыто в двух вкладках, связь держит одна.
-  if (navigator.locks) navigator.locks.request('tipa-link', run).catch(() => {}); else run();
+  if (!navigator.locks) { run(); return; }
+  navigator.locks.request('tipa-link', { steal: take }, run).catch(() => {
+    if (live !== me) return;
+    leave();
+    start(false);
+    set({ state: 'other' });
+  });
 }
 
 function leave() {
@@ -156,6 +164,7 @@ function open(me) {
   }, { replay: true });
   room.onPeerLeave(({ peerId }) => {
     me.peers.delete(peerId);
+    set({ old: [...me.peers.values()].some((p) => p.old) });
     if (me.wants.size) set({ left: me.wants.size });
     for (const [k, w] of me.wants) if (w.peerId === peerId) me.wants.delete(k);
     for (const c of me.calls.values()) if (c.peerId === peerId) c.fail(new Error('peer left'));
@@ -210,8 +219,14 @@ async function learn(me, peerId, m) {
     saveAlbum(next, true);
     if (a.cover && a.cover !== next.cover) me.wants.set(`a:${a.id}`, { peerId, kind: 'a', a });
   }
-  // Прежняя версия на втором устройстве списков не присылает.
   const lists = mergeLists(S.playlists, (m.lists || []).map(checkList).filter(Boolean), gone);
+  if (lists) {
+    const had = new Set(S.playlists.map((x) => x.id)), songs = lists.filter((x) => !had.has(x.id)).reduce((n, x) => n + x.tracks.length, 0);
+    if (songs) toast(`Пришёл список: ${plural(songs, 'песня', 'песни', 'песен')}`);
+  }
+  // Прежняя версия на втором устройстве не умеет передавать списки, и об этом надо сказать.
+  peer.old = !('lists' in m);
+  set({ old: [...me.peers.values()].some((p) => p.old) });
   if (lists) { S.playlists = lists; db.put('kv', 'playlists', lists).catch(() => toast('Не хватило места для плейлиста')); changed(); }
   const online = mergeLists(S.onlineTracks, (m.online || []).filter(validTrack), gone);
   if (online) { S.onlineTracks = online; db.put('kv', 'onlineTracks', online).catch(() => {}); changed(); }
@@ -315,11 +330,14 @@ async function awake(on) {
 
 let timer;
 onChange(() => {
+  // Привязали или отвязали в другой вкладке.
+  if (live && live.secret !== S.link?.secret) leave();
+  if (!live && S.link) start(false);
   if (!live) return;
   clearTimeout(timer);
   timer = setTimeout(() => { const me = live; if (me) for (const id of me.peers.keys()) tell(me, id); }, 1500);
 });
-addEventListener('online', start);
+addEventListener('online', () => start());
 addEventListener('offline', leave);
 document.addEventListener('visibilitychange', () => {
   // Свёрнутый iPhone рвёт соединения сам. Выходим заранее, чтобы при возврате найтись сразу.

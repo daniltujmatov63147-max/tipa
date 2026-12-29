@@ -9,7 +9,7 @@ cpSync('public', OUT, { recursive: true });
 for (const s of ['cyrillic', 'latin']) {
   cpSync(`node_modules/@fontsource-variable/unbounded/files/unbounded-${s}-wght-normal.woff2`, `${OUT}/unbounded-${s}.woff2`);
 }
-await build({ entryPoints: ['src/app.jsx'], bundle: true, minify: true, format: 'esm', target: 'safari16.4', jsx: 'automatic', jsxImportSource: 'preact', outfile: `${OUT}/app.js`, logLevel: 'warning' });
+await build({ entryPoints: ['src/app.jsx'], define: { BUILD: JSON.stringify(new Date().toISOString().slice(0, 16) + 'Z') }, bundle: true, minify: true, format: 'esm', target: 'safari16.4', jsx: 'automatic', jsxImportSource: 'preact', outfile: `${OUT}/app.js`, logLevel: 'warning' });
 await build({ entryPoints: ['src/mood-worker.js'], bundle: true, minify: true, format: 'iife', target: 'safari16.4', outfile: `${OUT}/mood-worker.js`, logLevel: 'warning' });
 await build({ entryPoints: ['src/style.css'], bundle: true, minify: true, target: 'safari16.4', external: ['*.woff2'], outfile: `${OUT}/app.css`, logLevel: 'warning' });
 const files = readdirSync(OUT);
