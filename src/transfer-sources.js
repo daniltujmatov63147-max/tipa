@@ -91,7 +91,7 @@ async function* matches(keys,remote,terms,target,{signal,health,report,online,ma
 
 export async function* findRecordings(song, {
   signal, health=new Map(), personal, saved=[], report=()=>{}, online=()=>navigator.onLine,
-  sources=transferSources(), makeSearch=()=>createTransferSearch(6500), now=Date.now,
+  sources=transferSources(), makeSearch=()=>createTransferSearch(9500), now=Date.now,
 }) {
   const target=fileTarget(song), terms=transferQueries(target), seen=new Set();
   if (signal.aborted || !terms.length) return;
