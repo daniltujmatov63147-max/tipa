@@ -36,7 +36,8 @@ jobs:
       - run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath sim CODE_SIGNING_ALLOWED=NO -quiet
           xcrun simctl list devices available | grep iPhone
-      - run: bash test/iphone.sh sim/Build/Products/Debug-iphonesimulator/App.app
+      - timeout-minutes: 12
+        run: bash test/iphone.sh sim/Build/Products/Debug-iphonesimulator/App.app
       - if: always()
         run: |
           cp shots/* out/ || true
