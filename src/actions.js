@@ -12,7 +12,8 @@ export const tracksWord = (n) => plural(n, 'трек', 'трека', 'треко
 
 export async function addFiles(fileList, albumId, sourceTrack) {
   const files = [...fileList];
-  if (!files.length || S.importing) return { busy: true };
+  if (!files.length) return { busy: true };
+  if (S.importing) { toast('Подожди, ещё добавляются прошлые файлы'); return { busy: true }; }
   navigator.storage?.persist?.().catch(() => {});
   const ids = [];
   S.importing = { done: 0, total: files.length, name: '' };
@@ -27,7 +28,7 @@ export async function addFiles(fileList, albumId, sourceTrack) {
     const parts = [];
     if (r.added) parts.push(`Добавлено: ${tracksWord(r.added)}`);
     if (r.duplicates) parts.push(`уже были: ${r.duplicates}`);
-    if (r.failed.length) parts.push(`не подошли: ${r.failed.length}`);
+    if (r.failed.length) parts.push(r.failed.length === 1 ? `не подошёл «${r.failed[0]}»` : `не подошли: ${r.failed.length}`);
     if (r.full) parts.push('место кончилось');
     toast(parts.join(', ') || 'Ничего не добавлено');
     return { ...r, ids };

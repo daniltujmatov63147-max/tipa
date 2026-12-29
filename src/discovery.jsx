@@ -1,3 +1,4 @@
+import { ACCEPT } from './audio-file.js';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { S, emit, library, toast } from './store.js';
 import { norm, time } from './text.js';
@@ -43,7 +44,7 @@ function Provider({ t }) {
 
 function OwnFile() {
   return <label class="link own-file"><I.Plus size={17} />Выбрать свой файл
-    <input class="hidden-input" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aiff,.aac"
+    <input class="hidden-input" type="file" accept={ACCEPT}
       onChange={e => { previewOwn(e.currentTarget.files?.[0]); e.currentTarget.value=''; }} /></label>;
 }
 

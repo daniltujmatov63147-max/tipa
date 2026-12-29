@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import * as db from './db.js';
 import { S, emit, load, library, current, toast, saveKv, updateTrack, saveAlbum, deleteAlbum, dropCover, followTabs } from './store.js';
 import * as player from './player.js';
+import { ACCEPT, droppedFiles } from './audio-file.js';
 import * as A from './actions.js';
 import { squareImage } from './import.js';
 import { NewsTab } from './news.jsx';
@@ -49,7 +50,6 @@ const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: s
 if (IOS && STANDALONE) document.documentElement.dataset.app = 'ios';
 const WIDE = matchMedia('(min-width: 900px)');
 const PHONE = IOS || /Android/.test(navigator.userAgent);
-const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aiff';
 const byTitle = (a, b) => a.title.localeCompare(b.title, 'ru');
 const ids = (ts) => ts.map((t) => t.id);
 
@@ -188,6 +188,7 @@ function Listen() {
         {web() ? <button class="btn main open-now" onClick={()=>expand(true)}><I.Disc size={20}/>Открыть плеер</button> : <PlayBar tracks={all} title="Вся музыка" />}
         <button class="search find" onClick={() => findMusic()}><I.Search size={20} />Найти музыку в сети</button>
         <button class="search find" onClick={() => openTransfer()}><I.Migrate size={20} />Перенести плейлист</button>
+        <FileButton class="search find"><I.Plus size={20} />Добавить файлы с устройства</FileButton>
         {all.length > 5 && <button class={`btn dj ${S.dj ? 'lit' : ''}`} onClick={() => (S.dj ? show({ mood: true }) : player.startDj())}><I.Disc size={26} /><span><b>Диджей</b><small>{S.dj && player.djLine() ? player.djLine() : 'Сам выбирает музыку и меняет настроение'}</small></span></button>}
         {S.listening && <p class="dim fine" role="status">Узнаю настроение треков: {S.listening.done} из {S.listening.total}</p>}
       </section>
@@ -982,6 +983,33 @@ function App() {
   return <Shell last={last} />;
 }
 
+// Файлы можно бросить мышью в любое место окна. Без этого браузер открывал их вместо приложения.
+function DropFiles() {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    const drag = (e) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      setOver(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setOver(false), 400); // dragover идёт постоянно, а об уходе за край окна сообщают не всегда
+    };
+    const put = async (e) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      clearTimeout(timer);
+      setOver(false);
+      A.addFiles(await droppedFiles(e.dataTransfer));
+    };
+    addEventListener('dragenter', drag); addEventListener('dragover', drag); addEventListener('drop', put);
+    return () => { clearTimeout(timer); removeEventListener('dragenter', drag); removeEventListener('dragover', drag); removeEventListener('drop', put); };
+  }, []);
+  return over && <div class="drop-files" role="status"><b>Отпусти, и музыка добавится</b><span>MP3, M4A, FLAC, WAV, OGG</span></div>;
+}
+
 function Shell({ last }) {
   const r = route(), pages = useRef(), drop = useRef(null);
   const [wide, setWide] = useState(WIDE.matches);
@@ -1032,6 +1060,7 @@ function Shell({ last }) {
       <Sheet open={!!ui.edit} onClose={close('edit')} title="Изменить трек"><div class="sheet-body" data-scroll><EditTrack key={last.edit} id={last.edit} /></div></Sheet>
       <Sheet open={!!ui.name} onClose={close('name')} title={last.name?.title}><div class="sheet-body" data-scroll>{last.name && <NameForm key={last.name} n={last.name} />}</div></Sheet>
       <Sheet open={!!ui.pair} onClose={() => show({ pair: false })} title="Подключить устройство"><div class="sheet-body" data-scroll><Pair onClose={() => show({ pair: false })} /></div></Sheet>
+      <DropFiles />
       {S.toast && <div class={`toast ${ui.now || S.onlinePlayer ? '' : 'low'}`} role="status">{S.toast.text}</div>}
     </>
   );

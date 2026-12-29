@@ -740,3 +740,5 @@ main.with-online[data-transfer=yes] { padding-bottom:calc(550px + env(safe-area-
   .yt-now { gap:7px; }
   .yt-now .yt-stage { max-height:65dvh; }
 }
+
+.drop-files { position: fixed; inset: 14px; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 6px; border-radius: 28px; border: 2px dashed var(--lit); background: color-mix(in srgb, var(--bg) 95%, transparent); text-align: center; pointer-events: none; } .drop-files b { font-size: 1.5rem; } .drop-files span { color: var(--dim); }

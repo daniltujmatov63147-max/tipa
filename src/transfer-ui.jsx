@@ -2,6 +2,7 @@ import { useMemo } from 'preact/hooks';
 import { S, emit, library } from './store.js';
 import { Lazy } from './ui.jsx';
 import { tracksWord, addFiles } from './actions.js';
+import { ACCEPT, looksAudio } from './audio-file.js';
 import { norm, time } from './text.js';
 import * as player from './player.js';
 import * as I from './icons.jsx';
@@ -65,8 +66,12 @@ function Manual({info}) {
   return <div class="pl-manual">
     <button class="link" aria-expanded={T.manual} onClick={()=>patch({manual:!T.manual})}>Вставить список песен <I.Down size={15}/></button>
     <label class="link pl-file"><I.Plus size={16}/>Из файла
-      <input type="file" class="hidden-input" disabled={!!T.busy} accept=".csv,.tsv,.txt,.m3u,.m3u8,.json,.html,.htm" onChange={e=>{
-        const file=e.currentTarget.files?.[0];e.currentTarget.value='';if (file) importText(file).then(top);
+      <input type="file" multiple class="hidden-input" disabled={!!T.busy} accept={'.csv,.tsv,.txt,.m3u,.m3u8,.json,.html,.htm,'+ACCEPT} onChange={e=>{
+        const all=[...e.currentTarget.files],file=all[0];e.currentTarget.value='';
+        // Сюда приносят и саму музыку: её сразу в медиатеку. M3U это список, хотя система зовёт его audio.
+        const music=all.filter(f=>looksAudio(f) && !/\.m3u8?$/i.test(f.name));
+        if (music.length) addFiles(music);
+        else if (file) importText(file).then(top);
       }}/>
     </label>
     {T.manual && <div class="pl-paste" data-nodrag>
@@ -142,7 +147,7 @@ const statusText={saved:'Скачано',exists:'На устройстве',skip
 const STAGES={preview:'Прослушиваю запись',write:'Сохраняю',rest:'Каталоги просят подождать минуту',pause:'Поставь музыку на паузу, чтобы проверить найденное',find:'Ищу разрешённую запись'};
 const OwnFiles=()=><label class="btn">
   <I.Plus size={17}/>Загрузить свои файлы
-  <input type="file" multiple class="hidden-input" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aiff" onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value='';}}/>
+  <input type="file" multiple class="hidden-input" accept={ACCEPT} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value='';}}/>
 </label>;
 function Song({t, copy, play, onFiles}) {
   const chosen=T.keys.has(t.key);

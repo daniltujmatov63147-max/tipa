@@ -1,8 +1,7 @@
 import { parseBlob } from 'music-metadata';
 import * as db from './db.js';
+import { looksAudio, typeOf } from './audio-file.js';
 import { fixCyrillic, fromFileName, norm } from './text.js';
-
-const AUDIO = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|aiff?|alac|caf|mp4)$/i;
 
 export async function squareImage(blob, size = 600) {
   const url = URL.createObjectURL(blob);
@@ -52,7 +51,8 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
   let done = 0;
   for (const file of files) {
     onProgress(done++, files.length, file.name);
-    if (!AUDIO.test(file.name) && !file.type.startsWith('audio/')) { result.failed.push(file.name); continue; }
+    const type = await typeOf(file).catch(() => '');
+    if (!type && !looksAudio(file)) { result.failed.push(file.name); continue; }
     const key = `${file.size}|${norm(file.name)}`;
     if (seen.has(key) || (sourceTrack && existing.some((t) => t.onlineId === sourceTrack.id || (t.onlineFile && t.onlineFile === sourceTrack.stream)))) { result.duplicates++; continue; }
     try {
@@ -86,7 +86,7 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
         added: Date.now(), plays: 0, skips: 0, lastPlayed: 0, liked: false,
       };
       // Копируем байты сразу: ссылка на файл из «Файлов» живёт только до закрытия приложения.
-      const copy = new Blob([await file.arrayBuffer()], { type: file.type || 'audio/mpeg' });
+      const copy = new Blob([await file.arrayBuffer()], { type: type || file.type || 'audio/mpeg' });
       await db.addTrack(track, copy, cover?.blob);
       seen.add(key);
       onTrack(track);
