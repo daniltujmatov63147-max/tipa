@@ -1,8 +1,30 @@
 import { parseBlob } from 'music-metadata';
 import * as db from './db.js';
+import { fileTarget } from './catalog-tools.js';
 import { fixCyrillic, fromFileName, norm } from './text.js';
 
 const AUDIO = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|aiff?|alac|caf|mp4)$/i;
+
+export const isAudioFile = file => AUDIO.test(file.name) || file.type.startsWith('audio/');
+const tag = s => typeof s === 'string' ? fixCyrillic(s).replace(/\0/g, '').trim() : '';
+
+// Используем одинаковые поля при предварительном поиске в папке и при
+// сохранении. Заполненный тег имеет приоритет над догадкой по имени файла.
+export function fileCredits(name, common, sourceTrack) {
+  const title=tag(common.title), artist=tag(common.artist) || tag(common.albumartist);
+  if (title && artist) return {title,artist};
+  const guess=fromFileName(name);
+  if (sourceTrack && sourceTrack.source!=='local') return {
+    title:title || sourceTrack.title || guess.title,
+    artist:artist || sourceTrack.artist || (title ? '' : guess.artist),
+  };
+  const fallback=fileTarget(guess);
+  const fields=fileTarget({
+    title:title || sourceTrack?.title || fallback.title,
+    artist:artist || sourceTrack?.artist || fallback.artist,
+  });
+  return {artist:fields.artist,title:fields.title};
+}
 
 export async function squareImage(blob, size = 600) {
   const url = URL.createObjectURL(blob);
@@ -48,13 +70,14 @@ const probeDuration = (file) => new Promise((resolve) => {
 
 export async function importFiles(files, existing, { onTrack, onProgress, sourceTrack }) {
   const result = { added: 0, duplicates: 0, failed: [] };
+  const online = sourceTrack && sourceTrack.source !== 'local';
   const seen = new Set(existing.map((t) => `${t.size}|${norm(t.fileName)}`));
   let done = 0;
   for (const file of files) {
     onProgress(done++, files.length, file.name);
-    if (!AUDIO.test(file.name) && !file.type.startsWith('audio/')) { result.failed.push(file.name); continue; }
+    if (!isAudioFile(file)) { result.failed.push(file.name); continue; }
     const key = `${file.size}|${norm(file.name)}`;
-    if (seen.has(key) || (sourceTrack && existing.some((t) => t.onlineId === sourceTrack.id || (t.onlineFile && t.onlineFile === sourceTrack.stream)))) { result.duplicates++; continue; }
+    if (seen.has(key) || (online && existing.some((t) => t.onlineId === sourceTrack.id || (t.onlineFile && t.onlineFile === sourceTrack.stream)))) { result.duplicates++; continue; }
     try {
       let common = {}, duration = 0;
       try {
@@ -63,17 +86,13 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
       } catch { /* теги не читаются: берём название из имени файла */ }
       duration ||= await probeDuration(file);
       if (!duration) { result.failed.push(file.name); continue; }
-      const guess = fromFileName(file.name);
-      const tag = (s) => fixCyrillic(s)?.replace(/\0/g, '').trim() || '';
       const pic = common.picture?.[0];
       let cover = null;
       if (pic) cover = await squareImage(new Blob([pic.data], { type: pic.format })).catch(() => null);
-      const title = tag(common.title);
       const track = {
         id: crypto.randomUUID(),
-        title: title || sourceTrack?.title || guess.title,
-        artist: tag(common.artist) || tag(common.albumartist) || sourceTrack?.artist || (title ? '' : guess.artist),
-        ...(sourceTrack && { onlineId: sourceTrack.id, sourcePage: sourceTrack.page,
+        ...fileCredits(file.name, common, sourceTrack),
+        ...(online && { onlineId: sourceTrack.id, sourcePage: sourceTrack.page,
           onlineFile: ['openverse','commons'].includes(sourceTrack.source) ? sourceTrack.stream : '',
           license: sourceTrack.license, licenseUrl: sourceTrack.licenseUrl, sourceArtist: sourceTrack.artist, sourceTitle: sourceTrack.title }),
         album: tag(common.album) || sourceTrack?.album || '',

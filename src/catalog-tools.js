@@ -33,28 +33,54 @@ export function sortTracks(items, order, stats = {}) {
 // Концертную версию, ремикс и оригинал не объявляем одной записью.
 // Удаляем только целые служебные пометки. «Live Video», «Remix» и
 // «Remastered» относятся к версии и должны остаться в названии.
-const annotation = /^(?:(?:official\s+)?(?:(?:music|lyrics?|audio)\s+)?(?:video|audio|lyrics?)|официальн(?:ый|ое)\s+(?:клип|видео|аудио)|текст песни|клип)$/i;
+const annotation = /^(?:(?:official\s+)?(?:(?:music|lyrics?|audio)\s+)?(?:video|audio|lyrics?)|официальн(?:ый|ое)\s+(?:клип|видео|аудио)|официальная премьера (?:трека|песни|клипа)|текст песни|клип)(?:\s+(?:hd|4k))?$/i;
+const version = /(?:^|[^\p{L}\d])(?:live|remix|cover|acoustic|remaster(?:ed)?|radio edit|instrumental|slowed|sped[ -]up|reverb|кавер|ремикс|концерт|инструментал|акустика|акустическая|ускоренная|замедленная|лайв)(?=$|[^\p{L}\d])/iu;
+const topic = /\s*[-–—]\s*Topic$/i;
 function clean(s) {
   const title=s.replace(/\s*[(\[]([^()\[\]]+)[)\]]/g,(all,inside)=>annotation.test(inside.trim())?' ':all)
-    .replace(/\s+[-–—]\s+([^–—-]+)$/,(all,end)=>annotation.test(end.trim())?'':all)
+    .replace(/\s+[-–—|]\s+([^–—|()-]+)$/,(all,end)=>annotation.test(end.trim())?'':all)
+    .replace(/\s+(?:official (?:music |lyric )?(?:video|audio|lyrics?)|официальн(?:ый|ое) (?:клип|видео|аудио)|официальная премьера (?:трека|песни|клипа))(?:\s+(?:hd|4k))?$/i,'')
     .replace(/\s+/g,' ').trim();
   return title || s.trim();
+}
+
+// Слитный дефис часто входит в имя («Би-2») или одно слово. Сначала
+// проверяем известное имя целиком. Без подтверждения берём только явный
+// переход к многословному заголовку с заглавной буквы.
+function compactPair(title,artist,infer) {
+  if (!title.includes('-')) return;
+  const chunks=title.split('-');
+  const n=artist.split('-').length;
+  if (artist && chunks.length>n && norm(chunks.slice(0,n).join('-'))===norm(artist)) {
+    const right=chunks.slice(n).join('-').trim();
+    if (right && !version.test(right.split(/\s+[(\[]/)[0])) return [title,artist,right];
+    return;
+  }
+  if (!infer || chunks.length!==2) return;
+  const [left,right]=chunks.map(s=>s.trim());
+  if (!/^[\p{L}\d][\p{L}\d .'’_]{2,}$/u.test(left) || /^(санкт|нью|сан|лос|рок|хип|поп)$/iu.test(left)) return;
+  if (/^[«“"]?\p{Lu}[\p{L}\d]*\s+[\p{L}\d]/u.test(right)) return [title,left,right];
 }
 
 // Для поиска используются только поля песни. Ссылка, плеер и ключи
 // исходной площадки в другие каталоги не передаются.
 export function fileTarget(t) {
-  let title=clean(t.title || ''), artist=(t.artist || '').replace(/\s+-\s+Topic$/i,'').trim();
-  const parts=title.match(/^(.+?)\s+[–—-]\s+(.+)$/);
+  let title=clean(t.title || ''), artist=(t.artist || '').replace(topic,'').trim();
   const video=t.source==='youtube' || /^https:\/\/(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(t.url || '');
-  const topic=t.channel || /\s+-\s+Topic$/i.test(t.artist || '');
-  if (parts && (norm(parts[1])===norm(artist) ||
-      (video && !topic &&
-        !/^(?:\d{4}\s*)?(?:live|remix|cover|acoustic|remaster(?:ed)?|radio edit|instrumental|slowed|sped up|кавер|ремикс|концерт|инструментал)(?:\s|$)/i.test(parts[2])))) {
-    artist=parts[1].trim();
-    title=parts[2].trim();
+  const fromTopic=topic.test(t.channel || '') || topic.test(t.artist || '');
+  const infer=!fromTopic && (video || (!artist && !t.url && !t.source));
+  const parts=title.match(/^(.+?)(?:\s+[-|]\s+|\s*[–—]\s*)(.+)$/) || compactPair(title,artist,infer);
+  if (parts) {
+    const [,left,right]=parts;
+    // «Песня — Live» описывает версию, даже когда имя канала не совпадает с артистом.
+    if (norm(left)===norm(artist) && artist) title=right;
+    else if (video && artist && norm(right)===norm(artist)) title=left;
+    else if (infer && !version.test(right.split(/\s+[-–—|]\s+/)[0].split(/\s+[(\[]/)[0])) {
+      artist=left;
+      title=right;
+    }
   }
-  return {artist,title,duration:t.duration || 0};
+  return {artist:artist.trim(),title:clean(title),duration:t.duration || 0};
 }
 
 const latin = 'a b v g d e zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya'.split(' ');
@@ -88,9 +114,77 @@ export function matchQuality(t, wanted) {
   return points;
 }
 
+// Название и исполнитель сравниваются раздельно. Если приглашённые
+// артисты указаны с обеих сторон, они тоже должны совпасть.
+const guest=/^(?:feat(?:uring)?|ft|при\s+участии|при\s+уч)\.?\s+(.+)$/iu;
+const guestTail=/^(.+?)\s+(?:feat(?:uring)?|ft|при\s+участии|при\s+уч)\.?\s+(.+)$/iu;
+const joint=/\s+(?:&|x|×|\+|\/)\s+/iu;
+const artistList=/\s*;\s*|,(?!\s*the\b)\s*/iu;
+
+export function recordingParts(t) {
+  const target=fileTarget(t);
+  const guests=[];
+  function unpack(s) {
+    const text=s.replace(/\s*[(\[]([^()\[\]]+)[)\]]/g,(all,inside)=>{
+      const m=guest.exec(inside.trim());
+      if (!m || version.test(m[1])) return all;
+      guests.push(m[1]);
+      return ' ';
+    }).trim();
+    const m=guestTail.exec(text);
+    if (!m || version.test(m[2])) return text;
+    guests.push(m[2]);
+    return m[1];
+  }
+  const artist=unpack(target.artist), title=unpack(target.title);
+  const [lead,...others]=artist.split(artistList).flatMap(name=>name.split(joint));
+  const names=[...others,...guests.flatMap(s=>s.split(artistList).flatMap(name=>name.split(joint)))];
+  return {artist:lead.trim(),title,guests:names.map(norm).filter(Boolean),joint:joint.test(artist)};
+}
+
+// Снимаем диакритику только с латинских букв, сохраняя различие «й» и «и».
+// Сравниваем целые слова, без нечёткого поиска по частям имени или названия.
+function fold(value) {
+  return norm((value || '').normalize('NFC').replace(/\p{Script=Latin}/gu,
+    c=>c.normalize('NFD').replace(/\p{M}/gu,'')).replace(/['’ʼ]/g,''));
+}
+const aliases=new Map([['киш','король и шут'],['korol i shut','король и шут']]);
+export function spellings(text,artist=false) {
+  const raw=fold(text), key=artist && aliases.get(raw) || raw;
+  const forms=new Set([key]);
+  if (/[а-я]/.test(key)) {
+    const ru=text.toLowerCase();
+    forms.add(translit(key));
+    forms.add(translit(key.replace(/х/g,'h').replace(/й/g,'i').replace(/щ/g,'sch')));
+    forms.add(translit(key.replace(/й/g,'i')));
+    forms.add(translit(key.replace(/х/g,'h')));
+    forms.add(translit(key.replace(/й/g,'j').replace(/я/g,'ja').replace(/ю/g,'ju')));
+    if (ru.includes('ё')) forms.add(translit(fold(ru.replace(/ё/g,'yo'))));
+  }
+  return [...forms].filter(Boolean);
+}
+function equalText(a,b,artist=false) {
+  const x=spellings(a,artist), y=spellings(b,artist);
+  if (!x.length || !y.length) return false;
+  if (x[0]===y[0]) return true;
+  // Например, «угол» и «уголь» не совпадают лишь из-за общего translit.
+  if (/[а-я]/.test(x[0]) && /[а-я]/.test(y[0])) return false;
+  return x.some(k=>y.includes(k));
+}
+
 export function sameRecording(a,b) {
-  return !!norm(a.artist) && !!norm(b.artist) && matchQuality(a,b)>=9 &&
-    (!a.duration || !b.duration || Math.abs(a.duration-b.duration)<=Math.max(4,b.duration*.03));
+  if (a.duration && b.duration && Math.abs(a.duration-b.duration)>Math.max(4,b.duration*.03)) return false;
+  const x=recordingParts(a), y=recordingParts(b);
+  if (!equalText(x.artist,y.artist,true) || !equalText(x.title,y.title)) return false;
+  if (!x.guests.length || !y.guests.length) return !x.joint && !y.joint && ![...x.guests,...y.guests].some(n=>version.test(n));
+  if (x.guests.length!==y.guests.length) return false;
+  const remaining=[...y.guests];
+  for (const n of x.guests) {
+    const pos=remaining.findIndex(m=>equalText(n,m,true));
+    if (pos<0) return false;
+    remaining.splice(pos,1);
+  }
+  return true;
 }
 
 export function wantedFromQuery(items, query) {

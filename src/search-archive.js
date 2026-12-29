@@ -10,13 +10,16 @@ for (const scheme of ['http', 'https']) {
   LICENSES.set(base + 'mark/1.0/', 'Public domain');
 }
 const FILTER = [...LICENSES.keys()].map((s) => '"' + s + '"').join(' OR ');
-// Архив хранит три отдельные коллекции. Поисковый результат — только
+// В архиве несколько отдельных коллекций. Поисковый результат — только
 // подсказка. Членство, источник и лицензию подтверждаем на странице альбома.
 const collections = {
   netlabels: { name: 'netlabels', label: 'Netlabels · Internet Archive' },
   fma: { name: 'freemusicarchive', label: 'Free Music Archive · Internet Archive' },
   jamendoarchive: { name: 'jamendo-albums', label: 'Jamendo Albums · Internet Archive' },
+  communityaudio: { name: 'opensource_audio', label: 'Community Audio · Internet Archive' },
 };
+const excludedCollections = ['netlabels', 'freemusicarchive', 'jamendo-albums', 'podcasts', 'librivoxaudio'];
+const otherRecording = /(?:^|[^\p{L}])(?:podcasts?|audiobooks?|interviews?|covers?|karaoke|remix(?:es)?|bootlegs?|mixtapes?|radio show|dj mix|кавер|ремикс|минусовка|караоке|подкаст|интервью|аудиокнига)(?:$|[^\p{L}])/iu;
 
 const FORMATS = ['mp3', 'm4a', 'flac', 'wav'];
 const MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', flac: 'audio/flac', wav: 'audio/wav' };
@@ -71,7 +74,7 @@ export function netlabelURL(value, redirect = false) {
 function inCollection(source, id) {
   if (source === 'fma') return /^[a-z0-9][a-z0-9._-]*-[1-9]\d{0,8}$/i.test(id) && !/^jamendo-/i.test(id);
   if (source === 'jamendoarchive') return /^jamendo-0*[1-9]\d{0,8}$/.test(id);
-  return source === 'netlabels';
+  return source === 'netlabels' || source === 'communityaudio';
 }
 function catalogPage(source, id, value) {
   if (!inCollection(source, id) || typeof value !== 'string') return '';
@@ -88,13 +91,16 @@ function allowedFile(source, file) {
   if (!file || !inCollection(source, file.id)) return false;
   if (source === 'netlabels') return true;
   if (file.mime !== 'audio/mpeg' || file.path.includes('/')) return false;
+  if (source === 'communityaudio') return !otherRecording.test(file.filename);
   return source === 'fma' || !!jamendoTrack(file.filename);
 }
 function validCollectionTrack(source, t) {
   const file = archiveFile(t?.stream, false);
   const cc = ccLicense(t?.licenseUrl);
   return allowedFile(source, file) && !!cc && t.source === source && t.kind === 'full' && t.download === true
-    && (source === 'netlabels' || (!!t.catalogPage && catalogPage(source,file.id,t.catalogPage) === t.catalogPage))
+    && (source === 'netlabels' || (source === 'communityaudio'
+      ? t.authorCredit === t.artist && !otherRecording.test(t.title) && t.duration <= 1200
+      : !!t.catalogPage && catalogPage(source,file.id,t.catalogPage) === t.catalogPage))
     && (source !== 'jamendoarchive' || t.jamendoId === jamendoTrack(file.filename))
     && t.license === cc.license && t.licenseUrl === cc.licenseUrl && !restricted(t)
     && t.id === source + ':' + file.id + ':' + file.path && t.page === ROOT + '/details/' + file.id
@@ -133,6 +139,21 @@ const genreTerms = {
   alternative: ['alternative','alternative rock','indie rock','alternative pop','альтернатива'],
 };
 const genreKey = s => fold(s).replace(/[^\p{L}\p{N}]+/gu,'');
+// В Community Audio возможны перезаливы. Одной отметки CC на альбоме мало.
+// Сопоставляем имя автора с загрузчиком или проверяем указание авторской
+// библиотеки в самом файле. Адрес загрузчика в результат не включаем.
+function communityOriginal(meta, file, license) {
+  const author = genreKey(text(meta.creator));
+  if (author.length < 4 || ['unknown','unknownartist','various','variousartists','anonymous'].includes(author)
+      || genreKey(text(file.artist || file.creator)) !== author
+      || (file.creator && genreKey(text(file.creator)) !== author)
+      || otherRecording.test([file.genre, file.album, file.title].join(' '))) return false;
+  const [user, domain = ''] = text(meta.uploader).split('@');
+  const site = /^([a-z0-9-]+)\.[a-z]{2,}$/i.exec(domain)?.[1];
+  if (author === genreKey(user) || (site && author === genreKey(site))) return true;
+  return author === 'scottbuckley' && license === 'CC BY 4.0'
+    && /^(?:https?:\/\/)?(?:www\.)?scottbuckley\.com\.au\/library\/?$/i.test(text(file.album));
+}
 const aliases = Object.fromEntries(Object.entries(genreTerms).map(([id,tags])=>[id,new Set(tags.map(genreKey))]));
 function genreMatches(id, declared, subjects) {
   const tags = value => text(value).split(/[;|,\/]/).map(genreKey).filter(Boolean);
@@ -146,6 +167,7 @@ function genreMatches(id, declared, subjects) {
 function tracksFrom(item, id, terms, source, downloadCount, genre) {
   const licensed = source !== 'archive';
   const imported = source === 'jamendoarchive' || source === 'fma';
+  const community = source === 'communityaudio';
   const meta = item?.metadata;
   const cc = licensed && ccLicense(meta?.licenseurl);
   const license = licensed ? cc?.license : licenseOf(meta?.licenseurl);
@@ -161,6 +183,9 @@ function tracksFrom(item, id, terms, source, downloadCount, genre) {
   if (genre && !ranked) return [];
   const album = text(meta.title), albumSearch = fold(album);
   if (fragment.test(album) || /\b(?:audiobooks?|podcasts?|librivoxaudio)\b|аудиокниг|подкаст/i.test([album, meta.collection].join(' '))) return [];
+  if (community && ([meta.collection].flat().some(c => excludedCollections.includes(c))
+      || otherRecording.test([album, meta.subject].join(' '))
+      || /rutracker|youtube\.com|youtu\.be|piratebay|all rights reserved|все права защищены/i.test([meta.description, meta.source].join(' ')))) return [];
 
   const originals = new Map(item.files.filter(f => f?.name).map(f => [f.name, f]));
   const hasImage = item.files.some(f => typeof f?.name === 'string' && /\.(?:jpe?g|png)$/i.test(f.name) && !restricted(f));
@@ -175,10 +200,11 @@ function tracksFrom(item, id, terms, source, downloadCount, genre) {
     const filename = parts[parts.length - 1];
     const ext = filename.split('.').pop().toLowerCase();
     if (!FORMATS.includes(ext) || !filename.includes('.') || Number(f.size) > MAX_BYTES || String(f.size) === '0') continue;
-    if (imported && (f.source !== 'original' || f.original || ext !== 'mp3' ||
+    if ((imported || community) && (f.source !== 'original' || f.original || ext !== 'mp3' ||
         typeof f.title !== 'string' || !f.title.trim() || !text(f.artist || f.creator) ||
         !Number.isSafeInteger(Number(f.size)) || Number(f.size) <= 0 ||
         !/^(?:VBR |\d+K(?:bps)? )?MP3$/i.test(f.format))) continue;
+    if (community && !communityOriginal(meta, f, license)) continue;
     if (licensed && ((f.original && !originals.has(f.original)) || (f.source === 'derivative' && !f.original))) continue;
     const original = originals.get(f.original) || f;
     if (licensed && original.original) continue;
@@ -212,6 +238,7 @@ function tracksFrom(item, id, terms, source, downloadCount, genre) {
       duration, license, ...(licensed && { licenseUrl: cc.licenseUrl }), download: true, kind: 'full', filename, mime: MIME[ext],
       ...(ranked && licensed && { collectionDownloads: downloadCount }),
       ...(origin && { catalogPage: origin }),
+      ...(community && { authorCredit: artist }),
       ...(source === 'jamendoarchive' && { jamendoId: jamendoTrack(filename) }),
     };
     if (licensed && !validCollectionTrack(source, track)) continue;
@@ -230,18 +257,18 @@ async function json(path, signal) {
   return response.json();
 }
 
-export const searchArchive = (query, signal) => searchItems(query, signal, 'archive');
-export const searchNetlabels = (query, signal) => searchItems(query, signal, 'netlabels');
+export const searchArchive = (query, signal, target) => searchItems(query, signal, 'archive', undefined, target);
+export const searchNetlabels = (query, signal, target) => searchItems(query, signal, 'netlabels', undefined, target);
 
 export const archiveCollections = Object.fromEntries(Object.entries(collections).map(([source, config])=>[source,{
   label: config.label,
-  search: (query,signal)=>searchItems(query,signal,source),
+  search: (query,signal,target)=>searchItems(query,signal,source,undefined,target),
   valid: t=>validCollectionTrack(source,t),
   url: (value,redirect=false)=>allowedFile(source,archiveFile(value,redirect)),
   genre: (id,signal)=>searchItems('',signal,source,id || '-'),
 }]));
 
-async function searchItems(query, signal, source, genre) {
+async function searchItems(query, signal, source, genre, target) {
   signal?.throwIfAborted();
   if (genre && !Object.hasOwn(genreTerms,genre)) return [];
   const words = text(query).slice(0, 160).match(/[\p{L}\p{N}\p{M}]+/gu)?.slice(0, 12) || [];
@@ -249,20 +276,36 @@ async function searchItems(query, signal, source, genre) {
   // Кавычки и операторы Lucene в названии не должны менять условия поиска.
   const terms = words.map(fold);
   const scope = source === 'archive' ? 'licenseurl:(' + FILTER + ')' : 'collection:'+collections[source].name+' AND licenseurl:*';
-  const suffix = genre ? (source === 'fma' ? '(' : 'subject:(') + genreTerms[genre].map(s=>'"'+s+'"').join(' OR ')+')'
+  let suffix = genre ? (source === 'fma' ? '(' : 'subject:(') + genreTerms[genre].map(s=>'"'+s+'"').join(' OR ')+')'
     : words.map(w => '"' + w + '"').join(' AND ');
-  const q = 'mediatype:audio AND ' + scope + ' AND NOT collection:(librivoxaudio OR podcasts) AND '+suffix;
+  // Поиск IA индексирует альбом целиком. Названия отдельных песен часто
+  // видны только в /metadata. Там по-прежнему проверяем все слова запроса.
+  const artist = text(target?.artist).slice(0, 100).match(/[\p{L}\p{N}\p{M}]+/gu) || [];
+  const withArtist = !genre && target?.title && artist.length && artist.every(w => terms.includes(fold(w)));
+  if (withArtist) {
+    suffix = '((' + suffix + ') OR creator:"' + artist.join(' ') + '")';
+  }
+  const exclude = source === 'communityaudio' ? excludedCollections.join(' OR ') : 'librivoxaudio OR podcasts';
+  const q = 'mediatype:audio AND ' + scope + ' AND NOT collection:(' + exclude + ') AND '+suffix;
   // У коллекций разный масштаб. Общая сортировка IA для рок-альбомов
   // вытесняла все результаты Jamendo уже из первых 30 строк.
-  const extra = source === 'fma' || source === 'jamendoarchive';
+  const extra = source === 'fma' || source === 'jamendoarchive' || source === 'communityaudio';
   const limit = genre ? 3 : extra ? 4 : MAX_ITEMS;
-  const params = new URLSearchParams({ q, 'fl[]': 'identifier', rows: limit, output: 'json' });
+  const params = new URLSearchParams({ q, 'fl[]': 'identifier', rows: withArtist ? 30 : limit, output: 'json' });
+  if (withArtist) params.append('fl[]','title');
   if (source !== 'archive') params.append('fl[]','downloads');
   if (genre) params.append('sort[]','downloads desc');
   const result = await json('/advancedsearch.php?' + params, signal);
   signal?.throwIfAborted();
   const docs = result?.response?.docs;
   if (!Array.isArray(docs)) throw new Error('Internet Archive не вернул список записей');
+  if (withArtist) {
+    // У одноимённого с песней релиза приоритет над остальной дискографией.
+    // Число запросов за подробными карточками остаётся прежним.
+    const song = genreKey(text(target.title));
+    const priority = doc => Number(genreKey(text(doc?.title)).includes(song));
+    docs.sort((a,b) => priority(b) - priority(a) || (b?.downloads || 0) - (a?.downloads || 0));
+  }
   const records = new Map();
   for (const doc of docs) {
     const id = doc?.identifier;
@@ -290,7 +333,8 @@ async function searchItems(query, signal, source, genre) {
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(genre || extra ? 1 : 3, ids.length) }, worker));
+  const workers = genre ? 1 : extra ? (withArtist ? 2 : 1) : 3;
+  await Promise.all(Array.from({ length: Math.min(workers, ids.length) }, worker));
   signal?.throwIfAborted();
   const hits = groups.flat();
   if (!hits.length && error) throw error;

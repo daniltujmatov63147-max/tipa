@@ -11,13 +11,13 @@ docs=Path(__file__).resolve().parents[1]/'docs'
 base='https://hollow.example/tipa/'
 cors={'access-control-allow-origin':'*'}
 calls=[]
-def make_fixture():
+def make_fixture(seconds=40):
     buf=BytesIO()
     with wave.open(buf,'wb') as sound:
         sound.setnchannels(1)
         sound.setsampwidth(1)
         sound.setframerate(8000)
-        sound.writeframes(b'\x80'*(8000*40))
+        sound.writeframes(b'\x80'*(8000*seconds))
     return buf.getvalue()
 
 silence=make_fixture()
@@ -79,7 +79,7 @@ def run(browser):
     page.locator('.yt-row .file-lookup').click()
     expect(box).to_have_value('Север Маяк')
     page.locator('.file-catalogs summary').click()
-    expect(page.locator('.file-catalogs li')).to_have_count(16)
+    expect(page.locator('.file-catalogs li')).to_have_count(19)
     expect(page.locator('.catalog-row')).to_have_count(3)
     expect(page.locator('.catalog-row').first).to_contain_text('Совпадение')
     assert not calls
@@ -140,7 +140,7 @@ def run(browser):
       return state;
     }""",entries[0]['id'])
     assert info==[40,True] and len(calls)==count and not errors,(info,calls,errors)
-    print('OK · metadata only, 16 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
+    print('OK · metadata only, 19 sources, manual retry, skip, stop, failed preview, failed write, new preview, saved once, offline playback')
     context.close()
 
 def run_genre(browser):
@@ -214,9 +214,125 @@ def run_genre(browser):
     print('OK · rock, licensed file, preview required, import, saved playlist, local offline playback')
     context.close()
 
+def run_personal(browser):
+    context=browser.new_context(viewport={'width':360,'height':800},locale='ru-RU',service_workers='block')
+    requests=[]
+    def metadata(route):
+        req=route.request
+        u=urlparse(req.url)
+        if req.url.startswith(base):return handle(route)
+        if u.hostname=='www.youtube.com' and u.path=='/oembed':
+            requests.append('oembed')
+            return route.fulfill(json={'type':'video','title':'Илюша - В компы дорога (Официальная премьера трека)',
+                                        'author_name':'Тестовый канал'},headers=cors)
+        if u.hostname=='api.audius.co':
+            requests.append(parse_qs(u.query)['query'][0])
+            return route.fulfill(json={'data':[]},headers=cors)
+        if u.hostname=='archive.org':
+            assert not u.path.startswith('/download/')
+            return route.fulfill(json={'response':{'docs':[]}},headers=cors)
+        route.abort()
+    context.route('**/*',metadata)
+    context.route_web_socket('**/*',lambda ws:ws.close())
+    page=context.new_page()
+    errors=[]
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.set_default_timeout(6000)
+    page.goto(base)
+    page.locator('nav [data-tab=transfer]').click()
+    page.get_by_text('Вставить список песен',exact=True).click()
+    page.get_by_label('Список песен',exact=True).fill('https://music.youtube.com/watch?v=exampleId00\nСевер — Маяк')
+    page.get_by_text('Разобрать список',exact=True).click()
+    expect(page.locator('.pl-song')).to_have_count(2)
+    page.locator('.pl-download').first.click()
+    status=page.locator('.pl-progress')
+    expect(status).to_contain_text('Файл не найден',timeout=12000)
+    assert 'oembed' in requests and 'Илюша В компы дорога' in requests and 'ilyusha v kompy doroga' in requests,requests
+    assert all('exampleId00' not in term and 'youtube' not in term for term in requests)
+    expect(page.locator('.pl-song').first).to_contain_text('В компы дорога')
+    expect(page.locator('.pl-song').first).to_contain_text('Илюша')
+    assert not stored(page) and not errors,(requests,errors)
+    if os.getenv('SHOTS'):page.screenshot(path=str(Path(os.getenv('SHOTS'))/'result.png'))
+    # Папка целиком, привязка без интернета. Остальные файлы не импортируются.
+    context.set_offline(True)
+    page.wait_for_function('!navigator.onLine')
+    import tempfile
+    count=len(requests)
+    with tempfile.TemporaryDirectory() as folder:
+        for name in ['Илюша-В компы дорога.wav','Север — Маяк.wav','Другой — Маяк.wav','Север — Маяк (Remix).wav']:
+            (Path(folder)/name).write_bytes(make_fixture(2))
+        page.get_by_label('Выбрать папку',exact=True).set_input_files(folder)
+        expect(page.locator('.pl-files')).to_contain_text('Совпадений · 2 из 2')
+        expect(page.locator('.pl-song small')).to_have_text(['Есть в моих файлах']*2)
+        assert not stored(page)
+        status.get_by_text('Повторить поиск',exact=True).click()
+        expect(status).to_contain_text('Предпрослушивание')
+        assert not stored(page)
+        expect(status).to_contain_text('Скачано · 1')
+        expect(page.locator('.pl-select span')).to_have_text('Выбрано 1 из 2')
+        page.locator('.pl-download').last.click()
+        expect(status).to_contain_text('Предпрослушивание')
+        expect(status).to_contain_text('Скачано · 1')
+        entries=stored(page)
+        assert sorted((e['artist'],e['title']) for e in entries)==[('Илюша','В компы дорога'),('Север','Маяк')],entries
+        assert all('onlineId' not in e for e in entries) and len(requests)==count and not errors,(requests,errors)
+        if os.getenv('SHOTS'):page.screenshot(path=str(Path(os.getenv('SHOTS'))/'personal.png'))
+        page.get_by_text('Отключить',exact=True).first.click()
+        expect(page.locator('.pl-files')).not_to_contain_text('Совпадений')
+    print('OK · bare YouTube link, alternative spellings, empty response, retry, personal files, offline save, no duplicates')
+    context.close()
+
+
+def run_audius(browser):
+    context=browser.new_context(viewport={'width':320,'height':750},locale='ru-RU',service_workers='block')
+    requests=[]
+    cid='b'*62
+    url='https://creatornode.audius.co/tracks/cidstream/'+cid+'?signature=temporary-fixture'
+    def offline_api(route):
+        req=route.request
+        u=urlparse(req.url)
+        if req.url.startswith(base):return handle(route)
+        if u.hostname=='api.audius.co':
+            assert u.path=='/v1/tracks/search'
+            row={'id':'akq44','permalink':'/sample/track','title':'Маяк','user':{'name':'Север'},'duration':2,
+                'is_available':True,'is_streamable':True,'is_downloadable':True,'is_download_gated':False,
+                'access':{'download':True,'stream':True},'download_conditions':None,'is_original_available':True,
+                'orig_filename':'Demo.wav','orig_file_cid':cid,'download':{'url':url},'stream':{'url':'https://example.invalid/stream'}}
+            return route.fulfill(json={'data':[row]},headers=cors)
+        if req.url==url:
+            requests.append(req.resource_type)
+            return route.fulfill(content_type='audio/wav',body=make_fixture(2),headers=cors)
+        assert req.resource_type!='media' and u.hostname!='creatornode.audius.co',req.url
+        route.abort()
+    context.route('**/*',offline_api)
+    context.route_web_socket('**/*',lambda ws:ws.close())
+    page=context.new_page()
+    errors=[]
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.set_default_timeout(8000)
+    page.goto(base)
+    page.locator('nav [data-tab=transfer]').click()
+    page.get_by_text('Вставить список песен',exact=True).click()
+    page.get_by_label('Список песен',exact=True).fill('Север — Маяк')
+    page.get_by_text('Разобрать список',exact=True).click()
+    page.get_by_text('Скачать всё',exact=True).click()
+    status=page.locator('.pl-progress')
+    expect(status).to_contain_text('Audius · оригиналы')
+    assert not stored(page)
+    expect(status).to_contain_text('Скачано · 1')
+    entries=stored(page)
+    assert len(entries)==1 and entries[0]['onlineId']=='audiusfiles:akq44',entries
+    assert 'temporary-fixture' not in str(entries) and 'cidstream' not in str(entries)
+    assert requests[0]=='media' and requests.count('fetch')==1 and not errors,(requests,errors)
+    print('OK · authorized Audius original, preview and save, no stream or temporary link in library')
+    context.close()
+
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or which('chromium'),
         args=['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND','--autoplay-policy=no-user-gesture-required'])
+    run_audius(browser)
+    run_personal(browser)
     run(browser)
     run_genre(browser)
     browser.close()

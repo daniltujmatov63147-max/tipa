@@ -39,7 +39,7 @@ test('Запасные файлы сортируются по хронометр
 test('Четыре новых каталога включены без ключа, у карточек проверяется лицензия и предпрослушивание',async t=>{
   const sources=['incompetech','ccmixter','amfas','netlabels'];
   for (const k of sources) assert.ok(FILES.includes(k) && available(k));
-  assert.equal(FILES.filter(k=>k!=='jamendo').length,16);
+  assert.equal(FILES.filter(k=>k!=='jamendo').length,19);
   assert.ok(!FILES.some(k=>['youtube','audius','apple'].includes(k)));
   const prev=Object.getOwnPropertyDescriptor(globalThis,'window');
   Object.defineProperty(globalThis,'window',{value:{},configurable:true});

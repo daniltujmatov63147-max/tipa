@@ -123,7 +123,7 @@ export async function search(input, filter = 'all', shorter = '', wanted = null)
       view.groups[key] = { tracks: interleave([[...first, ...result.tracks]]), error: result.error, reason:result.reason };
       view.pending = view.pending.filter(k => k !== key);
       emit();
-    },signal);
+    },signal,wanted && {artist:wanted.artist, title:wanted.title, duration:wanted.duration});
     if (turn !== generation || view.filter !== filter || !alternate.length) return;
     if (results().some(t => !wanted || sameRecording(t,wanted))) return;
   }
@@ -180,13 +180,14 @@ function playError(p) {
   emit();
 }
 
-export function previewOwn(file) {
+export function previewOwn(file, metadata) {
   if (!file) return;
   if (!(file instanceof File) || !file.size || !(/^audio\//i.test(file.type) || /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|aiff?|alac|caf|mp4)$/i.test(file.name)))
     return toast('Выбери аудиофайл.');
-  const track = { ...fromFileName(file.name), source:'local', id:'local:' + crypto.randomUUID(),
+  const track = { ...fromFileName(file.name), ...(metadata && {title:metadata.title,artist:metadata.artist}), source:'local', id:'local:' + crypto.randomUUID(),
     kind:'full', stream:URL.createObjectURL(file), filename:file.name, license:'' };
   startListening(track, file);
+  return track;
 }
 
 export function listen(t) {
@@ -297,13 +298,14 @@ export async function download(p) {
     clearTimeout(timer);
     job.cancel = null;
     emit();
-    const result = await addFiles([file], null, p.file ? undefined : p.track);
+    const result = await addFiles([file], null, p.track);
     if (result.busy) throw new Error('busy');
     if (result.full) throw new Error('full');
     if (p.file && (result.added || result.duplicates)) p.saved = true;
     if (result.added) {
       toast('Скачано в «Медиатека → Треки»');
     } else if (!result.duplicates) throw new Error('invalid');
+    return result;
   } catch (e) {
     if (ac.signal.aborted && ac.signal.reason !== 'timeout') {
       p.saveCancelled = true;

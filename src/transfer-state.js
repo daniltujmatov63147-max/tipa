@@ -1,5 +1,6 @@
 import { S, emit, toast } from './store.js';
 import * as db from './db.js';
+import { matchPersonal } from './transfer-personal.js';
 import { sharedPlaylist, LIST_TEXT_LIMIT } from './playlist-input.js';
 import { readList, HTML_LIMIT } from './playlist-reader.js';
 import { connectSpotify, finishSpotify, hasSpotify, disconnectSpotify, readDirect } from './playlist-direct.js';
@@ -16,7 +17,7 @@ export function settings() {
 }
 
 export const T = {
-  link:'', text:'',html:'',layout:'auto', manual:false, setup:false, draft:null, saved:false,
+  link:'', text:'',html:'',layout:'auto', manual:false, setup:false, personal:null,personalIndex:null, scanning:null, draft:null, saved:false,
   keys:new Set(), filter:'', busy:'', error:'', notice:'', result:null, progress:null,
 };
 export function patch(p) { Object.assign(T,p); emit(); }
@@ -45,10 +46,10 @@ export function setYouTubeKey(value) {
 
 export function reset() {
   if (T.busy) return;
-  patch({link:'',text:'',html:'',layout:'auto',manual:false,setup:false,draft:null,saved:false,filter:'',keys:new Set(),error:'',notice:'',result:null});
+  patch({link:'',text:'',html:'',layout:'auto',manual:false,setup:false,personal:null,personalIndex:null,draft:null,saved:false,filter:'',keys:new Set(),error:'',notice:'',result:null});
 }
 function show(list,saved=false) {
-  patch({draft:list,saved,filter:'',keys:new Set(list.tracks.map(t=>t.key)),setup:false,manual:false,
+  patch({draft:list,personal:null,personalIndex:null,saved,filter:'',keys:new Set(list.tracks.map(t=>t.key)),setup:false,manual:false,
     error:'',notice:'',result:null,...(saved ? {text:'',html:'',layout:'auto',link:''} : {})});
 }
 export function showSaved(list) {
@@ -57,6 +58,24 @@ export function showSaved(list) {
 }
 export function selected() {
   return T.draft?.tracks.filter(t=>T.keys.has(t.key)) || [];
+}
+
+let scan;
+export function stopScan() { scan?.abort(); }
+export async function connectFiles(files) {
+  if (!T.draft || !files.length || T.busy) return;
+  scan=new AbortController();
+  lock('scan');
+  patch({scanning:{done:0,total:files.length},error:'',notice:''});
+  try {
+    let personalIndex;
+    const personal=await matchPersonal(files,T.draft.tracks,scan.signal,
+      (done,total)=>patch({scanning:{done,total}}),index=>{personalIndex=index;});
+    scan.signal.throwIfAborted();
+    patch({personal,personalIndex});
+  } catch (e) {
+    if (!scan.signal.aborted) patch({error:'Не удалось прочитать папку. Выбери аудиофайлы отдельно.'});
+  } finally { scan=null; patch({scanning:null}); lock(''); }
 }
 
 export async function saveSelected() {
