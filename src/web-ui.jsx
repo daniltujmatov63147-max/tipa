@@ -11,6 +11,8 @@ import { stepIndex } from './online-plan.js';
 import { Artwork } from './catalog-ui.jsx';
 import { Backdrop } from './backdrop.jsx';
 import { Lazy, TrackCover, Ghost, Wave } from './ui.jsx';
+import { RoomScene } from './rooms.jsx';
+import { roomNow } from './room-list.js';
 import * as I from './icons.jsx';
 
 const ownerToken=()=>document.querySelector('meta[name="hollow-musickit"]')?.content.trim() || '';
@@ -186,10 +188,10 @@ export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubbe
   const live=useRef(p);live.current=p;
   const {root,badge}=useGestures({
     next:()=>live.current.next(), prev:()=>live.current.prev(true), up:queue, tap:()=>live.current.toggle(),
-    canNext:()=>canNext(live.current), canPrev:()=>stepIndex(live.current.session,-1)>=0,
+    canNext:()=>canNext(live.current), canPrev:()=>!!live.current.session.guide || stepIndex(live.current.session,-1)>=0,
     like:(x,y)=>{const t=live.current.track;if (!validTrack(t)) return;heartAt(x,y,!S.onlineTracks.some(o=>o.id===t.id));toggleSave(t);},
     seekBy:s=>live.current.seek((live.current.audio?.currentTime||0)+s),
-  },'.now-cover > .cover');
+  },'.now-cover > .cover, .now-room > *');
   const full=savable(t), stored=full && savedHere(t);
   const bookmarked=S.onlineTracks.some(x=>x.id===t.id);
   const canPreview=p.problem && p.requested.kind==='embed' && validTrack(p.requested);
@@ -198,15 +200,17 @@ export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubbe
     : p.loading?'Загружаю…':
     (t.id!==p.requested.id ? 'Найдено · ' : '') + webName(p) + ' · '+ (s.index+1)+' из '+s.order.length);
   const retry=()=>{const t=p.requested;p.close();find(t);};
+  const room=!p.problem && roomNow();
   return <div class="now web-now" ref={root}>
-    <Backdrop class="whole" online={t}/>
+    {!room && <Backdrop class="whole" online={t}/>}
     <div class="now-top">
       <button class="icon" aria-label="Свернуть" onClick={collapse}><I.Down/></button>
       <span>{s.title}</span>
       <button class="icon" aria-label="Остановить и закрыть плеер" onClick={p.close}><I.Close/></button>
     </div>
-    <div class={'now-cover'+(p.playing?'':' paused')}><WebCover t={t} big p={p}/></div>
-    {!p.problem && <div class="now-scene"><Wave key={t.id} online={p} idle={!p.expanded}/></div>}
+    {room ? <div class="now-cover now-room"><RoomScene room={room.id} online={p} idle={!p.expanded}/></div>
+      : <div class={'now-cover'+(p.playing?'':' paused')}><WebCover t={t} big p={p}/></div>}
+    {!p.problem && !room && <div class="now-scene"><Wave key={t.id} online={p} idle={!p.expanded}/></div>}
     <div class="now-title">
       <div><h2>{t.title}</h2><p>{t.artist || webName(p)}</p></div>
       {validTrack(t) && <button class={'icon'+(bookmarked?' lit':'')} aria-label={bookmarked?'Убрать из онлайн-медиатеки':'В онлайн-медиатеку'} aria-pressed={bookmarked}

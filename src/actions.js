@@ -107,6 +107,12 @@ export function setLook(look) {
   emit();
 }
 
+export function setRoom(room) {
+  S.room = room;
+  saveKv('room');
+  emit();
+}
+
 export function setStill(still) {
   S.still = still;
   saveKv('still');

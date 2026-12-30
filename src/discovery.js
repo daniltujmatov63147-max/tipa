@@ -1,3 +1,4 @@
+import { notePlayed } from './journal.js';
 import { S, emit, toast, saveKv, changed, forgetHere } from './store.js';
 import * as db from './db.js';
 import { addFiles } from './actions.js';
@@ -235,6 +236,7 @@ function startListening(t, file) {
       p.counted = true;
       S.onlineStats[t.id] = {plays:(S.onlineStats[t.id]?.plays || 0) + 1, lastPlayed:Date.now()};
       saveKv('onlineStats');
+      notePlayed(t);
       emit();
     }
     if (ready || p.playing !== playing) {

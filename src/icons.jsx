@@ -15,6 +15,10 @@ export const More = I(<><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12"
 export const Plus = I(<path d="M12 5v14M5 12h14" />);
 export const Back = I(<path d="M15 5l-7 7 7 7" />);
 export const Down = I(<path d="M5 9l7 7 7-7" />);
+export const Up = I(<path d="M12 19V5M6 11l6-6 6 6" />);
+export const Mic = I(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.500a6.500 6.500 0 0 0 13 0M12 18v3" /></>);
+export const Send = I(<path d="M4 12h15M13 6l6 6-6 6" />);
+export const Friends = I(<><circle cx="9" cy="8.500" r="3.500" /><path d="M2.500 19.500c.6-3.600 3-5.500 6.500-5.500s5.900 1.900 6.500 5.500M15.500 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c1.900.8 3.100 2.500 3.500 5" /></>);
 export const Close = I(<path d="M6 6l12 12M18 6 6 18" />);
 export const Search = I(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.3-4.3" /></>);
 export const Migrate = I(<path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4" />);
@@ -40,5 +44,10 @@ export const Gramophone = I(<path d="M5 20.500h14M7 20.500v-4h10v4M9 14.500h7M15
 export const Cassette = I(<><rect x="3" y="5.500" width="18" height="13" rx="2" /><circle cx="8.500" cy="11" r="1.700" /><circle cx="15.500" cy="11" r="1.700" /><path d="M10.200 11h3.600M7.500 18.500l1.300-3h6.400l1.300 3" /></>);
 export const Pixels = I(<path d="M5 19.500h.01M5 15.500h.01M9.700 19.500h.01M9.700 15.500h.01M9.700 11.500h.01M9.700 7.500h.01M14.300 19.500h.01M14.300 15.500h.01M14.300 11.500h.01M19 19.500h.01M19 15.500h.01M19 11.500h.01M19 7.500h.01M19 3.500h.01" stroke-width="3" stroke-linecap="square" />);
 export const WaveLine = I(<path d="M2.500 13h3l2-4 3 9 3.500-13 3 11 1.500-3h3" />);
-export const Moon = I(<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z" />);
+export const Lock = I(<><rect x="5" y="11" width="14" height="9.500" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>);
+export const ShelfIcon = I(<path d="M3 20h18M5 20V6h4v14M9 20V9h4v11M14.500 9.600l3.700-1L21 19.500" />);
+export const Room = I(<path d="M4 20V5.500h16V20M2.500 20h19M8 9h8v6H8zM12 9v6M8 12h8" />);
+export const Moon = I(<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" />);
+export const Gift = I(<path d="M4 11.500h16V20H4zM3 7.500h18v4H3zM12 7.500V20M12 7.500C10 3 5.500 3.500 7 7.500M12 7.500c2-4.500 6.500-4 5 0" />);
+export const Stage = I(<path d="M4 20h16M6 20v-4h12v4M8 4l-4 9M8 4l3 9M16 4l-3 9M16 4l4 9M6.500 4h3M14.500 4h3" />);
 export const Car = I(<><path d="M4 16.500v-4l2-5.500A2 2 0 0 1 7.900 5.500h8.200A2 2 0 0 1 18 7l2 5.500v4zM4.500 12h15M5.500 16.500V19M18.500 16.500V19" /><path d="M7.500 14.300h.01M16.500 14.300h.01" /></>);

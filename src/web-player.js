@@ -10,6 +10,7 @@ import { attachMotion } from './online-motion.js';
 import { appleReady, createAppleAudio } from './apple-player.js';
 import { loudness } from './gain.js';
 import { albumEnd } from './queue.js';
+import { notePlayed } from './journal.js';
 import { artwork } from './catalog-tools.js';
 
 let openWidget = ()=>{};
@@ -48,6 +49,7 @@ function stop(p) {
   if (!live(p)) return;
   S.onlinePlayer=null;
   release(p);
+  p.session.guide?.closed();
   local.lockButtons();
   local.refreshMetadata();
   emit();
@@ -65,13 +67,15 @@ function problem(p, message) {
   p.motion?.stop();
   // При автопереходе не останавливаем весь список из-за одного пропуска.
   // После трёх ошибок ждём пользователя, исключая бесконечные повторы.
+  if (p.session.guide) { emit();return; } // в общей комнате решает она
+  p.session.onLost?.(p.requested);
   const next=stepIndex(p.session,1);
-  if (p.automatic && navigator.onLine && next>p.session.index && p.automatic<3) {
-    toast('«'+p.requested.title+'» недоступен. Перехожу к следующему треку.');
+  if (p.automatic && navigator.onLine && next>p.session.index && (p.automatic<3 || p.session.quiet)) {
+    if (!p.session.quiet) toast('«'+p.requested.title+'» недоступен. Перехожу к следующему треку.');
     change(p.session,next,p.expanded,p.automatic+1);
     return;
   }
-  p.expanded=true;
+  if (!p.session.quiet) p.expanded=true;
   emit();
 }
 
@@ -92,13 +96,13 @@ local.hooks.guest=(t,back)=>{
   p.session.guest=back;
   p.expanded=!!document.querySelector('.sheet.full');
 };
-export const canNext=p=>!!p.session.guest || stepIndex(p.session,1)>=0;
+export const canNext=p=>!!p.session.guest || !!p.session.guide || stepIndex(p.session,1)>=0;
 
 const copyOf=t=>t.deviceId ? S.tracks.get(t.deviceId) : localCopy(indexLocal(library()),t);
 /* Интернет пропал. Есть эта песня файлом: продолжаем её с той же секунды. Нет: берём ближайшую из очереди, которая есть,
    а если в очереди таких нет, играем музыку с устройства. */
 export function leaveOnline(p=web()) {
-  if (!p || !live(p) || p.blob || p.leaving) return false;
+  if (!p || !live(p) || p.blob || p.leaving || p.session.guide) return false;
   const s=p.session;
   if (copyOf(p.requested)) {
     const at=p.audio?.currentTime || p.youtube?.position || 0;
@@ -181,7 +185,7 @@ function displayMetadata(p) {
 function start(p) {
   if (!live(p) || !p.audio || p.problem) return;
   const a=p.audio;
-  if (a.ended) p.seek(0);
+  if (a.ended) (p.own || p).seek(0);
   p.loading=true;
   emit();
   clearTimeout(p.timer);
@@ -263,6 +267,7 @@ function bindAudio(p,track,url) {
         S.onlineStats[track.id]={plays:(S.onlineStats[track.id]?.plays||0)+1,lastPlayed:Date.now()};
         saveKv('onlineStats');
       }
+      notePlayed(track);
       emit();
     }
   });
@@ -270,6 +275,7 @@ function bindAudio(p,track,url) {
     if (track.download && listened(a,track)) p.heard=fingerprint(track);
     p.playing=p.loading=false;
     if (local.sleepEnds(p)) { timeState(p);local.sleepNow();return; }
+    if (p.session.guide) { emit();p.session.guide.ended();return; }
     if (guestDone(p)) return;
     const i=stepIndex(p.session,1,true);
     if (i<0) { heard=last=0;counted=false;timeState(p);emit();return; }
@@ -277,7 +283,7 @@ function bindAudio(p,track,url) {
   });
   if (!p.apple) a.src=url;
   displayMetadata(p);
-  start(p);
+  if (p.session.guide && !p.session.guide.wants()) { p.loading=false;emit(); } else start(p);
 }
 
 // Проверяем только полные записи. Совпадения по одному названию недостаточно.
@@ -298,9 +304,10 @@ async function resolve(p) {
   if (!navigator.onLine) return leaveOnline(p) || problem(p,'Нет сети. Открой скачанную запись в медиатеке.');
   if (direct && t.source==='youtube') {
     // Только штатный видимый плеер YouTube. URL виджета не передаётся в Audio.
-    p.youtube={position:0, autostart:true, ended:()=>{
+    p.youtube={position:0, autostart:!s.guide || s.guide.wants(), ended:()=>{
       if (!live(p) || document.hidden) return;
       if (local.sleepEnds(p)) { local.sleepNow();return; }
+      if (s.guide) return s.guide.ended();
       if (guestDone(p)) return;
       const i=stepIndex(s,1,true);
       if (i>=0) change(s,i,p.expanded,1);
@@ -336,7 +343,7 @@ async function resolve(p) {
     if (p.audio || !live(p)) return;
   }
   // Полной записи нет. Если песню выбрал сам, открываем официальный плеер площадки.
-  if (!p.automatic && ['spotify','soundcloud'].includes(t.source) && validTrack(t)) {
+  if (!p.automatic && !s.guide && !s.quiet && ['spotify','soundcloud'].includes(t.source) && validTrack(t)) {
     stop(p);
     openWidget(t);
     toast('Полной записи для Hollow нет, открыл плеер «'+LABELS[t.source]+'»');
@@ -385,16 +392,46 @@ function change(s,i,expanded,automatic=0) {
     shuffle:()=>{setOrder(s,!s.shuffle);emit();},
     repeat:()=>{s.repeat=({off:'all',all:'one',one:'off'})[s.repeat];emit();},
   };
+  if (s.guide) steer(p,s.guide);
   emit();
   resolve(p).catch(()=>problem(p,'Не удалось открыть полную запись. Выбери другую версию или повтори попытку.'));
 }
 
+// Общая комната: кнопки плеера управляют ею, а own меняет звук только здесь.
+function steer(p,guide) {
+  const {toggle,seek}=p, yt=()=>p.youtube;
+  p.own={
+    ready:()=>!!(p.audio?.src || yt()?.toggle),
+    at:()=>yt() ? yt().time?.() || 0 : p.audio?.currentTime || 0,
+    play:()=>{ if (yt()) { if (!p.playing) toggle(); } else if (p.audio?.paused) start(p); },
+    pause:()=>{ if (yt() ? p.playing : p.audio && !p.audio.paused) toggle(); },
+    seek:sec=>yt() ? yt().seek?.(sec) : seek(sec),
+    rate:x=>{ if (p.audio && !p.apple && p.audio.playbackRate!==x) p.audio.playbackRate=x; },
+  };
+  Object.assign(p,{toggle:guide.toggle,seek:guide.seek,next:()=>guide.step(1),prev:()=>guide.step(-1),
+    shuffle:()=>{},repeat:()=>toast('Повтор в общей комнате не работает')});
+}
+export function playShared(t,guide) {
+  if (!web()) S.onlinePlayer?.close();
+  stopPreview();
+  local.pauseForOnline();
+  change({list:[t],title:'Слушаем вместе',order:[0],shuffle:false,repeat:'all',candidates:[t],guide},0,!!web()?.expanded);
+}
+// Safari разрешает звук элементу, который хоть раз запустили из нажатия.
+export function unlockSound() {
+  const a=getDeck();
+  if (web() || a.src) return;
+  a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+  a.play().catch(()=>{});
+}
+
 // Сессия живёт отдельно от локального диджея и не меняет его очередь.
-export function playOnline(t,items=[t],title='Онлайн',playlist=false) {
+// quiet: недоступные песни не открывают плеер на весь экран, список узнаёт о них через onLost.
+export function playOnline(t,items=[t],title='Онлайн',playlist=false,{quiet=false,auto=0,onLost}={}) {
   if (!t || (!validTrack(t) && !['lookup','device'].includes(t.kind))) return;
   if (activeTrack(t) && web().session.title===title && (!playlist || t.key===web().requested.key)) {
     const p=web();
-    p.expanded=true;
+    p.expanded=!quiet;
     if (!p.playing && !p.loading) p.toggle();
     emit();return;
   }
@@ -407,5 +444,5 @@ export function playOnline(t,items=[t],title='Онлайн',playlist=false) {
     if (match) list[list.indexOf(match)]=t;
     else list.unshift(t);
   }
-  change({list,title,order:list.map((_,i)=>i),shuffle:false,repeat:'off',candidates:items},list.indexOf(t),true);
+  change({list,title,order:list.map((_,i)=>i),shuffle:false,repeat:'off',candidates:items,quiet,onLost},list.indexOf(t),!quiet,auto);
 }

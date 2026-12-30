@@ -4,6 +4,7 @@ import { plan, heldLimit, matching, artistKey, DJ_MOODS } from './shuffle.js';
 import { apart, mixed, albumEnd, placeFor } from './queue.js';
 import { factor, fadeFor, fall, levelDb, rise, shapeKey, shapeSteps, wavFadeIn, SLEEP_FADE, STEP_DB } from './sound.js';
 import { energyOf, moodOf, near, whenMoods } from './mood.js';
+import { notePlayed } from './journal.js';
 import { loudness, mp3Gain, steps } from './gain.js';
 import { eqActive, eqKey, inTurn, renderEq, MAX_SECONDS } from './eq.js';
 
@@ -111,7 +112,8 @@ function prepareNext() {
 // Safari разрешает звук только после касания: первое касание «открывает» элемент беззвучным файлом.
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 addEventListener('click', () => {
-  for (const a of [...decks, ...extra]) if (!a.src) { a.src = SILENCE; a.play().catch(() => {}); }
+  // Запасные сразу останавливаем: доигрывая тишину, они отбирали бы звук у песни.
+  for (const a of [...decks, ...extra]) if (!a.src) { a.src = SILENCE; a.play().catch(() => {}); if (a !== audio) a.pause(); }
 }, { capture: true, once: true });
 const extra = [];
 export const openWithTap = (a) => { extra.push(a); };
@@ -639,7 +641,9 @@ function sleepNow(ended) {
   clearTimeout(sleepTimer);
   const p = S.onlinePlayer;
   S.sleep = null; sleepFade = null;
-  if (p) { if (p.playing) p.toggle?.(); p.volume?.(); } else {
+  // В общей комнате засыпаю только я: пауза остановила бы музыку всем.
+  if (p?.session?.guide) p.close();
+  else if (p) { if (p.playing) p.toggle?.(); p.volume?.(); } else {
     wanted = false; endBlend(); audio.pause(); S.playing = false;
     if (ended) { if (S.qi + 1 < S.queue.length) S.qi++; S.position = 0; S.duration = current()?.duration || 0; setMetadata(); }
     // Затухание записано в файле: при следующем запуске берём обычный.
@@ -693,6 +697,7 @@ function notePlay() {
   counted = true;
   skipsInRow = 0;
   updateTrack(t.id, { plays: (t.plays || 0) + 1, lastPlayed: Date.now() });
+  notePlayed(t);
 }
 
 function noteSkip(rebuild = true) {
