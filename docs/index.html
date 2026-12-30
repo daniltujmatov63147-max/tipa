@@ -17,6 +17,7 @@
 <link rel="icon" href="hollow-192.png">
 <script>
   try { var t = localStorage.getItem('theme') || 'system'; } catch (e) { t = 'system'; }
+  try { if (localStorage.getItem('moon')) { t = 'dark'; document.documentElement.setAttribute('data-moon', ''); } } catch (e) {}
   try { var tone = (localStorage.getItem('tone') || '').split(' '); if (tone[1]) { document.documentElement.style.setProperty('--h', tone[0]); document.documentElement.style.setProperty('--k', tone[1]); } } catch (e) {}
   document.documentElement.dataset.theme = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
 </script>

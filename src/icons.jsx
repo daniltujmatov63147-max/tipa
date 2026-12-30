@@ -43,3 +43,6 @@ export const WaveLine = I(<path d="M2.500 13h3l2-4 3 9 3.500-13 3 11 1.500-3h3" 
 export const Lock = I(<><rect x="5" y="11" width="14" height="9.500" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>);
 export const ShelfIcon = I(<path d="M3 20h18M5 20V6h4v14M9 20V9h4v11M14.500 9.600l3.700-1L21 19.500" />);
 export const Room = I(<path d="M4 20V5.500h16V20M2.500 20h19M8 9h8v6H8zM12 9v6M8 12h8" />);
+export const Moon = I(<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" />);
+export const Gift = I(<path d="M4 11.500h16V20H4zM3 7.500h18v4H3zM12 7.500V20M12 7.500C10 3 5.500 3.500 7 7.500M12 7.500c2-4.500 6.500-4 5 0" />);
+export const Stage = I(<path d="M4 20h16M6 20v-4h12v4M8 4l-4 9M8 4l3 9M16 4l-3 9M16 4l4 9M6.500 4h3M14.500 4h3" />);

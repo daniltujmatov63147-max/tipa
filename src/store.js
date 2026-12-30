@@ -84,7 +84,7 @@ export async function load() {
   if (side?.width >= 170 && side.width <= 380) S.side = { pinned: !!side.pinned, width: side.width };
   S.hintOff = !!hintOff;
   if (volume >= 0) S.volume = volume;
-  if (['wave', 'pixels', 'cassette', 'gramophone', 'auto'].includes(look)) S.look = look;
+  if (['wave', 'pixels', 'cassette', 'gramophone', 'retro', 'auto'].includes(look)) S.look = look;
   if (tabs?.length === 4 && S.tabs.every((x) => tabs.includes(x))) S.tabs = tabs;
   // Системную «уменьшить движение» не слушаем: Данила просил анимации и там, где она включена. Выключатель в настройках.
   S.still = still ?? false;

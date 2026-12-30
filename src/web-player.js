@@ -9,6 +9,7 @@ import { fullTrack, findRecording, playlistEntry, setOrder, stepIndex } from './
 import { attachMotion } from './online-motion.js';
 import { appleReady, createAppleAudio } from './apple-player.js';
 import { loudness } from './gain.js';
+import { notePlayed } from './journal.js';
 import { artwork } from './catalog-tools.js';
 
 let openWidget = ()=>{};
@@ -176,6 +177,7 @@ function bindAudio(p,track,url) {
         S.onlineStats[track.id]={plays:(S.onlineStats[track.id]?.plays||0)+1,lastPlayed:Date.now()};
         saveKv('onlineStats');
       }
+      notePlayed(track);
       emit();
     }
   });

@@ -11,6 +11,7 @@ import { cleanTrack } from './playlist-model.js';
 import { PLAYLIST_LIMIT } from './playlist-input.js';
 import { validTrack } from './search-core.js';
 import { plural } from './text.js';
+import { learnYou, photoId, youParts } from './you.js';
 
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 export const DEVICE = IOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Телефон' : 'Компьютер';
@@ -185,7 +186,10 @@ async function tell(me, peerId) {
   });
   const { follow, muted, at = 0 } = S.news;
   const m = { name: DEVICE, tracks: fresh('t', library()), albums: fresh('a', S.albums), lists: fresh('p', S.playlists), online: fresh('o', S.onlineTracks), news: fresh('n', [{ id: 0, follow, muted, at }])[0] || null };
-  if (m.tracks.length || m.albums.length || m.lists.length || m.online.length || m.news || !peer.hello) {
+  // Дневник, воспоминания и награды: src/you.js
+  const you = youParts(), own = { journal: fresh('j', you.journal), memos: fresh('m', you.memos), me: fresh('w', you.me) };
+  if (own.journal.length || own.memos.length || own.me.length) m.you = own;
+  if (m.tracks.length || m.albums.length || m.lists.length || m.online.length || m.news || m.you || !peer.hello) {
     peer.hello = true;
     await me.act.meta.send(m, { target: peerId }).catch(() => { peer.sent.clear(); });
   }
@@ -232,6 +236,7 @@ async function learn(me, peerId, m) {
   if (online) { S.onlineTracks = online; db.put('kv', 'onlineTracks', online).catch(() => {}); changed(); }
   const news = mergeNews(S.news, m.news);
   if (news) { S.news = news; db.put('kv', 'news', news).catch(() => {}); }
+  if (m.you) for (const x of await learnYou(m.you, gone)) me.wants.set(`m:${x.id}`, { peerId, kind: 'm', m: x });
   emit();
   pull(me);
 }
@@ -270,12 +275,13 @@ async function pull(me) {
           got++;
         }
       } else {
-        const id = w.kind === 'c' ? w.t.id : w.a.id, own = w.kind === 'c' ? w.mine : id;
+        const id = w.kind === 'm' ? photoId(w.m.id) : w.kind === 'c' ? w.t.id : w.a.id, own = w.kind === 'c' ? w.mine : id;
         const cover = await ask(me, w.peerId, 'covers', id, count);
         if (cover) {
           await db.put('covers', own, cover);
           dropCover(own);
-          if (w.kind === 'a') { const a = S.albums.find((x) => x.id === own); if (a) saveAlbum({ ...a, cover: w.a.cover }, true); }
+          if (w.kind === 'm') emit();
+          else if (w.kind === 'a') { const a = S.albums.find((x) => x.id === own); if (a) saveAlbum({ ...a, cover: w.a.cover }, true); }
           else { await updateTrack(own, { cover: false }); updateTrack(own, { cover: true, color: w.t.color, coverAt: w.t.coverAt }); }
         }
       }
