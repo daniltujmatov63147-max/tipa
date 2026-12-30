@@ -43,6 +43,7 @@ export const S = {
   side: { pinned: false, width: 208 }, // разделы слева на компьютере: src/rail.jsx
   hue: 302, // цвет моего призрака у друзей: src/party.js
   letters: [], // отправленные и полученные кассеты: src/letter-page.jsx
+  away: null, // музыка на втором устройстве: src/handoff.js
   jam: null, taping: false, tapeSongs: null, // комната и кассета, которую сейчас собирают
   hintOff: false, // подсказку про компьютер закрыли
 };

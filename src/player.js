@@ -243,6 +243,19 @@ export function play(ids, { startId, title = 'Медиатека', shuffle = S.s
   start();
 }
 
+// Музыка переехала сюда с другого устройства: та же очередь, та же песня, та же секунда (src/handoff.js).
+export function adopt({ queue, qi, position, ctx, shuffle, repeat, dj, djMood, mood }) {
+  S.onlinePlayer?.close();
+  sessionSkips = {}; skipsInRow = 0;
+  Object.assign(S, { ctx, shuffle, repeat, dj, djMood: DJ_MOODS[djMood] ? djMood : '', mood: DJ_MOODS[mood] ? mood : '', queue: queue.map(entry), qi });
+  if (shuffle && !dj) for (const q of S.queue.slice(0, qi)) heard(q);
+  if (!S.queue[qi].online) { start(position); return; }
+  S.qi--;
+  advance();
+  const p = S.onlinePlayer;
+  if (p) p.resumeAt = position;
+}
+
 // Перестраивает всё, что ещё не сыграно; добавленное вручную остаётся первым.
 function replan(more) {
   const head = S.queue.slice(0, S.qi + 1);

@@ -304,7 +304,7 @@ async function resolve(p) {
   if (!navigator.onLine) return leaveOnline(p) || problem(p,'Нет сети. Открой скачанную запись в медиатеке.');
   if (direct && t.source==='youtube') {
     // Только штатный видимый плеер YouTube. URL виджета не передаётся в Audio.
-    p.youtube={position:0, autostart:!s.guide || s.guide.wants(), ended:()=>{
+    p.youtube={position:p.resumeAt || 0, autostart:!s.guide || s.guide.wants(), ended:()=>{
       if (!live(p) || document.hidden) return;
       if (local.sleepEnds(p)) { local.sleepNow();return; }
       if (s.guide) return s.guide.ended();
@@ -416,6 +416,15 @@ export function playShared(t,guide) {
   stopPreview();
   local.pauseForOnline();
   change({list:[t],title:'Слушаем вместе',order:[0],shuffle:false,repeat:'all',candidates:[t],guide},0,!!web()?.expanded);
+}
+// Онлайн-очередь, начатая на другом устройстве.
+export function adoptOnline({list,index,title,shuffle,repeat,position}) {
+  if (!web()) S.onlinePlayer?.close();
+  stopPreview();
+  local.pauseForOnline();
+  change({list,title,order:list.map((_,i)=>i),shuffle,repeat,candidates:list},index,!!web()?.expanded);
+  const p=web();
+  if (p) p.resumeAt=position;
 }
 // Safari разрешает звук элементу, который хоть раз запустили из нажатия.
 export function unlockSound() {

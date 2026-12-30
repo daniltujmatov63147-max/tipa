@@ -6,7 +6,8 @@ import { schnorr } from '@noble/secp256k1';
 
 export const RELAYS = ['nos.lol', 'relay.damus.io', 'relay.primal.net', 'relay.nostr.net', 'relay.snort.social', 'bucket.coracle.social', 'nostr.mom', 'nostr.sathoarder.com', 'relay.ditto.pub', 'nostr.hifish.org'].map((h) => `wss://${h}`);
 const LIVE = 6; // столько узлов держит комната
-const STORED = 30078, PASSING = 21777; // вид записи: хранить или только передать
+export const STORED = 30078;
+const PASSING = 21777; // вид записи: хранить или только передать
 export const PART = 36000; // узлы не берут записи больше 64 КБ
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -37,14 +38,14 @@ export async function unseal(key, text) {
   const all = fromB64(text);
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, key, all.subarray(12)));
 }
-async function event(sign, pub, kind, tags, content) {
-  const e = { kind, tags, content, pubkey: pub, created_at: Math.floor(Date.now() / 1000) };
+export async function event(sign, pub, kind, tags, content, at = Math.floor(Date.now() / 1000)) {
+  const e = { kind, tags, content, pubkey: pub, created_at: at };
   const id = await sha(enc.encode(JSON.stringify([0, pub, e.created_at, kind, tags, content])));
   return { ...e, id: hex(id), sig: hex(await schnorr.signAsync(id, sign)) };
 }
 
 // Один узел. Сам переподключается, пока не закрыли.
-function connect(url, { open, message, retry = true }) {
+export function connect(url, { open, message, retry = true }) {
   let ws, dead = false, wait = 1500, timer;
   const start = () => {
     if (dead) return;

@@ -57,6 +57,7 @@ import { Friends } from './friends.jsx';
 import { LetterPage, TapeMaker } from './letter-page.jsx';
 import { PartyPage, peopleWord } from './party-page.jsx';
 import { addSongs } from './party.js';
+import { hideAway, startHandoff, takeAway } from './handoff.js';
 import { readLink } from './letter.js';
 import { songOf } from './share-songs.js';
 import { nameFor, search, results, savedOnline, listen, resetSearch, hasSearch } from './discovery.js';
@@ -1110,6 +1111,8 @@ function Shell({ last }) {
       <div class="dock" inert={yt && p.expanded}>
         {wide && nav}
         {S.update && !S.playlistBusy && <button class="glass update" onClick={applyUpdate}><span>Вышла новая версия</span><b>Обновить</b></button>}
+        {S.away && <div class="glass away" role="status"><span><small>{S.away.on ? 'Играет на' : 'Остановилось на'} {S.away.name}</small><b>{S.away.title}</b></span>
+          <button class="btn" onClick={takeAway}>Продолжить</button><button class="icon" aria-label="Скрыть" onClick={hideAway}><I.Close size={18} /></button></div>}
         {S.jam && r.page?.type !== 'party' && <button class="glass update" onClick={() => openPage({ type: 'party' })}><span>{S.jam.unread ? `Новых сообщений: ${S.jam.unread}` : `Слушаем вместе, ${peopleWord(S.jam.people.length)}`}</span><b>Комната</b></button>}
         <Transfer />
         <OnlinePlayer onFiles={findFile} />
@@ -1162,7 +1165,7 @@ addEventListener('keydown', (e) => {
 render(<App />, document.getElementById('app'));
 load()
   .then(() => loadYou().catch(() => {}))
-  .then(() => { watchDevices(); followTabs(); takeLink(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
+  .then(() => { watchDevices(); followTabs(); takeLink(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); startHandoff(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {

@@ -31,6 +31,7 @@ export function LinkSettings({ onPair }) {
       {S.link ? <>
         <p class="plain" role="status">{status()}.</p>
         <p class="plain dim">Новые треки, плейлисты, лайки и альбомы появляются на обоих устройствах, когда приложение на них открыто. Удаление действует только там, где ты удалил.</p>
+        <p class="plain dim">Начни слушать на одном устройстве, открой Hollow на другом и нажми «Продолжить»: заиграет та же песня с той же секунды.</p>
         <div class="playbar"><button class="btn" onClick={onPair}>Подключить ещё одно</button>
           <button class="btn" onClick={() => { if (sure) unlink(); setSure(!sure); }}>{sure ? 'Точно отвязать?' : 'Отвязать'}</button></div>
       </> : <>
