@@ -1,4 +1,5 @@
 import { ACCEPT } from './audio-file.js';
+import { peek } from './peek.js';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { S, emit, library, toast } from './store.js';
 import { norm, time, mainArtist } from './text.js';
@@ -65,6 +66,8 @@ function FileButton({t, onFiles}) {
   </button>;
 }
 
+let songMenu=()=>{};
+export const onSongMenu=f=>{songMenu=f;};
 function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
   const full = savable(t);
   const native=playable(t);
@@ -90,7 +93,7 @@ function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
     : native ? 'Целиком' : t.source==='apple' ? 'Нужна подписка' : 'Поиск полной версии';
   return <li class={'catalog-row' + (active ? ' active' : '')}>
     <div class="row">
-      <div class="row-main catalog-main">
+      <div class="row-main catalog-main" {...peek(t)}>
         <button class="catalog-image" onClick={open} aria-label={'Слушать — ' + label(t)}><Badge t={t} /></button>
         <span class="row-text">
           <button class="result-name" title={t.title} onClick={open}>{t.title}</button>
@@ -109,6 +112,7 @@ function Track({ t, onFiles, onArtist, scope, rows, queueTitle }) {
       {full && t.licenseUrl && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) &&
         <a class="catalog-source" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">{t.license}</a>}
       <span class={'file-caption'+(native?' full-label':'')}>{caption}{full && !genreFile && ' · '+t.filename.split('.').pop().toUpperCase()}</span>
+      <button class="catalog-queue" aria-label={'В очередь — '+label(t)} onClick={()=>songMenu(t)}><I.Queue size={15}/>В очередь</button>
     </div>
   </li>;
 }

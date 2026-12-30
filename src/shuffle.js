@@ -117,10 +117,11 @@ export const DJ_MOODS = {
 const fits = (e, [lo, hi]) => (e === null ? 0.05 : Math.exp(-Math.max(0, lo - e, e - hi) / 0.05));
 
 // Сколько треков подходит под выбранное настроение. Очередь не длиннее этого, иначе в конец попадёт совсем другое.
-export function heldLimit(pool, hold, energy) {
+export function matching(pool, hold, energy) {
   const [lo, hi] = DJ_MOODS[hold].range(9, null);
-  return Math.max(5, Math.min(25, pool.filter((t) => { const e = energy(t); return e !== null && e >= lo - 0.1 && e <= hi + 0.1; }).length));
+  return pool.filter((t) => { const e = energy(t); return e !== null && e >= lo - 0.1 && e <= hi + 0.1; }).length;
 }
+export const heldLimit = (pool, hold, energy) => Math.max(5, Math.min(25, matching(pool, hold, energy)));
 
 /**
  * Составляет очередь: взвешенный случайный порядок блоками по настроению, один исполнитель не идёт подряд,

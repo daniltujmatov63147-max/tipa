@@ -17,6 +17,13 @@ export const S = {
   look: 'auto', // анимация музыки: gramophone, cassette, pixels, wave или auto (по году трека)
   tabs: ['listen', 'library', 'news', 'settings'], // порядок вкладок, диджей всегда посередине
   volume: 1,
+  fade: 0, // плавный переход, секунд; 0 выключен
+  level: true, // выравнивать громкость разных песен
+  mix: { pure: false, apart: false }, // настоящее случайное; один исполнитель не подряд
+  rounds: {}, // что уже звучало в каждом списке: src/player.js
+  sleep: null, // таймер сна
+  peek: null, // песня, которую слушают, пока держат палец
+  sound: { now: '', sets: {} }, // свои настройки для наушников, машины и колонок: src/devices.js
   news: { follow: [], muted: [], unseen: [] }, // на кого подписан и что ещё не видел
   feed: { stories: [], storiesAt: 0, artists: {}, own: {}, recs: [], asked: [] },
   feedBusy: false, feedError: false,
@@ -61,8 +68,8 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists, fade, level, mix, rounds, sound] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists', 'fade', 'level', 'mix', 'rounds', 'sound'].map((k) => db.get('kv', k)),
   ]);
   if (onlineStats && typeof onlineStats === 'object') S.onlineStats = onlineStats;
   if (sortOrders && typeof sortOrders === 'object') S.sortOrders = sortOrders;
@@ -79,6 +86,11 @@ export async function load() {
   if (gone) S.gone = gone;
   if (side?.width >= 170 && side.width <= 380) S.side = { pinned: !!side.pinned, width: side.width };
   S.hintOff = !!hintOff;
+  if (fade >= 0 && fade <= 12) S.fade = fade;
+  if (level === false) S.level = false;
+  if (mix) S.mix = { pure: !!mix.pure, apart: !!mix.apart };
+  if (rounds && typeof rounds === 'object') S.rounds = rounds;
+  if (sound?.sets) S.sound = sound;
   if (volume >= 0) S.volume = volume;
   if (['wave', 'pixels', 'cassette', 'gramophone', 'auto'].includes(look)) S.look = look;
   if (tabs?.length === 4 && S.tabs.every((x) => tabs.includes(x))) S.tabs = tabs;
@@ -87,10 +99,10 @@ export async function load() {
   if (news) S.news = { follow: news.follow, muted: news.muted, unseen: news.unseen || [], at: news.at || 0 };
   if (feed) S.feed = { ...S.feed, ...feed };
   if (session) {
-    const queue = session.queue.filter((q) => S.tracks.has(q.id));
+    const queue = session.queue.filter((q) => S.tracks.has(q.id) || q.online);
     const at = queue.findIndex((q) => q.key === session.queue[session.qi]?.key);
     Object.assign(S, { shuffle: session.shuffle, dj: !!session.dj, djMood: DJ_MOODS[session.djMood] ? session.djMood : '', mood: DJ_MOODS[session.mood] ? session.mood : '', repeat: session.repeat, ctx: session.ctx });
-    if (at >= 0) Object.assign(S, { queue, qi: at, position: session.position, duration: S.tracks.get(queue[at].id).duration });
+    if (at >= 0) Object.assign(S, { queue, qi: at, position: session.position, duration: S.tracks.get(queue[at].id)?.duration || 0 });
   }
   S.ready = true;
   emit();

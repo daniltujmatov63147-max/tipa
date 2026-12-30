@@ -1,8 +1,9 @@
+import { STEP_DB } from './sound.js';
+
 /*
  * Громкость внутри MP3. Safari на iPhone не даёт странице менять громкость, поэтому меняем её в самом файле:
  * у каждого кадра есть число «общее усиление», один шаг равен 1,5 дБ. Звук не пережимается, качество то же.
  */
-const STEP_DB = 20 * Math.log10(2) / 4;
 const BITRATE = {
   1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
   2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
@@ -19,7 +20,7 @@ function frameAt(b, i) {
   const kbps = BITRATE[v1 ? 1 : 2][b[i + 2] >> 4];
   if (!rate || !kbps) return null;
   const mono = b[i + 3] >> 6 === 3;
-  return { v1, mono, crc: !(b[i + 1] & 1), size: Math.floor(((v1 ? 144 : 72) * kbps * 1000) / rate) + ((b[i + 2] >> 1) & 1), side: v1 ? (mono ? 17 : 32) : mono ? 9 : 17 };
+  return { v1, mono, time: (v1 ? 1152 : 576) / rate, crc: !(b[i + 1] & 1), size: Math.floor(((v1 ? 144 : 72) * kbps * 1000) / rate) + ((b[i + 2] >> 1) & 1), side: v1 ? (mono ? 17 : 32) : mono ? 9 : 17 };
 }
 
 function checksum(b, i, side) {
@@ -30,19 +31,21 @@ function checksum(b, i, side) {
   b[i + 4] = c >> 8; b[i + 5] = c & 255;
 }
 
-// Возвращает новый файл или null, если это не похоже на обычный MP3.
-export function mp3Gain(buf, change) {
+// Возвращает новый файл или null, если это не похоже на обычный MP3. extra(секунда) добавляет шаги по ходу трека.
+export function mp3Gain(buf, base, extra) {
   const b = new Uint8Array(buf.slice(0));
-  let i = 0, frames = 0, lost = 0;
+  let i = 0, frames = 0, lost = 0, at = 0;
   if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) i = 10 + ((b[6] << 21) | (b[7] << 14) | (b[8] << 7) | b[9]) + (b[5] & 16 ? 10 : 0);
   const start = i;
   while (i + 4 < b.length) {
     const f = frameAt(b, i);
     if (!f || (i + f.size + 4 < b.length && !frameAt(b, i + f.size) && !(b[i + f.size] === 0x54 || b[i + f.size] === 0x41))) { i++; lost++; continue; }
-    const base = (i + 4 + (f.crc ? 2 : 0)) * 8, channels = f.mono ? 1 : 2;
-    let bit = base + (f.v1 ? 9 + (f.mono ? 5 : 3) + 4 * channels : 8 + channels);
+    const change = base + (extra ? extra(at) : 0);
+    at += f.time;
+    const side = (i + 4 + (f.crc ? 2 : 0)) * 8, channels = f.mono ? 1 : 2;
+    let bit = side + (f.v1 ? 9 + (f.mono ? 5 : 3) + 4 * channels : 8 + channels);
     for (let g = 0; g < (f.v1 ? 2 : 1) * channels; g++, bit += f.v1 ? 59 : 63) {
-      const at = bit + 21, o = at >> 3, s = at & 7;
+      const from = bit + 21, o = from >> 3, s = from & 7;
       if (o + 1 >= b.length) break;
       const old = (((b[o] << 8) | b[o + 1]) >> (8 - s)) & 255;
       if (!old) continue;

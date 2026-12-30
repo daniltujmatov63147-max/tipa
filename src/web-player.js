@@ -9,6 +9,7 @@ import { fullTrack, findRecording, playlistEntry, setOrder, stepIndex } from './
 import { attachMotion } from './online-motion.js';
 import { appleReady, createAppleAudio } from './apple-player.js';
 import { loudness } from './gain.js';
+import { albumEnd } from './queue.js';
 import { artwork } from './catalog-tools.js';
 
 let openWidget = ()=>{};
@@ -56,6 +57,7 @@ function problem(p, message) {
   if (!live(p) || p.problem) return;
   clearTimeout(p.timer);
   p.controller.abort();
+  if (!p.saved && (!navigator.onLine || p.session.guest) && leaveOnline(p)) return;
   p.hint='';
   p.problem=message;
   p.loading=p.playing=false;
@@ -70,6 +72,85 @@ function problem(p, message) {
     return;
   }
   p.expanded=true;
+  emit();
+}
+
+// Гость: онлайн-песня внутри обычной очереди. Доиграла или не открылась, и музыка с устройства идёт дальше.
+function guestDone(p) {
+  const back=p.session.guest;
+  if (!back || !live(p)) return false;
+  const open=p.expanded;
+  stop(p);
+  if (open) local.hooks.show(true);
+  back();
+  return true;
+}
+local.hooks.guest=(t,back)=>{
+  playOnline(t,[t],S.ctx?.title || 'Очередь',true);
+  const p=web();
+  if (!p) return back();
+  p.session.guest=back;
+  p.expanded=!!document.querySelector('.sheet.full');
+};
+export const canNext=p=>!!p.session.guest || stepIndex(p.session,1)>=0;
+
+const copyOf=t=>t.deviceId ? S.tracks.get(t.deviceId) : localCopy(indexLocal(library()),t);
+/* Интернет пропал. Есть эта песня файлом: продолжаем её с той же секунды. Нет: берём ближайшую из очереди, которая есть,
+   а если в очереди таких нет, играем музыку с устройства. */
+export function leaveOnline(p=web()) {
+  if (!p || !live(p) || p.blob || p.leaving) return false;
+  const s=p.session;
+  if (copyOf(p.requested)) {
+    const at=p.audio?.currentTime || p.youtube?.position || 0;
+    toast('Нет интернета. Продолжаю с устройства');
+    change(s,s.index,p.expanded,1);
+    const now=web();
+    now.saved=true;now.resumeAt=at;
+    return true;
+  }
+  if (s.guest) { toast('Нет интернета, играю дальше');return guestDone(p); }
+  const n=s.order.length;
+  for (let k=1;k<n;k++) {
+    const i=s.index+k;
+    if (i>=n && s.repeat!=='all') break;
+    if (copyOf(s.list[s.order[i%n]])) {
+      toast('Нет интернета. Включаю следующую песню, которая есть на устройстве');
+      change(s,i%n,p.expanded,1);
+      return true;
+    }
+  }
+  if (!S.tracks.size) return false;
+  const open=p.expanded;
+  p.leaving=true;
+  stop(p);
+  local.play([...S.tracks.keys()],{title:'Медиатека',shuffle:true});
+  if (open) local.hooks.show(true);
+  toast('Нет интернета. Играю музыку с устройства');
+  return true;
+}
+// Ждём, пока звук кончится на самом деле: в запасе бывает ещё полминуты, а связь за это время часто возвращается.
+let lostTimer;
+const stuck=p=>p.playing || p.loading;
+function watchLost() {
+  clearTimeout(lostTimer);
+  const p=web();
+  if (navigator.onLine || !p || p.blob || !stuck(p)) return;
+  const a=p.audio, dry=!a || a.readyState<3 || p.youtube;
+  if (dry && ++p.dry>2) { leaveOnline(p);return; }
+  if (!dry) p.dry=0;
+  lostTimer=setTimeout(watchLost,1000);
+}
+addEventListener('offline',()=>{ const p=web();if (p) p.dry=0;watchLost(); });
+
+/** Песню в очередь онлайн-плеера: next, now, end, album. */
+export function addOnline(t,how) {
+  const p=web(), s=p?.session;
+  if (!s) return;
+  const at=how==='end' ? s.order.length : how==='album' ? albumEnd(s.order.map(i=>({id:i})),s.index,i=>s.list[i],()=>false,false) : s.index+1;
+  s.list.push({...t,key:'added:'+Math.random().toString(36).slice(2)});
+  s.order.splice(at,0,s.list.length-1);
+  if (how==='now') return change(s,at,p.expanded);
+  toast({next:'Сыграет следующим',end:'Добавлено в конец очереди',album:'Сыграет после этого альбома'}[how]);
   emit();
 }
 
@@ -139,7 +220,11 @@ function bindAudio(p,track,url) {
     }
     problem(p,p.apple ? 'Полная версия недоступна. Проверь подключение Apple Music и подписку.' : 'Не удалось воспроизвести запись целиком. Проверь сеть или выбери другую версию.');
   });
-  const duration=()=>{ updateDuration(p);timeState(p);emit(); };
+  const duration=()=>{
+    updateDuration(p);
+    if (p.resumeAt) { try { a.currentTime=Math.min(p.resumeAt,(p.duration||p.resumeAt)-1); } catch {} p.resumeAt=0; }
+    timeState(p);emit();
+  };
   on('loadedmetadata',duration);
   on('durationchange',duration);
   on('playing',()=>{
@@ -159,7 +244,9 @@ function bindAudio(p,track,url) {
     emit();
   });
   on('seeked',()=>{last=a.currentTime;timeState(p);});
+  on('waiting',()=>{ if (!navigator.onLine) { p.dry=0;watchLost(); } });
   on('timeupdate',()=>{
+    if (S.sleep) { local.sleepTick();p.volume(); }
     const now=a.currentTime, dt=now-last;
     last=now;
     if (p.playing && !a.seeking && !a.muted && a.volume>0 && dt>0 && dt<=2) heard+=dt;
@@ -182,6 +269,8 @@ function bindAudio(p,track,url) {
   on('ended',()=>{
     if (track.download && listened(a,track)) p.heard=fingerprint(track);
     p.playing=p.loading=false;
+    if (local.sleepEnds(p)) { timeState(p);local.sleepNow();return; }
+    if (guestDone(p)) return;
     const i=stepIndex(p.session,1,true);
     if (i<0) { heard=last=0;counted=false;timeState(p);emit();return; }
     change(p.session,i,p.expanded,1);
@@ -196,7 +285,7 @@ async function resolve(p) {
   const {requested:t,controller:{signal},session:s}=p;
   const direct=playable(t);
   const copy=t.deviceId ? S.tracks.get(t.deviceId) :
-    (!direct || !navigator.onLine ? localCopy(indexLocal(library()),t) : null);
+    (!direct || p.saved || !navigator.onLine ? localCopy(indexLocal(library()),t) : null);
   if (copy) {
     const blob=await db.get('files',copy.id);
     if (!live(p) || p.problem) return;
@@ -206,11 +295,13 @@ async function resolve(p) {
       return;
     }
   }
-  if (!navigator.onLine) return problem(p,'Нет сети. Открой скачанную запись в медиатеке.');
+  if (!navigator.onLine) return leaveOnline(p) || problem(p,'Нет сети. Открой скачанную запись в медиатеке.');
   if (direct && t.source==='youtube') {
     // Только штатный видимый плеер YouTube. URL виджета не передаётся в Audio.
     p.youtube={position:0, autostart:true, ended:()=>{
       if (!live(p) || document.hidden) return;
+      if (local.sleepEnds(p)) { local.sleepNow();return; }
+      if (guestDone(p)) return;
       const i=stepIndex(s,1,true);
       if (i>=0) change(s,i,p.expanded,1);
     }};
@@ -277,18 +368,19 @@ function change(s,i,expanded,automatic=0) {
     },
     volume:()=>{
       if (!p.audio) return;
-      try {p.audio.volume=loudness(S.volume);if (!p.apple) p.audio.muted=S.volume<=0;} catch {}
+      try {p.audio.volume=loudness(S.volume)*local.sleepLevel(p);if (!p.apple) p.audio.muted=S.volume<=0;} catch {}
     },
     seek:sec=>{
       if (!live(p) || !p.audio || !Number.isFinite(sec)) return;
       try {p.audio.currentTime=Math.max(0,Math.min(sec,p.duration||sec));timeState(p);emit();}
       catch {toast('Перемотка пока недоступна');}
     },
-    prev:()=>{if (live(p)) {
+    more:()=>s.guest ? S.queue.length>S.qi+1 : s.index+1<s.order.length,
+    prev:force=>{if (live(p)) {
       const i=stepIndex(s,-1);
-      if (p.audio?.currentTime>4 || i<0) p.seek(0);else change(s,i,p.expanded);
+      if ((p.audio?.currentTime>4 && force!==true) || i<0) p.seek(0);else change(s,i,p.expanded);
     }},
-    next:()=>{if (live(p)) change(s,stepIndex(s,1),p.expanded);},
+    next:()=>{if (live(p) && !guestDone(p)) change(s,stepIndex(s,1),p.expanded);},
     jump:i=>{if (live(p)) change(s,i,p.expanded);},
     shuffle:()=>{setOrder(s,!s.shuffle);emit();},
     repeat:()=>{s.repeat=({off:'all',all:'one',one:'off'})[s.repeat];emit();},

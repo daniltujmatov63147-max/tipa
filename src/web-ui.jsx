@@ -1,7 +1,9 @@
 import { mountYouTube } from './youtube-player.js';
 import { useState, useLayoutEffect, useRef } from 'preact/hooks';
 import { S, emit } from './store.js';
-import { web, webName } from './web-player.js';
+import { web, webName, canNext } from './web-player.js';
+import { useGestures, heartAt } from './gestures.js';
+import { peek } from './peek.js';
 import { appleReady, configureApple, authorizeApple, disconnectApple } from './apple-player.js';
 import { validTrack, savable, LABELS } from './search-core.js';
 import { download, savedHere, toggleSave, listen } from './discovery.js';
@@ -67,7 +69,7 @@ export function WebQueue({p,hide}) {
     <p class="plain dim">{s.shuffle?'Случайный порядок':'По порядку'} · {s.index+1} из {s.order.length}</p>
     <ul class="rows"><Lazy items={s.order.map((key,i)=>({key,i,t:s.list[key]}))}
       render={({key,i,t})=><li class="row" key={key}>
-        <button class="row-main" aria-current={i===s.index?'true':undefined} onClick={()=>{if (i!==s.index) p.jump(i);hide();}}>
+        <button class="row-main" aria-current={i===s.index?'true':undefined} onClick={()=>{if (i!==s.index) p.jump(i);hide();}} {...peek(t)}>
           <span class="web-number">{i===s.index && p.playing?<I.Play size={16}/>:i+1}</span>
           <span class="row-text"><b>{t.title}</b><span>{t.artist || LABELS[t.source] || 'Поиск записи'}</span></span>
         </button>
@@ -149,7 +151,7 @@ export function YouTubeNow({p,expand,covered,find,PlayButton}) {
             <small>{p.problem?'Недоступно':p.loading?'Загрузка…':p.playing?t.artist:p.hint || t.artist}</small>
           </button>
           <PlayButton size={20} class="icon yt-toggle"/>
-          <button class="icon yt-next" aria-label="Следующий" disabled={stepIndex(s,1)<0} onClick={p.next}><I.Next size={21}/></button>
+          <button class="icon yt-next" aria-label="Следующий" disabled={!canNext(p)} onClick={p.next}><I.Next size={21}/></button>
         </div> : queue ? <div class="yt-tracklist" data-nodrag>
           <button class="link" onClick={()=>setQueue(false)}><I.Back size={17}/>К плееру</button>
           <div class="yt-tracks" data-scroll><WebQueue p={p} hide={()=>setQueue(false)}/></div>
@@ -164,7 +166,7 @@ export function YouTubeNow({p,expand,covered,find,PlayButton}) {
             <button class={'icon'+(s.shuffle?' lit':'')} aria-label="Перемешать" aria-pressed={s.shuffle} disabled={s.order.length<2} onClick={p.shuffle}><I.Shuffle/></button>
             <button class="icon" aria-label="Предыдущий" disabled={stepIndex(s,-1)<0} onClick={p.prev}><I.Prev size={30}/></button>
             <button class="icon yt-queue" aria-label="Очередь" onClick={()=>setQueue(true)}><I.Queue size={27}/></button>
-            <button class="icon" aria-label="Следующий" disabled={stepIndex(s,1)<0} onClick={p.next}><I.Next size={30}/></button>
+            <button class="icon" aria-label="Следующий" disabled={!canNext(p)} onClick={p.next}><I.Next size={30}/></button>
             <button class={'icon'+(s.repeat==='off'?'':' lit')} aria-label={s.repeat==='off'?'Повтор выключен':s.repeat==='one'?'Повторять трек':'Повторять всё'} onClick={p.repeat}>
               <I.Repeat/>{s.repeat==='one' && <sup>1</sup>}</button>
           </div>
@@ -179,8 +181,15 @@ export function YouTubeNow({p,expand,covered,find,PlayButton}) {
   </div>;
 }
 
-export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubber,Volume,showVolume}) {
+export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubber,Volume,showVolume,more:More}) {
   const t=p.track, s=p.session;
+  const live=useRef(p);live.current=p;
+  const {root,badge}=useGestures({
+    next:()=>live.current.next(), prev:()=>live.current.prev(true), up:queue, tap:()=>live.current.toggle(),
+    canNext:()=>canNext(live.current), canPrev:()=>stepIndex(live.current.session,-1)>=0,
+    like:(x,y)=>{const t=live.current.track;if (!validTrack(t)) return;heartAt(x,y,!S.onlineTracks.some(o=>o.id===t.id));toggleSave(t);},
+    seekBy:s=>live.current.seek((live.current.audio?.currentTime||0)+s),
+  },'.now-cover > .cover');
   const full=savable(t), stored=full && savedHere(t);
   const bookmarked=S.onlineTracks.some(x=>x.id===t.id);
   const canPreview=p.problem && p.requested.kind==='embed' && validTrack(p.requested);
@@ -189,7 +198,7 @@ export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubbe
     : p.loading?'Загружаю…':
     (t.id!==p.requested.id ? 'Найдено · ' : '') + webName(p) + ' · '+ (s.index+1)+' из '+s.order.length);
   const retry=()=>{const t=p.requested;p.close();find(t);};
-  return <div class="now web-now">
+  return <div class="now web-now" ref={root}>
     <Backdrop class="whole" online={t}/>
     <div class="now-top">
       <button class="icon" aria-label="Свернуть" onClick={collapse}><I.Down/></button>
@@ -209,7 +218,7 @@ export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubbe
       <button class={'icon'+(s.shuffle?' lit':'')} aria-label="Перемешать" aria-pressed={s.shuffle} disabled={s.order.length<2} onClick={p.shuffle}><I.Shuffle/></button>
       <button class="icon" aria-label="Предыдущий" onClick={p.prev}><I.Prev size={34}/></button>
       <PlayButton size={34} class="play-big"/>
-      <button class="icon" aria-label="Следующий" disabled={stepIndex(s,1)<0} onClick={p.next}><I.Next size={34}/></button>
+      <button class="icon" aria-label="Следующий" disabled={!canNext(p)} onClick={p.next}><I.Next size={34}/></button>
       <button class={'icon'+(s.repeat==='off'?'':' lit')} aria-label={s.repeat==='off'?'Повтор выключен':s.repeat==='one'?'Повторять трек':'Повторять всё'} onClick={p.repeat}>
         <I.Repeat/>{s.repeat==='one' && <sup>1</sup>}</button>
     </div>
@@ -226,6 +235,8 @@ export function WebNow({p,collapse,queue,find,settings,artist,PlayButton,Scrubbe
         <button class="btn quiet" onClick={()=>{collapse();settings();}}><I.Sliders size={18}/>Подключить</button>
         : t.artist && !p.problem && <button class="btn quiet" onClick={()=>{collapse();artist(t.artist);}}><I.Disc size={18}/>К артисту</button>}
       {(!p.problem || (!canPreview && s.order.length>1)) && <button class="btn quiet" onClick={queue}><I.Queue size={20}/>Очередь</button>}
+      {!p.problem && <More/>}
     </div>
+    <span class="seek-badge" ref={badge} aria-hidden="true"/>
   </div>;
 }

@@ -2,7 +2,7 @@
 import { norm } from './text.js';
 
 export const fileKey = (t) => `${t.size}|${norm(t.fileName)}`;
-const TEXT = ['title', 'artist', 'album', 'liked', 'feel', 'song', 'at'];
+const TEXT = ['title', 'artist', 'album', 'liked', 'feel', 'song', 'eq', 'at'];
 const COUNT = ['plays', 'skips', 'lastPlayed'];
 
 // Один и тот же файл мог быть загружен на оба устройства отдельно: тогда номера разные, а трек один.

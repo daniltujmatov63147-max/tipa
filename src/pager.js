@@ -64,7 +64,7 @@ export function usePager({ box, tabs, tab, enabled, onTab, drop, slot }) {
           if (run) { q.stop(); g.caught = true; } // едущие вкладки замирают под пальцем
         };
         const move = (e) => {
-          if (!g) return;
+          if (!g || S.peek) return;
           const p = e.touches[0], dx = p.clientX - g.x, dy = p.clientY - g.y;
           if (!g.on) {
             if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) { if (g.caught) settle(q.x > 0.5); g = null; return; }

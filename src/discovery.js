@@ -322,6 +322,6 @@ export async function download(p) {
   } finally { clearTimeout(timer); S.transfer = null; emit(); }
 }
 
-player.audio.addEventListener('playing', () => {
+player.onDeck('playing', () => {
   if (player.audio.src.startsWith('blob:')) closePlayer();
 });

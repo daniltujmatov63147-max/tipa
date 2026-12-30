@@ -8,19 +8,24 @@ import * as A from './actions.js';
 import { squareImage } from './import.js';
 import { NewsTab } from './news.jsx';
 import { refreshFeed } from './feed.js';
-import { BANDS, PRESETS, MAX_DB, MAX_SECONDS } from './eq.js';
 import { norm, time } from './text.js';
 import { followed } from './news.js';
 import { downloadable } from './search-core.js';
 import { genreProfileTracks, savedGenreTracks } from './genre-ui.jsx';
 import { fileTarget, artistId, artistGroups, countText, playsOf } from './catalog-tools.js';
 import { ArtistFace, ArtistCards, SortMenu, orderFor, ordered, JamendoAccess } from './catalog-ui.jsx';
-import { web, onWidget } from './web-player.js';
+import { web, onWidget, canNext } from './web-player.js';
+import { Sound } from './sound-ui.jsx';
+import { SleepSheet, sleepText } from './sleep.jsx';
+import { Car } from './car.jsx';
+import { peek } from './peek.js';
+import { PeekCard } from './peek-card.jsx';
+import { useGestures, heartAt } from './gestures.js';
+import { watchDevices } from './devices.js';
 import { YouTubeAccess } from './youtube-ui.jsx';
-import { onlineSongs, playSong } from './songs.js';
+import { onlineSongs, playSong, queueSong } from './songs.js';
 import { songId } from './playlist-model.js';
 import { WebCover, WebNow, WebQueue, YouTubeNow, AppleAccess } from './web-ui.jsx';
-import { stepIndex } from './online-plan.js';
 import { OnlineVisual } from './online-visual.jsx';
 import { mainArtist } from './text.js';
 import { useStore, Cover, TrackCover, Lazy, Sheet, Ghost, Wave } from './ui.jsx';
@@ -40,7 +45,7 @@ import { usePager } from './pager.js';
 import { createSpring, tracker } from './motion.js';
 import { hand } from './morph.js';
 import * as I from './icons.jsx';
-import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
+import { onSongMenu, SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
 import { TransferTab } from './transfer-ui.jsx';
 import { T, showSaved, reset, openLink, resumeSpotify, listenToHelper } from './transfer-state.js';
 import { nameFor, search, results, savedOnline, listen, resetSearch, hasSearch } from './discovery.js';
@@ -92,8 +97,10 @@ function Panel({ id, on, tab, children }) {
 const openPage = (page) => go({ tab: route().tab, page });
 const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
 
-let ui = { now: false, words: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null, song: null, mood: false };
+let ui = { now: false, words: false, queue: false, sleep: false, car: false, eq: false, menu: null, pick: null, edit: null, name: null, song: null, mood: false };
 const show = (patch) => { ui = { ...ui, ...patch }; emit(); };
+player.hooks.show = (value) => show({ now: value });
+onSongMenu((t) => show({ song: t }));
 const expand = value => {
   const p=web();
   if (p) {p.expanded=value;emit();}
@@ -121,7 +128,7 @@ function Row({ t, onPlay, menu, note }) {
   const on = current()?.id === t.id;
   return (
     <li class={`row ${on ? 'on' : ''}`}>
-      <button class="row-main" onClick={onPlay}>
+      <button class="row-main" onClick={onPlay} {...peek(t)}>
         <TrackCover t={t} />
         <span class="row-text">
           <b>{t.title}</b>
@@ -165,10 +172,10 @@ function PlayBar({ tracks, title }) {
 /* ---------- Слушать ---------- */
 
 // Прозрачная кнопка поверх дьяволёнка: пауза и пуск. Если ничего не выбрано, включает всю музыку.
-function Poke() {
+function Poke({ later }) {
   const p = web(), playing = p ? p.playing : S.playing;
   const tap = () => { if (p) p.toggle(); else if (current()) player.toggle(); else player.play(library().map((t) => t.id), { title: 'Вся музыка', shuffle: true }); };
-  return <button class={`poke at-${S.still ? 'wave' : lookOf(current())}`} aria-label={playing ? 'Дьяволёнок: пауза' : 'Дьяволёнок: играть'} onClick={tap} />;
+  return <button class={`poke at-${S.still ? 'wave' : lookOf(current())}`} aria-label={playing ? 'Дьяволёнок: пауза' : 'Дьяволёнок: играть'} onClick={(e) => { if (!later || !e.detail) tap(); }} />;
 }
 
 function Listen() {
@@ -336,7 +343,7 @@ function SongList({ list, title, order }) {
         const p = web(), on = p?.requested.key === t.id;
         return (
           <li key={t.id} class={`row ${on ? 'on' : ''}`}>
-            <button class="row-main" onClick={play}>
+            <button class="row-main" onClick={play} {...peek(t)}>
               <Cover />
               <span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span>
                 <small class="library-note">{['Онлайн', t.duration > 0 && time(t.duration)].filter(Boolean).join(' · ')}</small></span>
@@ -348,6 +355,12 @@ function SongList({ list, title, order }) {
       }} />
     </ul>
   );
+}
+
+// Пять действий с очередью, одинаковые для файлов и онлайн-песен.
+const QUEUE_ACTS = [['now', 'Включить сейчас', I.Play], ['next', 'Включить следующей', I.Next], ['album', 'После текущего альбома', I.Disc], ['end', 'В конец очереди', I.Queue], ['replace', 'Заменить очередь', I.Repeat]];
+function QueueActs({ t, close }) {
+  return <div class="queue-acts">{QUEUE_ACTS.map(([how, label, Icon]) => <button key={how} onClick={() => { close(); queueSong(t, how); }}><Icon size={20} />{label}</button>)}</div>;
 }
 
 function SongMenu({ t }) {
@@ -366,7 +379,7 @@ function SongMenu({ t }) {
     <>
       <div class="menu-head"><Cover /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
       <div class="menu">
-        <button onClick={act(() => playSong(t, [t], t.title))}>Слушать онлайн</button>
+        <QueueActs t={t} close={() => show({ song: null })} />
         <label>Загрузить свой файл<input type="file" accept={ACCEPT} class="hidden-input" onChange={own} /></label>
         <button onClick={act(() => findFile(t))}>Искать файл, который разрешено скачать</button>
         {t.artist && <button onClick={act(() => openArtist(t.artist))}>Карточка артиста</button>}
@@ -512,8 +525,8 @@ function Settings() {
       <div class="card"><label class="switch-row"><span>Убрать анимации</span>
         <input type="checkbox" role="switch" checked={S.still} onChange={(e) => A.setStill(e.currentTarget.checked)} aria-label="Убрать анимации" /></label></div>
       <p class="plain dim">Пропадут волна, прыгающее свечение и плавные переходы. {PHONE ? 'Телефон' : 'Компьютер'} будет меньше греться.</p>
-      <h2>Эквалайзер</h2>
-      <Equalizer />
+      <h2>Звук</h2>
+      <Sound />
       <h2>{PHONE ? 'Музыка на телефоне' : 'Музыка на компьютере'}</h2>
       <p class="plain">{tracksWord(S.tracks.size)}, {gb(used)}.{space?.quota ? ` Доступно ещё примерно ${gb(Math.max(0, space.quota - space.usage))}.` : ''}</p>
       <p class="plain dim">{PHONE ? 'Файлы лежат только в этом приложении. Если удалить его иконку, музыка сотрётся, поэтому оригиналы держи на компьютере.' : 'Файлы лежат внутри этого браузера. Если очистить его данные для этого сайта, музыка сотрётся.'}</p>
@@ -522,44 +535,6 @@ function Settings() {
       <AppleAccess />
       <JamendoAccess />
     </>
-  );
-}
-
-const hz = (f) => (f >= 1000 ? `${String(f / 1000).replace('.', ',')}к` : f);
-function Equalizer() {
-  const { on, gains } = S.eq;
-  const preset = Object.entries(PRESETS).find(([, g]) => g.join() === gains.join())?.[0];
-  const long = current()?.duration > MAX_SECONDS;
-  return (
-    <div class={`eq ${on ? '' : 'off'}`}>
-      <label class="switch-row"><span>{on ? 'Включён' : 'Выключен'}{S.eqBusy && <i>, применяю к треку</i>}</span>
-        <input type="checkbox" role="switch" checked={on} onChange={(e) => A.setEq({ on: e.currentTarget.checked })} aria-label="Эквалайзер" /></label>
-      <div class="eq-bands">{BANDS.map((f, i) => <Band key={f} f={f} value={gains[i]} onChange={(v) => A.setEq({ on: true, gains: gains.with(i, v) })} />)}</div>
-      <div class="chips presets">{Object.keys(PRESETS).map((p) => (
-        <button key={p} aria-pressed={on && p === preset} onClick={() => A.setEq({ on: true, gains: PRESETS[p] })}>{p}</button>))}</div>
-      {on && long && <p class="plain dim">Этот трек длиннее 15 минут, он играет без эквалайзера.</p>}
-    </div>
-  );
-}
-
-function Band({ f, value, onChange }) {
-  const ref = useRef();
-  const g = useRef(null);
-  const set = (v) => { v = Math.max(-MAX_DB, Math.min(MAX_DB, Math.round(v))); if (Math.abs(v) < 1) v = 0; if (v !== value) onChange(v); };
-  const key = (e) => {
-    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-    if (d) { e.preventDefault(); set(value + d); }
-  };
-  return (
-    <div class="band" ref={ref} role="slider" tabIndex={0} aria-label={`${f} Гц`} aria-orientation="vertical"
-      aria-valuemin={-MAX_DB} aria-valuemax={MAX_DB} aria-valuenow={value} aria-valuetext={`${value} дБ`} onKeyDown={key}
-      onPointerDown={(e) => { ref.current.setPointerCapture(e.pointerId); g.current = { y: e.clientY, v: value }; }}
-      onPointerMove={(e) => { if (g.current) set(g.current.v + ((g.current.y - e.clientY) / (ref.current.querySelector('.track').offsetHeight)) * 2 * MAX_DB); }}
-      onPointerUp={() => { g.current = null; }} onPointerCancel={() => { g.current = null; }}>
-      <span class="db">{value > 0 ? `+${value}` : value}</span>
-      <span class="track"><i style={{ height: `${((value + MAX_DB) / (2 * MAX_DB)) * 84 + 16}%` }} /></span>
-      <span>{hz(f)}</span>
-    </div>
   );
 }
 
@@ -612,7 +587,7 @@ function Mini() {
       <div class="mini-acts">
         {!PHONE && !p?.youtube && <Volume />}
         <PlayButton size={24} />
-        <button class="icon" aria-label="Следующий" disabled={p && stepIndex(p.session,1)<0} onClick={p ? p.next : player.next}><I.Next size={22} /></button>
+        <button class="icon" aria-label="Следующий" disabled={p && !canNext(p)} onClick={p ? p.next : player.next}><I.Next size={22} /></button>
       </div>
       <span class="mini-line"><i style={{ transform: `scaleX(${duration ? Math.min(at / duration,1) : 0})` }} /></span>
     </div>
@@ -740,18 +715,33 @@ function Scrubber() {
   );
 }
 
-function Now() {
+// Общие для обоих плееров кнопки внизу.
+function MoreButtons() {
+  return <>
+    <button class={`btn quiet ${S.sleep ? 'lit' : ''}`} onClick={() => show({ sleep: true })}><I.Moon size={20} /><span>{S.sleep ? sleepText() : 'Таймер'}</span></button>
+    <button class="btn quiet" onClick={() => show({ car: true })}><I.Car size={20} /><span>Машина</span></button>
+  </>;
+}
+
+const Now = () => (current() ? <NowView /> : null);
+function NowView() {
   const t = current();
-  if (!t) return null;
+  const playing = S.queue[S.qi]?.key;
+  const { root, badge } = useGestures({
+    next: player.next, prev: () => player.prev(true), up: () => show({ queue: true }), tap: player.toggle,
+    canNext: player.hasNext, canPrev: () => S.qi > 0,
+    like: (x, y) => { const now = current(); if (now) { heartAt(x, y, !now.liked); A.like(now); } },
+    seekBy: (s) => player.seek(S.position + s),
+  }, '.now-cover > .cover, .lyrics-wrap');
   return (
-    <div class="now">
+    <div class="now" ref={root} data-key={playing}>
       <Backdrop class="whole" />
       <div class="now-top"><button class="icon" aria-label="Свернуть" onClick={() => show({ now: false })}><I.Down /></button>
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
       {ui.words ? <Lyrics onEdit={() => show({ edit: t.id })} />
-        : <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /><Poke /></span>}</div>}
-      <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette'].includes(lookOf(current())) && <Poke />}</div>
+        : <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /><Poke later /></span>}</div>}
+      <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette'].includes(lookOf(current())) && <Poke later />}</div>
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
       {S.shuffle || S.dj ? <button class="why dj-line" aria-label={`Настроение: ${player.djLine() || 'выбирает диджей'}. Выбрать`} data-nodrag onClick={() => show({ mood: true })}><span>{player.djLine() || 'Диджей выбирает'}</span><i>Выбрать<I.Down size={16} /></i></button>
@@ -766,27 +756,29 @@ function Now() {
       </div>
       {!(PHONE && ui.words) && <Volume />}
       <div class="now-foot">
-        <button class={`btn quiet ${S.eq.on ? 'lit' : ''}`} onClick={() => show({ eq: true })}><I.Sliders size={20} />Эквалайзер</button>
+        <button class={`btn quiet ${t.eq || S.eq.on ? 'lit' : ''}`} aria-label="Звук и эквалайзер" onClick={() => show({ eq: true })}><I.Sliders size={20} />Звук</button>
         <button class={`btn quiet ${ui.words ? 'lit' : ''}`} aria-pressed={ui.words} onClick={() => show({ words: !ui.words })}><I.Words size={20} />Текст</button>
         <button class="btn quiet" onClick={() => show({ queue: true })}><I.Queue size={20} />Очередь</button>
+        <MoreButtons />
       </div>
+      <span class="seek-badge" ref={badge} aria-hidden="true" />
     </div>
   );
 }
 
 const TURN = { up: 'Дальше качовое', mid: 'Дальше спокойное', low: 'Дальше грустное' };
 function QueueView() {
-  const rest = S.queue.slice(S.qi + 1).filter((q) => S.tracks.has(q.id));
+  const rest = S.queue.slice(S.qi + 1).filter((q) => S.tracks.has(q.id) || q.online);
   return (
     <>
       <h2>Дальше</h2>
-      <p class="plain dim">{S.dj && S.djMood ? 'Диджей держит настроение, которое ты выбрал.' : !S.dj && S.shuffle && S.mood ? 'Умный шаффл держит настроение, которое ты выбрал.' : S.dj ? 'Диджей сам меняет настроение. Пропусти два трека подряд, и он сменит его раньше.' : S.shuffle ? 'Умный шаффл ставит примерно по пять треков одного настроения и учитывает, что ты любишь и пропускаешь.' : 'Треки идут по порядку.'}</p>
+      <p class="plain dim">{S.dj && S.djMood ? 'Диджей держит настроение, которое ты выбрал.' : !S.dj && S.shuffle && S.mix.pure ? 'Порядок полностью случайный. Пока не прозвучат все песни списка, ни одна не повторится.' : !S.dj && S.shuffle && S.mood ? 'Умный шаффл держит настроение, которое ты выбрал.' : S.dj ? 'Диджей сам меняет настроение. Пропусти два трека подряд, и он сменит его раньше.' : S.shuffle ? 'Умный шаффл ставит примерно по пять треков одного настроения и учитывает, что ты любишь и пропускаешь. Пока не прозвучат все, ни одна не повторится.' : 'Треки идут по порядку.'}</p>
       {!rest.length && <p class="none">После этого трека музыка остановится. Включи шаффл, и она продолжится.</p>}
       <ul class="rows"><Lazy items={rest} render={(q) => {
-        const t = S.tracks.get(q.id);
+        const t = S.tracks.get(q.id) || q.online;
         return (
-          <li class="row" key={q.key}><button class="row-main" onClick={() => player.jumpTo(q.key)}>
-            <TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span>{(q.say || q.turn) && <span class="tag mood">{q.say || TURN[q.turn]}</span>}{q.reason && <span class={`tag ${q.added ? 'sug' : ''}`}>{q.reason}</span>}</span></button>
+          <li class="row" key={q.key}><button class="row-main" onClick={() => player.jumpTo(q.key)} {...peek(t)}>
+            {q.online ? <Cover /> : <TrackCover t={t} />}<span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span>{(q.say || q.turn) && <span class="tag mood">{q.say || TURN[q.turn]}</span>}{q.reason && <span class={`tag ${q.added ? 'sug' : ''}`}>{q.reason}</span>}</span></button>
             <button class="icon" aria-label={`Убрать из очереди: ${t.title}`} onClick={() => player.removeFromQueue(q.key)}><I.Close size={18} /></button></li>);
       }} /></ul>
     </>
@@ -794,14 +786,16 @@ function QueueView() {
 }
 
 function MoodPick() {
-  const now = S.dj ? S.djMood : S.mood, unknown = library().filter((t) => energyOf(t) === null).length;
-  const pick = (m) => () => { show({ mood: false }); if (m !== now) player.setMood(m); };
-  const list = [['', S.dj ? { say: 'Диджей решает сам', about: 'Меняет настроение каждые 3–7 треков' } : { say: 'Любое настроение', about: 'Чередует примерно по пять треков' }], ...Object.entries(DJ_MOODS)];
+  const pure = !S.dj && S.mix.pure, now = pure ? 'pure' : S.dj ? S.djMood : S.mood, unknown = library().filter((t) => energyOf(t) === null).length;
+  const pick = (m) => () => { show({ mood: false }); if (m === now) return; if (m === 'pure') player.setMix({ pure: true }); else player.setMood(m); };
+  const list = [['', S.dj ? { say: 'Диджей решает сам', about: 'Меняет настроение каждые 3–7 треков' } : { say: 'Любое настроение', about: 'Чередует примерно по пять треков' }], ...Object.entries(DJ_MOODS), ...(S.dj ? [] : [['pure', { say: 'Настоящее случайное', about: 'Без подбора. Песни не повторяются, пока не сыграют все' }]])];
   return (
     <>
       <h2>{S.dj ? 'Настроение диджея' : 'Настроение шаффла'}</h2>
       <div class="menu moods">{list.map(([k, m]) => (
         <button key={k} aria-pressed={now === k} onClick={pick(k)}><span><b>{m.say}</b><small>{m.about}</small></span>{now === k && <I.Check />}</button>))}</div>
+      <div class="card"><label class="switch-row"><span>Один исполнитель не идёт подряд</span>
+        <input type="checkbox" role="switch" checked={S.mix.apart} onChange={(e) => player.setMix({ apart: e.currentTarget.checked })} aria-label="Один исполнитель не идёт подряд" /></label></div>
       {S.listening ? <p class="fine dim">Ещё узнаю настроение треков: {S.listening.done} из {S.listening.total}. Чем больше узнаю, тем точнее подбор.</p>
         : unknown > 0 && <p class="fine dim">Не удалось узнать настроение у {unknown} из {S.tracks.size}. Его можно поставить самому: нажми «⋯» у трека.</p>}
     </>
@@ -844,14 +838,13 @@ function TrackMenu({ m }) {
     <>
       <div class="menu-head"><TrackCover t={t} /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
       <div class="menu">
+        <QueueActs t={t} close={close} />
         {t.artist && <button onClick={act(()=>openArtist(t.artist))}>Карточка артиста</button>}
         {t.onlineId && t.sourcePage && /^https:\/\/(?:commons\.wikimedia\.org\/wiki\/File:|archive\.org\/details\/|www\.loc\.gov\/item\/|github\.com\/0lhi\/FreePD\/blob\/|openverse\.org\/audio\/|www\.jamendo\.com\/track\/|ccmixter\.org\/files\/|incompetech\.com\/music\/royalty-free\/|musiclibrary\.allmyfriendsaresynths\.com\/|www\.zenapolae\.com\/zen[0-9]+$|www\.soundhelix\.com\/audio-examples$|blocsonic\.com\/releases\/track\/|enoughrecords\.scene\.org\/|audius\.co\/|dustedwax\.org\/dwk\d+\.html$|creativecommons\.org\/extras\/wired\/|www\.thefatrat\.com\/release\/|www\.quoteunquoterecords\.com\/qur\d{3}\.htm$|promodj\.com\/(?:djgroove|djsmash)\/tracks\/\d+\/)/.test(t.sourcePage) &&
           <a class="source-credit" href={t.sourcePage} target="_blank" rel="noopener noreferrer">{t.sourceArtist || 'Источник записи'} · {t.license}<I.External size={16} /></a>}
         {t.onlineId && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) &&
           <a class="source-credit" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">Лицензия {t.license}<I.External size={16} /></a>}
         <button onClick={act(()=>exportCopy(t))}>Сохранить копию в файлы</button>
-        <button onClick={act(() => player.enqueue(t.id, true))}>Играть следующим</button>
-        <button onClick={act(() => player.enqueue(t.id))}>Добавить в очередь</button>
         <button onClick={act(() => A.like(t))}>{t.liked ? 'Убрать из любимых' : 'В любимое'}</button>
         <button onClick={act(() => show({ pick: t.id }))}>Добавить в альбом</button>
         {album && <><button onClick={() => move(-1)}>Поднять выше</button><button onClick={() => move(1)}>Опустить ниже</button>
@@ -1031,7 +1024,7 @@ function Shell({ last }) {
   };
   const p = web();
   const yt=!!p?.youtube;
-  const ytCovered=yt && !!(ui.menu || ui.song || ui.albumMenu || ui.pair || ui.fill || ui.pick || ui.edit || ui.name || ui.queue || ui.eq || ui.mood);
+  const ytCovered=yt && !!(ui.menu || ui.song || ui.albumMenu || ui.pair || ui.fill || ui.pick || ui.edit || ui.name || ui.queue || ui.eq || ui.mood || ui.sleep || ui.car);
   const find=(t,files)=>files ? findFile(t) : findMusic(nameFor(t));
   const nav = <Nav tab={r.tab} onTab={onTab} api={drop} wide={wide} />;
   // Соседняя вкладка нарисована, только пока она видна на экране.
@@ -1058,13 +1051,16 @@ function Shell({ last }) {
       {!yt && <Sheet open={p ? p.expanded : ui.now && !!current()} onClose={()=>expand(false)} title="Сейчас играет" full>
         {p ? <WebNow p={p} collapse={()=>expand(false)} queue={()=>show({queue:true})}
           find={find}
-          settings={openMusicSettings} artist={openArtist} PlayButton={PlayButton} Scrubber={Scrubber} Volume={Volume} showVolume={!PHONE || player.LIVE_VOLUME} /> : <Now/>}
+          more={MoreButtons} settings={openMusicSettings} artist={openArtist} PlayButton={PlayButton} Scrubber={Scrubber} Volume={Volume} showVolume={!PHONE || player.LIVE_VOLUME} /> : <Now/>}
       </Sheet>}
       <Sheet open={ui.queue} onClose={() => show({ queue: false })} title="Очередь"><div class="sheet-body" data-scroll>
         {p ? <WebQueue p={p} hide={()=>show({queue:false})}/> : <QueueView/>}
       </div></Sheet>
       <Sheet open={ui.mood} onClose={() => show({ mood: false })} title={S.dj ? 'Настроение диджея' : 'Настроение шаффла'}><div class="sheet-body" data-scroll><MoodPick /></div></Sheet>
-      <Sheet open={ui.eq} onClose={() => show({ eq: false })} title="Эквалайзер"><div class="sheet-body" data-scroll><h2>Эквалайзер</h2><Equalizer /></div></Sheet>
+      <Sheet open={ui.eq} onClose={() => show({ eq: false })} title="Звук"><div class="sheet-body" data-scroll><h2>Звук</h2><Sound /></div></Sheet>
+      <Sheet open={ui.sleep} onClose={close('sleep')} title="Таймер сна"><div class="sheet-body" data-scroll><SleepSheet onClose={close('sleep')} /></div></Sheet>
+      {ui.car && <Car onClose={close('car')} />}
+      <PeekCard />
       <Sheet open={!!ui.fill} onClose={close('fill')} title="Добавить треки" bare><div class="sheet-body" data-scroll><Fill id={last.fill} /></div></Sheet>
       <Sheet open={!!ui.menu} onClose={close('menu')} title="Действия с треком"><div class="sheet-body" data-scroll><TrackMenu m={last.menu} /></div></Sheet>
       <Sheet open={!!ui.song} onClose={close('song')} title="Действия с песней"><div class="sheet-body" data-scroll><SongMenu t={last.song} /></div></Sheet>
@@ -1092,7 +1088,7 @@ addEventListener('keydown', (e) => {
 
 render(<App />, document.getElementById('app'));
 load()
-  .then(() => { followTabs(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
+  .then(() => { watchDevices(); followTabs(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {

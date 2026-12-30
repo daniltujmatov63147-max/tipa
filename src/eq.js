@@ -1,3 +1,5 @@
+import { shapeAt } from './sound.js';
+
 export const BANDS = [60, 150, 400, 1000, 2400, 6000, 14000];
 export const PRESETS = {
   'Ровно': [0, 0, 0, 0, 0, 0, 0],
@@ -61,7 +63,7 @@ export async function encodeWav(channels, rate) {
  * останавливает при блокировке экрана, а обычный <audio> с готовым файлом играет дальше.
  * needed() отвечает, нужен ли ещё результат: пока двигают ползунок, старые обработки бросаем на полпути.
  */
-export async function renderEq(blob, gains, needed = () => true, volume = 1) {
+export async function renderEq(blob, gains, needed = () => true, volume = 1, shape = null) {
   const decoder = new OfflineAudioContext(2, 1, RATE);
   const source = await decoder.decodeAudioData(await blob.arrayBuffer());
   if (!needed()) return blob;
@@ -80,6 +82,10 @@ export async function renderEq(blob, gains, needed = () => true, volume = 1) {
   });
   const loud = ctx.createGain();
   loud.gain.value = volume;
+  if (shape) {
+    loud.gain.setValueAtTime(volume * shapeAt(shape, 0), 0);
+    for (const [from, to] of Object.values(shape)) for (let t = Math.max(0, from); t <= to + 0.1; t += 0.1) loud.gain.linearRampToValueAtTime(volume * shapeAt(shape, t), t + 0.001);
+  }
   tail.connect(loud).connect(ctx.destination);
   node.start();
   const out = await ctx.startRendering();

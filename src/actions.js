@@ -3,6 +3,7 @@ import { S, emit, toast, library, saveAlbum, saveKv, dropCover, updateTrack, cha
 import { importFiles } from './import.js';
 import { refreshFeed } from './feed.js';
 import * as player from './player.js';
+import { keepSound } from './devices.js';
 import { forgetLyrics } from './lyrics.js';
 import { learnMoods } from './mood.js';
 import { fileKey } from './sync.js';
@@ -118,7 +119,7 @@ export function setVolume(volume, done) {
   S.onlinePlayer?.volume?.();
   if (player.LIVE_VOLUME) player.applyVolume();
   clearTimeout(volumeTimer);
-  volumeTimer = setTimeout(() => { saveKv('volume'); if (!player.LIVE_VOLUME) player.applyVolume(); }, done ? 0 : 250);
+  volumeTimer = setTimeout(() => { saveKv('volume'); keepSound(); if (!player.LIVE_VOLUME) player.applyVolume(); }, done ? 0 : 250);
   emit();
 }
 
@@ -127,7 +128,27 @@ export function setEq(patch) {
   S.eq = { ...S.eq, ...patch };
   emit();
   clearTimeout(eqTimer);
-  eqTimer = setTimeout(() => { saveKv('eq'); player.eqChanged(); }, 350);
+  eqTimer = setTimeout(() => { saveKv('eq'); keepSound(); player.eqChanged(); }, 350);
+}
+// Звучание одной песни. null возвращает общее.
+export function setTrackEq(t, gains) {
+  updateTrack(t.id, { eq: gains, at: Date.now() });
+  clearTimeout(eqTimer);
+  eqTimer = setTimeout(player.eqChanged, 350);
+}
+let fadeTimer;
+export function setFade(sec) {
+  S.fade = Math.max(0, Math.min(12, Math.round(sec)));
+  emit();
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => { saveKv('fade'); keepSound(); player.soundChanged(); }, 400);
+}
+export function setLevel(on) {
+  S.level = on;
+  saveKv('level');
+  keepSound();
+  player.soundChanged();
+  emit();
 }
 
 export function follow(name) {
