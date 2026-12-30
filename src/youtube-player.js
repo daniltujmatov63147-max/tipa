@@ -112,6 +112,8 @@ export function mountYouTube(p,host) {
     if (p.playing) pause();
     else if (!document.hidden && visible) { try { api.playVideo(); } catch { manual(); } }
   };
+  yt.time=()=>{ try {return ready && api.getCurrentTime?.() || 0;} catch {return 0;} };
+  yt.seek=sec=>{ try {if (ready) api.seekTo(sec,true);} catch {} };
   const unmount=()=>{
     if (!alive) return;
     alive=false;

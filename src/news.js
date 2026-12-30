@@ -78,7 +78,12 @@ export async function lookUp(name) {
 export const similar = async (id) => ((await deezer(`artist/${Number(id)}/related?limit=20`)).data || []).map(face);
 
 // Отрывок в 30 секунд, который Deezer отдаёт без подписки. Ссылка живёт недолго, поэтому берём её в момент нажатия.
-export async function previewOf({ album, artist }) {
+export async function previewOf({ album, artist, song }) {
+  if (song) {
+    const { data = [] } = await deezer(`search?limit=10&q=${encodeURIComponent(`${mainArtist(song.artist)} ${song.title}`)}`);
+    const t = data.find((x) => https(x.preview) && norm(x.artist?.name) === norm(mainArtist(song.artist)) && (norm(x.title).startsWith(norm(song.title)) || norm(song.title).startsWith(norm(x.title_short || x.title))));
+    return t ? { url: t.preview, title: String(t.title) } : null;
+  }
   for (const path of [album && `album/${Number(album)}/tracks?limit=20`, artist && `artist/${Number(artist)}/top?limit=10`].filter(Boolean)) {
     const t = ((await deezer(path)).data || []).find((x) => https(x.preview));
     if (t) return { url: t.preview, title: String(t.title) };
