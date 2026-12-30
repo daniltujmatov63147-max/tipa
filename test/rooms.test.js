@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ART } from '../src/room-art.js';
 import { ROOMS, isOpen, roomNow } from '../src/room-list.js';
-import { fit, flowOf, W, H } from '../src/room-kit.js';
+import { advance, fit, flowOf, quiet, W, H } from '../src/room-kit.js';
 import { DOCK, LONG, START, pose } from '../src/shelf-motion.js';
 import { S } from '../src/store.js';
 import { albums, kindFor, onShelf } from '../src/shelf.js';
@@ -46,4 +46,20 @@ test('на полке стоят только альбомы, в которых 
   assert.deepEqual(albums().map((x) => x.id), ['mine:m', 'album:лето', 'album:зима']);
   assert.deepEqual(onShelf().map((x) => [x.id, x.kind, x.tracks.map((q) => q.id)]), [['album:лето', 'vinyl', ['a', 'b']]]);
   assert.deepEqual([1965, 1988, 2004, 2020, Infinity].map(kindFor), ['vinyl', 'cassette', 'cd', 'usb', 'cd']);
+});
+
+test('снег падает только вниз, как бы ни прыгала громкость', () => {
+  globalThis.Path2D ||= class { rect() {} };
+  const s = quiet({ clock: 500, fall: 500 });
+  const flakes = () => { const out = []; ART.home.behind({ clip: (_, f) => f(), stamp() {}, dot: (x, y) => out.push(y) }, s); return out; };
+  let was = flakes();
+  assert.ok(was.length > 50);
+  for (let i = 0; i < 240; i++) {
+    s.bass = i % 12 < 6 ? 1 : 0;
+    advance(s, 1 / 60);
+    const now = flakes();
+    // Большой скачок вверх это снежинка, которая упала и появилась сверху снова.
+    now.forEach((y, k) => assert.ok(y > was[k] || was[k] - y > 150, `снежинка ${k}: ${was[k]} → ${y}`));
+    was = now;
+  }
 });

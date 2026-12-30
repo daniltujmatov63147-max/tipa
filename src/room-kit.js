@@ -110,10 +110,16 @@ export function fit(cw, ch, anchor = 0.7) {
   return { s, x: (cw - W * s) / 2, y: (ch - H * s) * anchor };
 }
 
-const QUIET = { t: 0, clock: 3, dt: 0, kick: 0, bass: 0.3, mid: 0.3, high: 0.3, run: 0, band: (i) => 0.25 + 0.5 * Math.abs(Math.sin(i * 1.7)), flow: (x) => 0.3 + 0.3 * Math.sin(x * 0.7), cover: null, title: 'Hollow Music', memo: {} };
+const QUIET = { t: 0, clock: 3, fall: 3, dt: 0, kick: 0, bass: 0.3, mid: 0.3, high: 0.3, run: 0, band: (i) => 0.25 + 0.5 * Math.abs(Math.sin(i * 1.7)), flow: (x) => 0.3 + 0.3 * Math.sin(x * 0.7), cover: null, title: 'Hollow Music', memo: {} };
 // Плавная линия по полосам звука: между соседними полосами берётся среднее.
 export const flowOf = (band) => (x) => { const i = Math.floor(x); return mix(band(i), band(Math.min(19, i + 1)), x - i); };
 export const quiet = (more) => ({ ...QUIET, memo: {}, ...more });
+
+// Часы комнаты. fall идёт быстрее на басах и только вперёд: по нему падает снег. Умножать сами часы на громкость
+// нельзя: когда звук стихает, произведение уменьшается, и снег летит вверх.
+export function advance(s, dt) {
+  s.dt = dt; s.t += dt * s.run; s.clock += dt; s.fall += dt * (1 + s.bass * 0.8);
+}
 
 export function createLayers(art, back, front) {
   const g = back.getContext('2d'), f = front.getContext('2d');

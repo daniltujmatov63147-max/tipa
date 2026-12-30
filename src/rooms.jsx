@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { S, coverUrl, current } from './store.js';
 import { artwork } from './catalog-tools.js';
 import { BASS, HIGH, KICK, MID, onPulse } from './pulse.js';
-import { brush, createLayers, fit, flowOf, quiet } from './room-kit.js';
+import { advance, brush, createLayers, fit, flowOf, quiet } from './room-kit.js';
 import { ART } from './room-art.js';
 import { ROOMS, isOpen } from './room-list.js';
 import { setRoom } from './actions.js';
@@ -78,8 +78,8 @@ export function RoomScene({ room, idle, online, guests = [], self, class: cls = 
     const tick = (level, dt, band) => {
       const s = state.current;
       s.run += (speed() - s.run) * Math.min(1, dt * 2.5);
-      s.dt = dt; s.t += dt * s.run; s.clock += dt;
       s.kick = level(KICK); s.bass = level(BASS); s.mid = level(MID); s.high = level(HIGH);
+      advance(s, dt);
       s.band = band; s.flow = flowOf(band);
       s.progress = online ? (online.audio?.currentTime || 0) / (online.duration || 1) : S.position / (S.duration || 1);
       stage.current?.draw();

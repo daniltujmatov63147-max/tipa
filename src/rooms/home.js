@@ -17,7 +17,7 @@ export default {
   behind(k, s) {
     k.clip((() => { const p = new Path2D(); p.rect(212, 46, 180, 176); return p; })(), () => {
       k.stamp('yard', 212, 46, 180, 176, (b) => { b.glow(36, 34, 40, '#c9d6ff', 0.6); b.dot(36, 34, 10, '#f3f0dc'); const r = dice(4); for (const [x, w, h] of [[0, 56, 92], [52, 46, 118], [96, 40, 80], [132, 60, 104]]) { b.box(x, 176 - h, w, h, '#111c42'); b.box(x, 173 - h, w, 5, '#dfe8ff'); for (let i = 0; i < 26; i++) b.box(x + 6 + Math.floor(r(0, (w - 12) / 10)) * 10, 184 - h + Math.floor(r(0, h / 13)) * 13, 5, 6, r() < 0.45 ? '#ffcf7a' : '#0a1230'); } b.shape('M0 166q50-14 96-3t90-5v20H0z', '#dfe8ff'); });
-      for (const [x, y, r, p, v] of SNOW) k.dot(212 + wrap(x + Math.sin(s.clock * 0.8 + p) * 9 - s.clock * 3, 184), 44 + wrap(y + s.clock * v * (1 + s.bass * 0.8), 184), r, alpha('#ffffff', 0.85));
+      for (const [x, y, r, p, v] of SNOW) k.dot(212 + wrap(x + Math.sin(s.clock * 0.8 + p) * 9 - s.clock * 3, 184), 44 + wrap(y + s.fall * v, 184), r, alpha('#ffffff', 0.85));
     });
   },
   mid(k) {
