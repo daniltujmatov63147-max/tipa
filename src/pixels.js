@@ -1,24 +1,55 @@
 import { KICK } from './pulse.js';
 import { BARS } from './spectrum.js';
 
-/* Экран из светящихся точек, как у магнитол девяностых: столбики спектра с зависающими вершинами и точечный призрак. */
+/* Экран из светящихся точек, как у магнитол девяностых: столбики спектра с зависающими вершинами и точечный дьяволёнок. */
 const PITCH = 5, DOT = 3.7, GHOST = 212;
-let sprite = null;
 
-// Призрак по клеткам. Считаем, какая доля клетки белая: простое уменьшение картинки размывает глаза и зубы.
-async function loadGhost(cells) {
-  const img = new Image();
-  img.src = 'ghost.webp';
-  await img.decode();
-  const fine = 8, side = cells * fine, c = document.createElement('canvas');
-  c.width = c.height = side;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.fillRect(0, 0, side, side);
-  g.drawImage(img, 0, 0, side, side);
-  const d = g.getImageData(0, 0, side, side).data, white = new Float32Array(cells * cells);
-  for (let i = 0; i < side * side; i++) if (d[i * 4 + 1] > 150) white[Math.floor(i / side / fine) * cells + Math.floor((i % side) / fine)] += 1 / fine ** 2;
-  return [...white].map((v, i) => [i % cells, Math.floor(i / cells), v > 0.55]).filter((_, i) => white[i] > 0.36);
-}
+// Дьяволёнок по клеткам, нарисован вручную: # горит ярко, + вполсилы. Уменьшенный рисунок в точках теряет глаза и зубы.
+const IMP = [
+  '.............####.........................',
+  '.........######+..........................',
+  '.......#####+.............................',
+  '.....#####+......................#........',
+  '....####+........................##.......',
+  '...###+...........................##......',
+  '..###+............................+##.....',
+  '.###+....##..................##....##.....',
+  '.##+.....#####............#####....+##....',
+  '###+.....########.####.########.....##....',
+  '###+......####################+.....##+...',
+  '##+.......####################......##+...',
+  '##+.......+##################+......+#+...',
+  '##++.......##################.......+#+...',
+  '.#++.......#..############..#......+++#...',
+  '.+++.......#....########....#......+++##..',
+  '.+++.......##.##..####..##.##......+++###.',
+  '.++++......##..............##......+++####',
+  '++++++.....+################+.....++++###.',
+  '#+++++....#+################+#....+++###..',
+  '.##++++...##.##.##.##.##.##.##...+++#####.',
+  '..##++++..+##.#..#.##.#..#.##+..++++###...',
+  '....#+++...##..............##...+++++.....',
+  '.....##+....##............##....+++.......',
+  '......##.....##..#....#..##.....++........',
+  '.......#......##.##..##.##.......+........',
+  '...............##########.................',
+  '.........++.....########.....++...........',
+  '.........++++....######....++++...........',
+  '..........+++++....##....+++++............',
+  '............+++++..##..+++++..............',
+  '.........+....++++....++++....+...........',
+  '..........+++...+++..+++...+++............',
+  '...........++++...++++...++++.............',
+  '.............++++..++..++++...............',
+  '..........+....++++..++++....+............',
+  '...........+++...++++++...+++.............',
+  '.............+++...++...+++...............',
+  '...............+++....+++.................',
+  '.................++++++...................',
+  '...................++.....................',
+  '..........................................',
+];
+const SPRITE = IMP.flatMap((row, y) => [...row].flatMap((c, x) => (c === '.' ? [] : [[x, y, c === '#']])));
 
 // Один столбик: вверх сразу, вниз не быстрее FALL в секунду; вершина висит, потом падает по клетке.
 export function fall(bar, v, dt) {
@@ -31,7 +62,6 @@ export function createPixels(canvas, halo, tone, { ghost }) {
   const g = canvas.getContext('2d'), hg = halo.getContext('2d'), grid = document.createElement('canvas');
   const state = Array.from({ length: BARS }, () => ({ v: 0, top: 0, hold: 0 }));
   let k = 1, w = 0, h = 0, cols = 0, rows = 0, left = 0, slots = [], floor = 0, tall = 0, key = '', paint = null;
-  if (ghost && !sprite) { sprite = []; loadGhost(Math.round(GHOST / PITCH)).then((s) => { sprite = s; }).catch(() => { sprite = null; }); }
 
   const size = () => {
     k = Math.min(2, devicePixelRatio || 1);
@@ -42,7 +72,7 @@ export function createPixels(canvas, halo, tone, { ghost }) {
     slots = [];
     if (ghost) {
       // Бас у призрака, верха к краям, обе стороны одинаковые.
-      const body = Math.round((GHOST * 0.78) / PITCH / 2), room = Math.floor(cols / 2) - body - 1, wide = room > BARS * 4 ? 3 : 2, n = Math.min(BARS, Math.floor(room / (wide + 1)));
+      const body = Math.round((GHOST * 0.94) / PITCH / 2), room = Math.floor(cols / 2) - body - 1, wide = room > BARS * 4 ? 3 : 2, n = Math.min(BARS, Math.floor(room / (wide + 1)));
       for (let i = 0; i < n; i++) { const x = body + i * (wide + 1), mid = cols / 2; slots.push([Math.floor(mid + x), wide, i, n], [Math.ceil(mid - x - wide), wide, i, n]); }
       floor = Math.round(rows * 0.79); tall = Math.round(rows * 0.56);
     } else {
@@ -100,10 +130,10 @@ export function createPixels(canvas, halo, tone, { ghost }) {
     g.clearRect(0, 0, w, h);
     g.fillStyle = p.bar; g.fill(lit);
     g.fillStyle = p.top; g.fill(tops);
-    if (ghost && sprite?.length) {
-      const cells = Math.round(GHOST / PITCH), x0 = Math.round((cols - cells) / 2), y0 = Math.round((rows - cells) / 2) + 1 - (kick > 0.45 ? 1 : 0);
+    if (ghost) {
+      const cells = IMP.length, x0 = Math.round((cols - cells) / 2) + 1, y0 = Math.round((rows - cells) / 2) + 1 - (kick > 0.45 ? 1 : 0);
       const body = new Path2D(), soft = new Path2D();
-      for (const [x, y, full] of sprite) dot(full ? body : soft, x0 + x, y0 + y);
+      for (const [x, y, full] of SPRITE) dot(full ? body : soft, x0 + x, y0 + y);
       g.fillStyle = p.soft; g.fill(soft);
       g.fillStyle = p.body; g.fill(body);
     }
