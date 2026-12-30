@@ -11,7 +11,7 @@ import { printOf, drawPrint } from './dna-art.js';
 import { KICK, onPulse } from './pulse.js';
 import { addFriend, awardOf, awardSeen, awardsNow, deleteMemo, dnaLink, dropFriend, learnKinds, memories, memosOf, myDna, openGift, photoId, saveMemo, setMe, setWear, shrink } from './you.js';
 import { Cover, Ghost, Sheet, TrackCover } from './ui.jsx';
-import { setLook, setTint } from './actions.js';
+import { setLook, setRoom, setTint } from './actions.js';
 import { mainArtist, norm, plural } from './text.js';
 import * as I from './icons.jsx';
 
@@ -233,15 +233,16 @@ export function MemoForm({ t, id, onDone }) {
 /* ---------- Награды ---------- */
 
 const ICON = { gold: I.Listen, moon: I.Moon, artists: I.Stage, retro: I.Disc, birthday: I.Gift };
-const isOn = { gold: () => S.wear === 'gold', birthday: () => S.wear === 'birthday', moon: () => S.tint === 'moon', retro: () => S.look === 'retro', artists: () => S.room === 'hall' };
+const isOn = { gold: () => S.wear === 'gold', birthday: () => S.wear === 'birthday', moon: () => S.tint === 'moon' && !S.room, retro: () => S.look === 'retro' && !S.room, artists: () => S.room === 'hall' };
 // Что делает кнопка у полученной награды.
 function applyAward(id, openPage) {
   const on = isOn[id]();
+  // В комнате своя сцена и свой цвет: луны и проигрывателя за ней не видно, поэтому выходим из неё.
+  if ((id === 'moon' || id === 'retro') && !on && S.room) setRoom('');
   if (id === 'gold' || id === 'birthday') setWear(on ? '' : id);
   else if (id === 'moon') setTint(on ? 'cover' : 'moon');
   else if (id === 'retro') setLook(on ? 'auto' : 'retro');
-  else if ('room' in S) openPage({ type: 'room' });
-  else toast('Комнаты появятся в ближайшем обновлении, награда уже твоя');
+  else openPage({ type: 'room' });
 }
 const actName = (id) => { const on = isOn[id](); return id === 'artists' ? 'Комнаты' : id === 'gold' || id === 'birthday' ? (on ? 'Снять' : 'Надеть') : on ? 'Выключить' : 'Включить'; };
 const count = (id, p) => (id === 'birthday' ? '' : id === 'gold' ? `${p.now} из ${p.goal} часов` : id === 'moon' ? `${p.now} из ${p.goal} минут` : `${p.now} из ${p.goal}`);
