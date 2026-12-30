@@ -101,9 +101,12 @@ function cut(img, ratio) {
   return [(w - cw) / 2, (h - ch) / 2, cw, ch];
 }
 
-// Как сцена ложится на место cw×ch: заполняет его целиком, лишнее уходит за края.
+// Как сцена ложится на место cw×ch: заполняет его целиком, лишнее уходит за края. На узком высоком экране
+// вбок видно не меньше KEEP единиц, иначе дьяволёнку обрезало бы лапы; комнаты нарисованы с запасом до H + 20.
+const KEEP = 392;
 export function fit(cw, ch, anchor = 0.7) {
-  const s = Math.max(cw / W, ch / H);
+  const s = Math.min(Math.max(cw / W, ch / H), Math.max(cw / KEEP, ch / (H + 40)));
+  if (H * s < ch) return { s, x: (cw - W * s) / 2, y: Math.min(20 * s, ch - H * s) };
   return { s, x: (cw - W * s) / 2, y: (ch - H * s) * anchor };
 }
 

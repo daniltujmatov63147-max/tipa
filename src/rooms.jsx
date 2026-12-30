@@ -127,12 +127,14 @@ function Thumb({ id }) {
 }
 
 export function RoomPicker() {
+  // Комната появляется вверху страницы: поднимаемся к ней, чтобы её было видно.
+  const pick = (id) => (e) => { const page = e.currentTarget.closest('[data-scroll]'); setRoom(id); setTimeout(() => page?.scrollTo({ top: 0, behavior: S.still ? 'instant' : 'smooth' }), 60); };
   return (
     <ul class="room-picks">
-      <li><button aria-pressed={!S.room} onClick={() => setRoom('')}><span class="room-pic none-pic"><WaveLine size={34} /></span><b>Без комнаты</b></button></li>
+      <li><button aria-pressed={!S.room} onClick={pick('')}><span class="room-pic none-pic"><WaveLine size={34} /></span><b>Без комнаты</b></button></li>
       {ROOMS.map((r) => {
         const open = isOpen(r);
-        return <li key={r.id}><button aria-pressed={S.room === r.id} disabled={!open} onClick={() => setRoom(r.id)}>
+        return <li key={r.id}><button aria-pressed={S.room === r.id} disabled={!open} onClick={pick(r.id)}>
           <span class="room-pic"><Thumb id={r.id} />{!open && <i><Lock size={26} /></i>}</span><b>{r.name}</b>{!open && <small>{r.hint}</small>}</button></li>;
       })}
     </ul>

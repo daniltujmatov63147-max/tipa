@@ -37,14 +37,14 @@ export default {
     k.glow(400, 20, 420, '#ffb060', 0.28, 130); k.g.restore();
     k.g.save(); k.g.lineJoin = 'round'; k.shape(WIN, null, '#2a1d1b', 13); k.shape(WIN, null, '#b08d72', 5); k.shape(WIN, null, '#ffe3bd66', 1.2); k.g.restore();
     k.box(196, 92, 410, 3.5, '#b08d72'); k.box(196, 92, 410, 1, '#ffe3bd77');
-    k.box(262, 8, 276, 25, '#0c0a0d', 5); k.frame(262, 8, 276, 25, '#8e705a', 1.5, 5);
+    k.box(300, 34, 4, 18, '#8e705a'); k.box(496, 34, 4, 18, '#8e705a'); k.box(262, 50, 276, 25, '#0c0a0d', 5); k.frame(262, 50, 276, 25, '#8e705a', 1.5, 5);
     // Полки и сиденья по бокам
     for (const f of [1, -1]) k.at(400, 0, () => { k.shape('M212 230q0-14 14-14h200v230H212z', k.across(212, 330, '#7c2f3c', [0.3, '#a8434f'], '#5a2130')); k.shape('M206 330q0-16 16-16h220v130H206z', k.down(314, 420, '#a8434f', '#4a1a28')); k.line([[222, 316], [430, 316]], '#ffb9a855', 1.6); k.box(228, 96, 200, 12, k.down(96, 108, '#9a7a62', '#4a3429'), 3); k.box(228, 60, 200, 37, k.down(60, 96, '#d9ccc4', '#8d7d78'), 9); }, 0, f, 1);
   },
   near(k, s) {
     // Бегущая строка
-    k.clip((() => { const p = new Path2D(); p.rect(268, 10, 264, 21); return p; })(), () => { k.g.font = '700 13px Unbounded, sans-serif'; const name = `${s.title || 'Hollow Music'}   ·   Следующая станция: припев   ·   `, long = (s.memo.long = s.memo.name === name ? s.memo.long : k.g.measureText(name).width); s.memo.name = name; const x = 268 - wrap(s.clock * 30, long); for (let i = 0; i * long < 600; i++) k.text(name, x + i * long, 21, '700 13px Unbounded, sans-serif', alpha('#ff9d3c', 0.75 + s.kick * 0.25), { align: 'left' }); for (let i = 268; i < 532; i += 3) k.box(i, 10, 0.8, 21, '#0c0a0d88'); });
-    k.glow(400, 21, 150, '#ff9d3c', 0.18, 26);
+    k.clip((() => { const p = new Path2D(); p.rect(268, 52, 264, 21); return p; })(), () => { k.g.font = '700 13px Unbounded, sans-serif'; const name = `${s.title || 'Hollow Music'}   ·   Следующая станция: припев   ·   `, long = (s.memo.long = s.memo.name === name ? s.memo.long : k.g.measureText(name).width); s.memo.name = name; const x = 268 - wrap(s.clock * 30, long); for (let i = 0; i * long < 600; i++) k.text(name, x + i * long, 63, '700 13px Unbounded, sans-serif', alpha('#ff9d3c', 0.75 + s.kick * 0.25), { align: 'left' }); for (let i = 268; i < 532; i += 3) k.box(i, 52, 0.8, 21, '#0c0a0d88'); });
+    k.glow(400, 63, 150, '#ff9d3c', 0.18, 26);
     // Шторки
     for (const [x, f] of [[198, 1], [604, -1]]) k.at(x, 48, () => { const w = Math.sin(s.t * 2.1) * 4 * s.run; k.shape(`M0 0h38q4 70 ${10 + w} 132l-${8 + w} 80H0z`, k.across(0, 40, '#efe1cf', [0.25, '#bfa891'], [0.45, '#f1e4d3'], [0.7, '#b59d88'], '#e9d9c6')); k.box(0, 126, 22 + w * 0.6, 5, '#a8434f'); }, 0, f, 1);
     k.glow(500, 330, 150, '#ffb77a', 0.2 + s.kick * 0.25, 40);

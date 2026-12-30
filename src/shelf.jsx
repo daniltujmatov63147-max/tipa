@@ -81,7 +81,7 @@ function ItemSheet({ id }) {
   return (
     <>
       <div class="menu-head"><Art x={x} /><span class="row-text"><b>{x.title}</b><span>{tracksWord(x.tracks.length)}</span></span></div>
-      <div class="kinds" role="group" aria-label="На чём лежит альбом">{KINDS.map(([k, name]) => <button key={k} aria-pressed={x.kind === k} onClick={kind(k)}><span class="stand"><Box x={x} kind={k} /></span><span>{name}</span></button>)}</div>
+      <div class="media-kinds" role="group" aria-label="На чём лежит альбом">{KINDS.map(([k, name]) => <button key={k} aria-pressed={x.kind === k} onClick={kind(k)}><span class="stand"><Box x={x} kind={k} /></span><span>{name}</span></button>)}</div>
       <div class="menu"><button onClick={() => move(id, -1)}>Сдвинуть влево</button><button onClick={() => move(id, 1)}>Сдвинуть вправо</button>
         <button class="danger" onClick={() => { set({ item: null }); takeOff(id); }}>Убрать с полки</button></div>
     </>
