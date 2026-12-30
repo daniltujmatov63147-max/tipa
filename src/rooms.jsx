@@ -18,7 +18,7 @@ const fonts = () => document.fonts?.load(...FONTS).catch(() => {});
    over: что показать над призраком (облачко, реакции), self: то же для своего.
    Крутится от музыки (s.t), а дождь, снег и пар идут всегда (s.clock). */
 export function RoomScene({ room, idle, online, guests = [], self, class: cls = '', children }) {
-  const box = useRef(), state = useRef(quiet({ clock: 40 })), stage = useRef(null);
+  const box = useRef(), state = useRef(quiet({ clock: 40, hop: 0 })), stage = useRef(null);
   const t = online ? online.track : current(), local = online ? S.tracks.get(t?.deviceId) : t;
   const key = local?.cover ? `${local.id}:${local.coverAt || 0}` : online ? artwork(t?.art) : '';
   state.current.title = t?.title || '';
@@ -38,7 +38,7 @@ export function RoomScene({ room, idle, online, guests = [], self, class: cls = 
         const n = art.guests.length, far = i > n ? Math.floor((i - 1) / n) : 0, [gx, gy, gk] = i ? art.guests[(i - 1) % n] : [0, 0, 1];
         const walk = art.roam ? Math.sin(s.clock * 0.5 + i * 2.3) * art.roam * (i ? 0.5 : 1) : 0;
         const dx = gx + far * 34 + walk, dy = gy - far * 44, k = gk * 0.86 ** far, calm = Math.sin(s.clock * 1.4 + i * 1.7) * 2.4;
-        const size = seat.size * k * p.s, x = p.x + (seat.x + dx + f.x) * p.s, y = p.y + (seat.y + dy + f.y + calm - s.kick * 5) * p.s;
+        const size = seat.size * k * p.s, x = p.x + (seat.x + dx + f.x) * p.s, y = p.y + (seat.y + dy + f.y + calm - s.hop * 5) * p.s;
         g.style.width = `${size.toFixed(1)}px`;
         g.style.transform = `translate(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px) rotate(${(f.turn + (art.roam ? Math.cos(s.clock * 0.5 + i * 2.3) * 2.6 : 0) + Math.sin(s.clock * 1.1 + i) * 1.6).toFixed(2)}deg)`;
         if (over[i]) { over[i].style.width = over[i].style.height = g.style.width; over[i].style.transform = g.style.transform.replace(/ rotate.*/, ''); over[i].style.setProperty('--slide', `${(Math.max(82, Math.min(el.clientWidth - 82, x)) - x).toFixed(0)}px`); over[i].style.setProperty('--drop', `${Math.max(0, 74 - (y - size * 0.38)).toFixed(0)}px`); }
@@ -75,13 +75,13 @@ export function RoomScene({ room, idle, online, guests = [], self, class: cls = 
   }, [key]);
 
   useEffect(() => {
-    if (idle || S.still) { const s = state.current; Object.assign(s, { kick: 0 }); stage.current?.draw(); return; }
+    if (idle || S.still) { const s = state.current; Object.assign(s, { kick: 0, hop: 0 }); stage.current?.draw(); return; }
     const speed = () => (!online ? Number(S.playing) : online.track.kind === 'embed' && !online.native ? 0.6
       : Number(!online.audio?.paused && !online.audio?.ended && !online.problem && online.audio?.readyState >= 2));
     const tick = (level, dt, band) => {
       const s = state.current;
       s.run += (speed() - s.run) * Math.min(1, dt * 2.5);
-      s.kick = level(KICK); s.bass = level(BASS); s.mid = level(MID); s.high = level(HIGH);
+      s.kick = level(KICK); s.hop += (s.kick - s.hop) * (1 - Math.exp(-dt * (s.kick > s.hop ? 16 : 7))); s.bass = level(BASS); s.mid = level(MID); s.high = level(HIGH);
       advance(s, dt);
       s.band = band; s.flow = flowOf(band);
       s.progress = online ? (online.audio?.currentTime || 0) / (online.duration || 1) : S.position / (S.duration || 1);

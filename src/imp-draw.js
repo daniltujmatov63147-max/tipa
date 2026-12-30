@@ -39,10 +39,10 @@ function sheet(k) {
   return sheets.get(key);
 }
 
-// Молния из глаза: ломаная, которая каждый миг другая.
+// Молния из глаза: ломаная, которая всё время плавно извивается.
 function bolt(g, x, y, side, power, time, seed) {
   if (power < 0.05) return;
-  const n = 7, len = 120 + power * 130, step = Math.floor(time * 14), jag = (i) => { const v = Math.sin((i + 1) * 91.7 + step * 47.3 + seed * 13 + side * 5) * 43758.5; return (v - Math.floor(v)) * 2 - 1; };
+  const n = 7, len = 120 + power * 130, jag = (i) => (Math.sin(time * 7.3 + i * 2.4 + seed + side) + Math.sin(time * 12.7 - i * 4.1 + seed * 3) * 0.7) / 1.4;
   g.beginPath(); g.moveTo(x, y);
   for (let i = 1; i <= n; i++) g.lineTo(x + side * (len * i) / n, y - 6 * i + jag(i) * (8 + power * 20) * Math.sin((i / n) * 2.6));
   g.lineJoin = 'round'; g.lineCap = 'round';
@@ -79,11 +79,12 @@ export function drawImp(g, px, p = REST, { time = 0, seed = 0, layer = 'all' } =
     put('torso');
   }
   const lift = -p.shrug * 14, armL = [22, lift], armR = [-14, lift];
-  const arm = (side) => {
+  // Плечо уходит под наплечник, а кисть всегда поверх всего: порядок не меняется, поэтому поднятая лапа не перескакивает.
+  const arm = (side, hand) => {
     const l = side === 'L', q = l ? 1 : -1, up = (l ? p.upL : p.upR) - 7, fore = (l ? p.foL : p.foR) + 2, curl = (l ? p.fiL : p.fiR);
     joint(`arm${side}`, q * up, () => {
-      if (back) put(`arm${side}`);
-      if (front) joint(`fore${side}`, q * fore, () => {
+      if (!hand) { put(`arm${side}`); return; }
+      joint(`fore${side}`, q * fore, () => {
         if (l) joint('outerL', -curl * 0.35, () => put('outerL'));
         joint(`thumb${side}`, -q * curl * 0.7, () => put(`thumb${side}`));
         put(`fore${side}`);
@@ -92,9 +93,8 @@ export function drawImp(g, px, p = REST, { time = 0, seed = 0, layer = 'all' } =
       });
     }, ...(l ? armL : armR));
   };
-  const raisedL = p.upL + p.foL > 45, raisedR = p.upR + p.foR > 45;
-  if (!raisedL || !back) arm('L');
-  if (!raisedR || !back) arm('R');
+  const body = g.getTransform();
+  if (back) { arm('L'); arm('R'); }
   let head = null;
   if (back) {
     joint('hornL', p.shrug * -2.5, () => put('hornL'), 0, lift);
@@ -114,13 +114,8 @@ export function drawImp(g, px, p = REST, { time = 0, seed = 0, layer = 'all' } =
       g.globalAlpha = 1; g.setTransform(was);
     }
   }
-  if (back) {
-    // Поднятая лапа проходит перед головой и рогами, а не за ними.
-    g.setTransform(base); g.translate(320, 320); g.scale(K, K); g.translate(-CENTER[0] + p.x, -CENTER[1] + p.y);
-    g.translate(715, 560); g.rotate(p.lean * RAD); g.translate(-715, -560);
-    if (raisedL) arm('L');
-    if (raisedR) arm('R');
-  }
+  g.setTransform(body);
+  if (front) { arm('L', true); arm('R', true); }
   g.setTransform(base);
   return head;
 }

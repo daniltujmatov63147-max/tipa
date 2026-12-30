@@ -36,7 +36,7 @@
 @media (min-width: 900px) { .you-home { max-width: 460px; } }
 
 /* Ретро-проигрыватель */
-.retro { width: 300px; aspect-ratio: 330 / 212; } .retro::before { content: ''; position: absolute; inset: 4%; border-radius: 16px; box-shadow: 0 0 34px 4px var(--c4); opacity: calc(.3 + var(--b) * .6); } .retro .ghost { left: 38%; top: -38%; width: 42% !important; } .poke.at-retro { width: 300px; height: 196px; }
+.retro { width: 300px; aspect-ratio: 330 / 212; } .retro::before { content: ''; position: absolute; inset: 4%; border-radius: 16px; box-shadow: 0 0 34px 4px var(--c4); opacity: calc(.3 + var(--b) * .6); } .retro .ghost { left: 41%; top: -30%; width: 35% !important; } .poke.at-retro { width: 300px; height: 196px; }
 .now .retro { width: 206px; margin-top: 20px; } @media (max-height: 740px) { .now .retro { width: 129px; } }
 .looks button:nth-child(6) { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 14px; font-size: .94rem; }
 

@@ -3,6 +3,7 @@ import { current, S } from './store.js';
 import { BASS, HIGH, KICK, MID, onPulse } from './pulse.js';
 import { BARS } from './spectrum.js';
 import { GhostArt } from './ghost.jsx';
+import { GRIP } from './imp-pose.js';
 
 /* Сцены старых песен: граммофон, у которого призрак крутит ручку, и кассета с призраком на наклейке.
    Рисунок в SVG, цвет общий с приложением (--h и --k). Каждый кадр меняются только transform и opacity. */
@@ -33,7 +34,7 @@ export function useScene(draw, idle, needBars, online) {
 
 /* ---------- Граммофон ---------- */
 
-const CRANK = { crank: true };
+const IN_PAW = 640 / (393 * 0.35) / 0.475;
 const NOTES = 11, MOUTH = [104, 84], HUB = [276, 186];
 // Восьмая, две восьмые под ребром и шестнадцатая.
 const NOTE = [
@@ -49,13 +50,13 @@ const flower = (n, rx, ry) => range(n).map((i) => {
 }).join('') + 'Z';
 
 export function Gramophone({ idle, online }) {
-  const notes = useRef(range(NOTES).map(() => ({ t: 9 }))), beat = useRef({ was: 0, wait: 0, n: 0 });
+  const notes = useRef(range(NOTES).map(() => ({ t: 9 }))), beat = useRef({ was: 0, wait: 0, n: 0 }), crank = useRef({ crank: true, hand: GRIP });
   const ref = useScene((p, m, level, dt) => {
-    const kick = level(KICK), a = m.time * 3.4, x = Math.cos(a) * 8, y = Math.sin(a) * 14;
+    const kick = level(KICK), a = m.time * 3.4, x = Math.cos(a) * 8, y = Math.sin(a) * 11;
     put(p.crank[0], `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
-    p.arm[0].setAttribute('x2', (HUB[0] + 14 + x).toFixed(2)); p.arm[0].setAttribute('y2', (HUB[1] + y).toFixed(2));
-    // Лапа призрака держит ручку, поэтому он весь ходит за ней по кругу.
-    p.ghost[0].style.transform = `translate(${((x / 393) * 100).toFixed(3)}cqw, ${((y / 393) * 100).toFixed(3)}cqw) rotate(${(Math.sin(a - 0.6) * 3.5).toFixed(2)}deg)`;
+    p.arm[0].setAttribute('x2', (HUB[0] + 22 + x).toFixed(2)); p.arm[0].setAttribute('y2', (HUB[1] + y).toFixed(2));
+    // Дьяволёнок стоит на месте, за ручкой идёт только лапа. IN_PAW переводит единицы сцены в единицы его рисунка.
+    crank.current.hand = [GRIP[0] + x * IN_PAW, GRIP[1] + y * IN_PAW];
     put(p.disc[0], `rotate(${((m.time * 200) % 360).toFixed(1)})`);
     const wob = Math.sin(m.time * 6.7);
     put(p.head[0], `translate(0 ${(wob * 0.6 * m.run).toFixed(2)})`);
@@ -116,11 +117,11 @@ export function Gramophone({ idle, online }) {
         </g>
         {/* Ручка */}
         <circle cx={HUB[0] - 2} cy={HUB[1]} r="6.500" fill="url(#g-metal)" class="rim" />
-        <line data-p="arm" x1={HUB[0]} y1={HUB[1]} x2={HUB[0] + 22} y2={HUB[1]} class="arm" />
-        <g data-p="crank"><rect x={HUB[0] + 10} y={HUB[1] - 5} width="17" height="10" rx="5" fill="url(#g-metal)" class="rim" /></g>
+        <line data-p="arm" x1={HUB[0]} y1={HUB[1]} x2={HUB[0] + 30} y2={HUB[1]} class="arm" />
+        <g data-p="crank"><rect x={HUB[0] + 18} y={HUB[1] - 5} width="17" height="10" rx="5" fill="url(#g-metal)" class="rim" /></g>
         {range(NOTES).map((i) => <path key={i} data-p="note" d={NOTE[i % 3]} class="note" style={{ opacity: 0 }} />)}
       </svg>
-      <span class="ghost" data-p="ghost"><GhostArt online={online} idle={idle} act={CRANK} /></span>
+      <span class="ghost"><GhostArt online={online} idle={idle} act={crank.current} /></span>
     </span>
   );
 }

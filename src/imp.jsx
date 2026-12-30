@@ -12,7 +12,9 @@ export function Imp({ online, act, idle, seed = 0, layer = 'all', children }) {
   latest.current = act;
   useEffect(() => {
     const el = ref.current, c = el.querySelector('canvas'), g = c.getContext('2d'), s = { time: 1, beat: 0, kick: 0, bass: 0, mid: 0, run: 0, seed };
-    let hidden = false, check = 0, skipped = 0;
+    // Удар в музыке это скачок за один кадр. Тело догоняет его мягко, иначе движения дёргаются.
+    const ease = (k, v, dt, up, down) => { s[k] += (v - s[k]) * (1 - Math.exp(-dt * (v > s[k] ? up : down))); };
+    let hidden = false, check = 0;
     const draw = () => {
       if (!c.width) return;
       const k = c.width / (640 * WIDE), a = latest.current;
@@ -39,10 +41,8 @@ export function Imp({ online, act, idle, seed = 0, layer = 'all', children }) {
       if (hidden) return;
       const on = online ? (online.track?.kind === 'embed' && !online.native) || !!(online.audio && !online.audio.paused && !online.audio.ended) : S.playing;
       s.run += (Number(on) - s.run) * Math.min(1, dt * 3);
-      s.kick = level(KICK); s.bass = level(BASS); s.mid = level(MID);
+      ease('kick', level(KICK), dt, 16, 7); ease('bass', level(BASS), dt, 8, 5); ease('mid', level(MID), dt, 14, 9);
       s.time += dt; s.beat += dt * s.run * (1 + s.bass * 0.6);
-      // Без музыки движения медленные, половины кадров хватает.
-      if (!latest.current?.hold && s.run < 0.05 && (skipped = (skipped + 1) % 2)) return;
       draw();
     };
     let off = null;

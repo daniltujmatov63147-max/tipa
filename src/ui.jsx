@@ -26,7 +26,8 @@ export function Ghost({ class: cls = '', online, wear, act, idle, seed, front })
   const ref = useRef();
   useEffect(() => {
     if (S.still) { ref.current.style.removeProperty('--b'); return; }
-    return onPulse((level) => ref.current?.style.setProperty('--b', level(KICK).toFixed(3)), false, online);
+    let b = 0;
+    return onPulse((level, dt) => { const v = level(KICK); b += (v - b) * (1 - Math.exp(-dt * (v > b ? 20 : 8))); ref.current?.style.setProperty('--b', b.toFixed(3)); }, false, online);
   }, [S.still, online]);
   return (
     <span class={`ghost ${cls}`} ref={ref} aria-hidden="true">

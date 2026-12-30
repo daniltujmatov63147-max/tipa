@@ -115,10 +115,10 @@ h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -.015em; line-height:
 [data-theme=light] .backdrop.whole > div::after { opacity: calc(.86 - var(--light) * .3); }
 [data-morph] .now > .backdrop { transform: none; }
 .ghost { display: block; position: relative; aspect-ratio: 1; --b: 0; } .ghost img { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
-.ghost canvas { position: absolute; left: -20%; top: -20%; width: 140%; height: 140%; }
-.ghost canvas { filter: hue-rotate(calc((var(--h) - 302) * 1deg)) brightness(1.12); }
+.ghost .ghost-body canvas { position: absolute; left: -20%; top: -20%; width: 140%; height: 140%; }
+.ghost .ghost-body canvas { filter: hue-rotate(calc((var(--h) - 302) * 1deg)) brightness(1.12); }
 [data-theme=light] .ghost-glow { filter: hue-rotate(calc((var(--h) - 302) * 1deg)) opacity(.5) !important; }
-.ghost-glow { opacity: calc(.45 + var(--b) * .55); transform: scale(calc(1.12 + var(--b) * .55)); } .ghost-body { position: absolute; inset: 0; transform: scale(calc(1 + var(--b) * .07)); }
+.ghost-glow { opacity: calc(.45 + var(--b) * .55); transform: scale(calc(1.1 + var(--b) * .2)); } .ghost-body { position: absolute; inset: 0; transform: scale(calc(1 + var(--b) * .04)); }
 .wave { display: block; position: relative; width: 100%; height: 150px; flex: none; pointer-events: none; }
 .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .wave .halo { filter: blur(11px) saturate(1.3) brightness(1.5); will-change: opacity; } [data-theme=light] .wave .halo { filter: blur(11px); }
 .wave.pixels .halo { filter: blur(9px) saturate(1.4) brightness(1.3); } .wave { animation: appear .5s; } @keyframes appear { from { opacity: 0; } }
@@ -138,7 +138,7 @@ h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -.015em; line-height:
 .groove { fill: none; stroke: var(--c3); stroke-width: 1.4; } .pipe { stroke: var(--c4); stroke-width: 9; stroke-linecap: round; } .pipe-shine { stroke: var(--c6); stroke-width: 2; stroke-linecap: round; opacity: .75; transform: translate(-1.5px, -1.5px); } .needle { stroke: var(--c6); stroke-width: 1.8; stroke-linecap: round; } .arm { stroke: var(--c5); stroke-width: 4.500; stroke-linecap: round; }
 .note { fill: var(--c6); stroke: var(--c4); stroke-width: .6; } [data-theme=light] .note { fill: var(--c4); stroke: none; }
 .screw { stroke: var(--c0); stroke-width: 1.3; } .tape { fill: var(--c2); stroke: var(--c4); stroke-width: 1; } .tick { stroke: var(--c6); stroke-width: 1; opacity: .7; } .paper { fill: var(--c6); }
-.scene .ghost { position: absolute; } .stage .scene .ghost { width: auto; } .gramophone .ghost { left: 68%; top: 34.5%; width: 38% !important; transform-origin: 18% 69%; } .cassette .ghost { left: 28%; top: -22%; width: 44% !important; }
+.scene .ghost { position: absolute; } .stage .scene .ghost { width: auto; } .gramophone .ghost { left: 69.3%; top: 40.8%; width: 35% !important; } .cassette .ghost { left: 32%; top: -13%; width: 36% !important; }
 .scene .ghost-body { transform: none; } .cassette .ghost-glow { opacity: calc(.25 + var(--b) * .5); transform: scale(1.12); } .gramophone .ghost-glow { opacity: .55; transform: scale(1.12); }
 .tape-title { position: absolute; inset: 64.6% 12.5% 25%; overflow: hidden; text-align: center; white-space: nowrap; text-overflow: ellipsis; font: 700 4.3cqw/2.1 Unbounded, sans-serif; letter-spacing: -.03em; color: var(--c1); }
 .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .looks button { display: grid; justify-items: center; gap: 6px; min-width: 0; padding: 13px 2px 11px; border-radius: 18px; background: var(--pane); box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--rim-low); font-size: .78rem; font-weight: 600; transition: scale .4s cubic-bezier(.3, 1.8, .5, 1), background .25s, color .25s; } .looks button:active { scale: .95; }
