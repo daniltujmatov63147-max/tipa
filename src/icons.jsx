@@ -40,3 +40,6 @@ export const Gramophone = I(<path d="M5 20.500h14M7 20.500v-4h10v4M9 14.500h7M15
 export const Cassette = I(<><rect x="3" y="5.500" width="18" height="13" rx="2" /><circle cx="8.500" cy="11" r="1.700" /><circle cx="15.500" cy="11" r="1.700" /><path d="M10.200 11h3.600M7.500 18.500l1.300-3h6.400l1.300 3" /></>);
 export const Pixels = I(<path d="M5 19.500h.01M5 15.500h.01M9.700 19.500h.01M9.700 15.500h.01M9.700 11.500h.01M9.700 7.500h.01M14.300 19.500h.01M14.300 15.500h.01M14.300 11.500h.01M19 19.500h.01M19 15.500h.01M19 11.500h.01M19 7.500h.01M19 3.500h.01" stroke-width="3" stroke-linecap="square" />);
 export const WaveLine = I(<path d="M2.500 13h3l2-4 3 9 3.500-13 3 11 1.500-3h3" />);
+export const Moon = I(<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" />);
+export const Gift = I(<path d="M4 11.500h16V20H4zM3 7.500h18v4H3zM12 7.500V20M12 7.500C10 3 5.500 3.500 7 7.500M12 7.500c2-4.500 6.500-4 5 0" />);
+export const Stage = I(<path d="M4 20h16M6 20v-4h12v4M8 4l-4 9M8 4l3 9M16 4l-3 9M16 4l4 9M6.500 4h3M14.500 4h3" />);

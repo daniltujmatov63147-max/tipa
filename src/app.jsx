@@ -39,6 +39,8 @@ import { RailTools, useRail } from './rail.jsx';
 import { usePager } from './pager.js';
 import { createSpring, tracker } from './motion.js';
 import { hand } from './morph.js';
+import { AwardSheet, AwardsPage, DnaPage, MatchPage, MemoForm, MemoriesPage, Party, YouHome } from './you.jsx';
+import { addFriend, loadYou } from './you.js';
 import * as I from './icons.jsx';
 import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
 import { TransferTab } from './transfer-ui.jsx';
@@ -92,13 +94,15 @@ function Panel({ id, on, tab, children }) {
 const openPage = (page) => go({ tab: route().tab, page });
 const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
 
-let ui = { now: false, words: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null, song: null, mood: false };
+let ui = { now: false, words: false, queue: false, eq: false, menu: null, pick: null, edit: null, name: null, song: null, mood: false, memo: null };
 const show = (patch) => { ui = { ...ui, ...patch }; emit(); };
 const expand = value => {
   const p=web();
   if (p) {p.expanded=value;emit();}
   else show({now:value});
 };
+// t: песня или прежняя запись о ней, id: какую запись меняем.
+const openMemo = (t, id) => show({ memo: { t, id } });
 function openMusicSettings() {
   tops.delete('settings');
   go({tab:'settings'});
@@ -195,6 +199,7 @@ function Listen() {
         {S.listening && <p class="dim fine" role="status">Узнаю настроение треков: {S.listening.done} из {S.listening.total}</p>}
       </section>
       <ComputerHint onPair={() => show({ pair: true })} />
+      <YouHome openPage={openPage} onMemo={openMemo} />
       <Shelf title="Любимое" tracks={liked} />
       <Shelf title="Часто слушаешь" tracks={often} />
       <Shelf title="Давно не включал" tracks={old} />
@@ -368,6 +373,7 @@ function SongMenu({ t }) {
       <div class="menu">
         <button onClick={act(() => playSong(t, [t], t.title))}>Слушать онлайн</button>
         <label>Загрузить свой файл<input type="file" accept={ACCEPT} class="hidden-input" onChange={own} /></label>
+        <button onClick={act(() => openMemo(t))}>Записать воспоминание</button>
         <button onClick={act(() => findFile(t))}>Искать файл, который разрешено скачать</button>
         {t.artist && <button onClick={act(() => openArtist(t.artist))}>Карточка артиста</button>}
         {source && <a class="source-credit" href={source} target="_blank" rel="noopener noreferrer">Открыть оригинал<I.External size={16} /></a>}
@@ -452,6 +458,10 @@ function Profile({ page }) {
 
 function Page({ page }) {
   const all = library();
+  if (page.type === 'dna') return <><BackBar /><DnaPage openPage={openPage} /></>;
+  if (page.type === 'match') return <><BackBar /><MatchPage id={page.id} goBack={goBack} /></>;
+  if (page.type === 'memories') return <><BackBar /><MemoriesPage onMemo={openMemo} /></>;
+  if (page.type === 'awards') return <><BackBar /><AwardsPage openPage={openPage} /></>;
   if (page.type === 'profile') return <Profile page={page} />;
   if (page.type === 'transfer') return <><BackBar /><TransferTab onList={openTransfer} onFiles={findFile} onSaved={openOnline} /></>;
   if (page.type === 'search') return <><BackBar back={hasSearch() ? ()=>findMusic() : goBack} /><SearchTab onTransfer={link=>openTransfer(null,link)} localList={list => <TrackList tracks={list} title="На устройстве" />} onArtist={openArtist} onFiles={findFile} onSaved={openOnline} /></>;
@@ -500,12 +510,12 @@ function Settings() {
       <h2>Тема</h2>
       <Segments label="Тема" value={S.theme} onChange={A.setTheme} options={[['light', 'Светлая'], ['dark', 'Тёмная'], ['system', IOS ? 'Как в iPhone' : 'Как в системе']]} />
       <h2>Цвет приложения</h2>
-      <Segments label="Цвет приложения" value={S.tint} onChange={A.setTint} options={[['cover', 'По обложке трека'], ['own', 'Всегда Hollow']]} />
+      <Segments label="Цвет приложения" value={S.tint} onChange={A.setTint} options={[['cover', 'По обложке'], ['own', 'Hollow'], ...(S.awards.moon ? [['moon', 'Луна']] : [])]} />
       <h2>{WIDE.matches ? 'Порядок кнопок слева' : 'Порядок кнопок внизу'}</h2>
       <TabOrder tabs={S.tabs} names={TABS} onChange={A.setTabs} />
       <p class="plain dim">{WIDE.matches ? 'Перетащи кнопку на новое место. Слева они встанут в том же порядке.' : 'Перетащи кнопку пальцем на новое место.'} DJ всегда посередине.</p>
       <h2>Анимация музыки</h2>
-      <div class="looks" role="group" aria-label="Анимация музыки">{LOOKS.map(([id, label, Icon]) => (
+      <div class="looks" role="group" aria-label="Анимация музыки">{[...LOOKS, ...(S.awards.retro ? [['retro', 'Ретро-проигрыватель', I.Disc]] : [])].map(([id, label, Icon]) => (
         <button key={id} aria-pressed={S.look === id} onClick={() => A.setLook(id)}><Icon size={26} /><span>{label}{id === 'auto' && <small>Приложение само подбирает эпоху песни</small>}</span></button>))}</div>
       <p class="plain dim under">{S.look === 'auto' ? <>До 1980 года граммофон, 80-е кассета, 90-е и 2000-е пиксели, с 2010 волна. {now && (yearOf(now) < Infinity ? `Сейчас песня ${yearOf(now)} года.` : 'Год этой песни неизвестен, поэтому волна.')}</> : 'Эта анимация играет для всех песен.'}</p>
       <h2>Анимации</h2>
@@ -751,7 +761,7 @@ function Now() {
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
       {ui.words ? <Lyrics onEdit={() => show({ edit: t.id })} />
         : <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /><Poke /></span>}</div>}
-      <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette'].includes(lookOf(current())) && <Poke />}</div>
+      <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette', 'retro'].includes(lookOf(current())) && <Poke />}</div>
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
       {S.shuffle || S.dj ? <button class="why dj-line" aria-label={`Настроение: ${player.djLine() || 'выбирает диджей'}. Выбрать`} data-nodrag onClick={() => show({ mood: true })}><span>{player.djLine() || 'Диджей выбирает'}</span><i>Выбрать<I.Down size={16} /></i></button>
@@ -856,6 +866,7 @@ function TrackMenu({ m }) {
         <button onClick={act(() => show({ pick: t.id }))}>Добавить в альбом</button>
         {album && <><button onClick={() => move(-1)}>Поднять выше</button><button onClick={() => move(1)}>Опустить ниже</button>
           <button onClick={act(() => saveAlbum({ ...album, ids: album.ids.filter((x) => x !== t.id) }))}>Убрать из этого альбома</button></>}
+        <button onClick={act(() => openMemo(t))}>Записать воспоминание</button>
         <button onClick={act(() => show({ edit: t.id }))}>Изменить название и обложку</button>
         <div class="feel"><span>Настроение</span><Segments label="Настроение" value={moodOf(t)} onChange={(v) => A.setFeel(t, v)} options={Object.entries(MOODS)} /></div>
         <button class="danger" onClick={sure ? act(() => A.deleteTrack(t)) : () => setSure(true)}>{sure ? 'Точно удалить отсюда?' : PHONE ? 'Удалить с телефона' : 'Удалить с компьютера'}</button>
@@ -986,8 +997,8 @@ function Install({ onSkip }) {
 function App() {
   useStore();
   const [skip, setSkip] = useState(false);
-  const last = { menu: useLast(ui.menu), song: useLast(ui.song), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu) };
-  if (IOS && !STANDALONE && !skip) return <Install onSkip={() => setSkip(true)} />;
+  const last = { menu: useLast(ui.menu), song: useLast(ui.song), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu), memo: useLast(ui.memo) };
+  if (IOS && !STANDALONE && !skip && !S.friendOpened) return <Install onSkip={() => setSkip(true)} />;
   if (!S.ready) return null;
   return <Shell last={last} />;
 }
@@ -1029,9 +1040,11 @@ function Shell({ last }) {
     else pager.jump(id);
     if (r.page && id === r.tab) go({ tab: id });
   };
+  // Открыли ссылку с ДНК друга.
+  useEffect(() => { if (S.dnaLink) { const id = addFriend(S.dnaLink); S.dnaLink = ''; if (id) openPage({ type: 'match', id }); } }, [S.dnaLink]);
   const p = web();
   const yt=!!p?.youtube;
-  const ytCovered=yt && !!(ui.menu || ui.song || ui.albumMenu || ui.pair || ui.fill || ui.pick || ui.edit || ui.name || ui.queue || ui.eq || ui.mood);
+  const ytCovered=yt && !!(ui.menu || ui.song || ui.albumMenu || ui.pair || ui.fill || ui.pick || ui.edit || ui.name || ui.queue || ui.eq || ui.mood || ui.memo || S.awardNew.length || S.party);
   const find=(t,files)=>files ? findFile(t) : findMusic(nameFor(t));
   const nav = <Nav tab={r.tab} onTab={onTab} api={drop} wide={wide} />;
   // Соседняя вкладка нарисована, только пока она видна на экране.
@@ -1073,6 +1086,9 @@ function Shell({ last }) {
       <Sheet open={!!ui.edit} onClose={close('edit')} title="Изменить трек"><div class="sheet-body" data-scroll><EditTrack key={last.edit} id={last.edit} /></div></Sheet>
       <Sheet open={!!ui.name} onClose={close('name')} title={last.name?.title}><div class="sheet-body" data-scroll>{last.name && <NameForm key={last.name} n={last.name} />}</div></Sheet>
       <Sheet open={!!ui.pair} onClose={() => show({ pair: false })} title="Подключить устройство"><div class="sheet-body" data-scroll><Pair onClose={() => show({ pair: false })} /></div></Sheet>
+      <Sheet open={!!ui.memo} onClose={close('memo')} title="Воспоминание"><div class="sheet-body" data-scroll>{last.memo && <MemoForm key={last.memo} t={last.memo.t} id={last.memo.id} onDone={close('memo')} />}</div></Sheet>
+      <AwardSheet openPage={openPage} />
+      <Party />
       <DropFiles />
       {S.toast && <div class={`toast ${ui.now || S.onlinePlayer ? '' : 'low'}`} role="status">{S.toast.text}</div>}
     </>
@@ -1092,6 +1108,7 @@ addEventListener('keydown', (e) => {
 
 render(<App />, document.getElementById('app'));
 load()
+  .then(() => loadYou().catch(() => {}))
   .then(() => { followTabs(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
