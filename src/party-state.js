@@ -2,7 +2,7 @@
 import { cleanTrack } from './playlist-model.js';
 
 export const MAX_QUEUE = 200;
-export const blank = () => ({ n: 0, items: new Map(), gone: new Set(), play: { n: 0, by: '', key: '', on: false, pos: 0, t: 0, from: '' } });
+export const blank = () => ({ n: 0, items: new Map(), gone: new Set(), play: { n: 0, by: '', key: '', on: false, pos: 0, t: 0, from: '' }, room: { n: 0, by: '', id: '' } });
 
 const later = (a, b) => a.n > b.n || (a.n === b.n && a.by > b.by);
 export const order = (s) => [...s.items.values()].sort((a, b) => a.o - b.o || (a.key < b.key ? -1 : 1));
@@ -22,7 +22,7 @@ function cleanPlay(p) {
   return { n: p.n, by: String(p.by || '').slice(0, 24), key: String(p.key || '').slice(0, 24), on: !!p.on, pos: Math.max(0, p.pos), t: p.t, from: String(p.from || '').slice(0, 24) };
 }
 // Сливает чужие правки со своими. true, если что-то поменялось.
-export function merge(s, { items = [], gone = [], play } = {}) {
+export function merge(s, { items = [], gone = [], play, room } = {}) {
   let changed = false;
   for (const key of (Array.isArray(gone) ? gone : []).slice(0, 1000)) if (typeof key === 'string' && !s.gone.has(key)) { s.gone.add(key); s.items.delete(key); changed = true; }
   for (const raw of Array.isArray(items) ? items : []) {
@@ -33,6 +33,11 @@ export function merge(s, { items = [], gone = [], play } = {}) {
   }
   const p = cleanPlay(play);
   if (p) { s.n = Math.max(s.n, p.n); if (later(p, s.play)) { s.play = p; changed = true; } }
+  if (Number.isFinite(room?.n) && /^[a-z]{1,12}$/.test(room.id)) {
+    const r = { n: room.n, by: String(room.by || '').slice(0, 24), id: room.id };
+    s.n = Math.max(s.n, r.n);
+    if (later(r, s.room)) { s.room = r; changed = true; }
+  }
   return changed;
 }
 // Новые песни встают в конец, а next ставит сразу после той, что играет.
@@ -41,9 +46,9 @@ export function place(s, count, next) {
   const a = next && i >= 0 ? list[i].o : list.at(-1)?.o ?? 0, b = next && i >= 0 && list[i + 1] ? list[i + 1].o : a + count + 1;
   return Array.from({ length: count }, (_, k) => a + ((b - a) * (k + 1)) / (count + 1));
 }
-export const full = (s) => ({ items: [...s.items.values()], gone: [...s.gone].slice(-500), play: s.play });
+export const full = (s) => ({ items: [...s.items.values()], gone: [...s.gone].slice(-500), play: s.play, room: s.room });
 // По отпечатку видно, совпадают ли очереди у двух людей.
-export const digest = (s) => `${s.items.size}.${s.gone.size}.${s.play.n}.${s.play.by}`;
+export const digest = (s) => `${s.items.size}.${s.gone.size}.${s.play.n}.${s.play.by}.${s.room.n}.${s.room.by}`;
 
 /* ---------- Часы ---------- */
 

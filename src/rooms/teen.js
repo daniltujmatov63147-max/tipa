@@ -4,7 +4,7 @@ import { alpha, clamp, dice, TAU } from '../room-kit.js';
 const BULBS = Array.from({ length: 27 }, (_, i) => { const x = 20 + i * 29.5, a = (i % 9) / 8; return [x, 30 + Math.sin(a * Math.PI) * 24, ['#ff5fa2', '#ffd166', '#6ee7ff', '#b28bff', '#8dff9e'][i % 5]]; });
 
 export default {
-  seat: { x: 474, y: 262, size: 208 }, guests: [[118, 14, 0.62], [208, 26, 0.6], [-96, 52, 0.5], [286, 30, 0.55]],
+  seat: { x: 474, y: 262, size: 208 }, guests: [[108, -20, 0.55], [-96, 52, 0.5], [-206, 44, 0.48], [104, -108, 0.44]],
   back(k) {
     k.box(-20, -20, 840, 460, k.down(0, 330, '#3a1236', [0.5, '#561a4a'], '#2f1030'));
     for (let x = 0; x < 800; x += 40) k.box(x, 0, 20, 330, '#ff7ac00d');

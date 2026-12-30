@@ -21,6 +21,7 @@ export const partyMe = id;
 export const partyNow = () => me && now(me.state)?.song;
 export const partyQueue = () => (me ? order(me.state) : []);
 export const partyKey = () => me?.state.play.key || '';
+export const partyRoom = () => me?.state.room.id || '';
 export const partyOn = () => !!me?.state.play.on;
 export const partyAt = () => (me ? whereNow(me.state.play, begun(), Date.now()) : 0);
 const begun = () => { const p = me.state.play; return p.from === id ? p.t : me.clock.local(p.from, p.t); };
@@ -42,11 +43,12 @@ export function saveMe({ name, hue }) {
 }
 
 // Вызывать прямо из нажатия: заодно браузер разрешает звук.
-export async function enter(key) {
+export async function enter(key, room) {
   unlockSound();
   if (me?.key === key) return;
   leave();
   const mineNow = me = { key, state: blank(), clock: clock(), peers: new Map(), asked: new Map(), line: null, beat: 0 };
+  if (room) merge(me.state, { room: { n: 1, by: id, id: room } });
   S.jam = { key, link: 0, st: 'idle', people: [], chat: [], wows: [], unread: 0, count: 0, away: false };
   emit();
   db.put('kv', 'party', { key, at: Date.now() }).catch(() => {});
@@ -145,6 +147,14 @@ export function dropSong(key) {
   const next = key === me.state.play.key ? step(me.state, 1) : null, playing = key === me.state.play.key;
   merge(me.state, { gone: [key] });
   if (playing) setPlay({ key: next?.key || '', on: !!next }, { gone: [key] }); else { share({ gone: [key] }); refresh(); }
+}
+// Обстановка общая: кто угодно меняет её сразу для всех.
+export function moveTo(room) {
+  if (!me) return;
+  const part = { room: { n: me.state.n + 1, by: id, id: room } };
+  merge(me.state, part);
+  share(part);
+  refresh();
 }
 export const jump = (key) => setPlay({ key });
 export function goStep(d) {

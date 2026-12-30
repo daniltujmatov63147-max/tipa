@@ -12,9 +12,10 @@ import { Lock, WaveLine } from './icons.jsx';
 const FONTS = ['700 20px Unbounded', 'КОМПЫ HOLLOW'];
 const fonts = () => document.fonts?.load(...FONTS).catch(() => {});
 
-/* Комната: задний холст, дьяволёнок (и друзья рядом), передний холст. guests: [{ id, name }].
+/* Комната: задний холст, дьяволёнок (и друзья рядом), передний холст. guests: [{ id, name, wear, dim, over }],
+   over: что показать над призраком (облачко, реакции), self: то же для своего.
    Крутится от музыки (s.t), а дождь, снег и пар идут всегда (s.clock). */
-export function RoomScene({ room, idle, online, guests = [], class: cls = '', children }) {
+export function RoomScene({ room, idle, online, guests = [], self, class: cls = '', children }) {
   const box = useRef(), state = useRef(quiet({ clock: 40 })), stage = useRef(null);
   const t = online ? online.track : current(), local = online ? S.tracks.get(t?.deviceId) : t;
   const key = local?.cover ? `${local.id}:${local.coverAt || 0}` : online ? artwork(t?.art) : '';
@@ -29,12 +30,15 @@ export function RoomScene({ room, idle, online, guests = [], class: cls = '', ch
       if (!p) return;
       layers.draw(s);
       const [sx, sy] = art.sway?.(s) || [0, 0], f = art.float?.(s) || { x: sx, y: sy, turn: 0 }, { seat } = art;
+      const over = el.querySelectorAll(':scope > .room-over');
       el.querySelectorAll(':scope > .room-ghost').forEach((g, i) => {
         // Друзья покачиваются вразнобой, а не хором.
-        const [dx, dy, k] = i ? art.guests[(i - 1) % art.guests.length] : [0, 0, 1], calm = Math.sin(s.clock * 1.4 + i * 1.7) * 2.4;
+        const n = art.guests.length, far = i > n ? Math.floor((i - 1) / n) : 0, [gx, gy, gk] = i ? art.guests[(i - 1) % n] : [0, 0, 1];
+        const dx = gx + far * 34, dy = gy - far * 44, k = gk * 0.86 ** far, calm = Math.sin(s.clock * 1.4 + i * 1.7) * 2.4;
         const size = seat.size * k * p.s, x = p.x + (seat.x + dx + f.x) * p.s, y = p.y + (seat.y + dy + f.y + calm - s.kick * 5) * p.s;
         g.style.width = `${size.toFixed(1)}px`;
         g.style.transform = `translate(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px) rotate(${(f.turn + Math.sin(s.clock * 1.1 + i) * 1.6).toFixed(2)}deg)`;
+        if (over[i]) { over[i].style.width = over[i].style.height = g.style.width; over[i].style.transform = g.style.transform.replace(/ rotate.*/, ''); over[i].style.setProperty('--slide', `${(Math.max(82, Math.min(el.clientWidth - 82, x)) - x).toFixed(0)}px`); over[i].style.setProperty('--drop', `${Math.max(0, 74 - (y - size * 0.38)).toFixed(0)}px`); }
       });
     };
     const size = () => {
@@ -91,8 +95,10 @@ export function RoomScene({ room, idle, online, guests = [], class: cls = '', ch
     <div class={`room ${cls}`} ref={box}>
       <canvas aria-hidden="true" />
       <span class="room-ghost" aria-hidden="true"><Ghost online={online} /></span>
-      {guests.map((g) => <span key={g.id} class="room-ghost guest"><Ghost online={online} /><b>{g.name}</b></span>)}
+      {guests.map((g) => <span key={g.id} class={`room-ghost guest ${g.dim ? 'dim-ghost' : ''}`} aria-hidden="true"><Ghost online={online} wear={g.wear} /></span>)}
       <canvas aria-hidden="true" />
+      {(self || guests.length > 0) && <span class="room-over">{self}</span>}
+      {guests.map((g) => <span key={g.id} class="room-over">{g.over}<b>{g.name}</b>{g.dim && <small>{g.dim}</small>}</span>)}
       {children}
     </div>
   );

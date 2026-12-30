@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { S } from './store.js';
 import { ACCEPT } from './audio-file.js';
 import { partyLink } from './letter.js';
-import { WOWS, HUES, addSongs, back, dropSong, enter, goStep, jump, lastParty, leave, newPartyKey, openParty, partyAt, partyKey, partyMe, partyNow, partyOn, partyQueue, saveMe, seekAll, sendText, sendWow, toggleAll } from './party.js';
+import { WOWS, HUES, addSongs, back, dropSong, enter, goStep, jump, lastParty, leave, moveTo, newPartyKey, openParty, partyAt, partyKey, partyMe, partyNow, partyOn, partyQueue, partyRoom, saveMe, seekAll, sendText, sendWow, toggleAll } from './party.js';
 import { web } from './web-player.js';
+import { RoomScene } from './rooms.jsx';
+import { ROOMS, isOpen, roomNow } from './room-list.js';
 import { Ghost, Sheet, Lazy } from './ui.jsx';
 import { SongPicker, shareLink, copyLink } from './friends.jsx';
 import { time, plural } from './text.js';
@@ -31,7 +33,7 @@ function Door({ invited }) {
     <>
       <h1>{invited ? 'Тебя зовут слушать музыку вместе' : 'Слушать вместе'}</h1>
       <p class="plain dim door-text">{invited ? 'Песни включатся у всех одновременно. Каждый слушает свой файл или запись из открытого доступа.' : 'Открой комнату и отправь друзьям ссылку. Музыка пойдёт у всех одновременно, у каждого из своей медиатеки или открытого доступа.'}</p>
-      <Who action={invited ? 'Войти' : 'Открыть комнату'} go={() => enter(invited || newPartyKey())} />
+      <Who action={invited ? 'Войти' : 'Открыть комнату'} go={() => enter(invited || newPartyKey(), !invited && (roomNow()?.id || 'club'))} />
       {last && <button class="btn wide" onClick={() => enter(last)}>Вернуться в прошлую комнату</button>}
     </>
   );
@@ -40,21 +42,20 @@ function Door({ invited }) {
 const STATE = { search: 'ищет песню', none: 'нет этой песни', tap: 'звук на паузе', away: 'слушает своё' };
 function Stage() {
   const { people, wows, chat } = S.jam, p = web()?.session.guide ? web() : null, at = Date.now();
-  const n = people.length, last = new Map(chat.filter((x) => x.from && at - x.at < 6000).map((x) => [x.from, x]));
+  const last = new Map(chat.filter((x) => x.from && at - x.at < 6000).map((x) => [x.from, x]));
   const [, set] = useState(0);
   // Облачко с текстом гаснет само.
   useEffect(() => { if (!last.size) return; const t = setTimeout(() => set((x) => x + 1), 6100); return () => clearTimeout(t); }, [chat]);
-  return (
-    <div class="party-stage" style={{ '--n': Math.min(6, Math.max(2, n)) }}>
-      {people.map((x, i) => (
-        <div class={`guest st-${x.st}`} key={x.id} style={{ '--h': x.hue, '--i': i }}>
-          {last.has(x.id) && <span class="bubble" key={last.get(x.id).key}>{last.get(x.id).text}</span>}
-          <Ghost online={p} wear={x.wear || ''} />
-          {wows.filter((w) => w.from === x.id).map((w) => <span class="wow" key={w.key} style={{ '--shift': `${w.shift}px` }}>{w.e}</span>)}
-          <b>{x.name || 'Гость'}{x.id === partyMe && <i> (ты)</i>}</b><small>{STATE[x.st] || '\u00a0'}</small>
-        </div>))}
-    </div>
-  );
+  const over = (x) => <>{last.has(x.id) && <span class="bubble" key={last.get(x.id).key}>{last.get(x.id).text}</span>}
+    {wows.filter((w) => w.from === x.id).map((w) => <span class="wow" key={w.key} style={{ '--shift': `${w.shift}px` }}>{w.e}</span>)}</>;
+  const room = ROOMS.find((r) => r.id === partyRoom()) || ROOMS.find((r) => r.id === 'club');
+  const picks = useRef();
+  useEffect(() => { const el = picks.current, b = el.querySelector('[aria-pressed=true]'); el.scrollTo({ left: b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2, behavior: S.still ? 'auto' : 'smooth' }); }, [room.id]);
+  return <>
+    <div class="stage room-stage"><RoomScene room={room.id} online={p} self={over({ id: partyMe })}
+      guests={people.filter((x) => x.id !== partyMe).map((x) => ({ id: x.id, name: x.name || 'Гость', wear: x.wear || '', dim: STATE[x.st], over: over(x) }))} /></div>
+    <div class="party-rooms" ref={picks} role="group" aria-label="Обстановка для всех">{ROOMS.filter((r) => isOpen(r) || r === room).map((r) => <button key={r.id} aria-pressed={r === room} onClick={() => moveTo(r.id)}>{r.name}</button>)}</div>
+  </>;
 }
 
 function Line() {

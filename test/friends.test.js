@@ -53,6 +53,10 @@ test('в каком бы порядке ни пришли правки, очер
   assert.equal(a.play.by, 'y'); assert.equal(step(a, 1).key, 'bbbb');
   const c = blank(); merge(c, full(a)); assert.equal(digest(c), digest(a)); assert.equal(merge(c, full(a)), false);
   const [x, y] = place(a, 2, true); assert.ok(1.5 < x && x < y && y < 2);
+  // Обстановка: побеждает поздний выбор, странное имя не проходит.
+  const [r1, r2] = [{ room: { n: 9, by: 'x', id: 'train' } }, { room: { n: 9, by: 'y', id: 'japan' } }];
+  merge(a, r1); merge(a, r2); merge(b, r2); merge(b, r1); assert.equal(a.room.id, 'japan'); assert.deepEqual(a.room, b.room); assert.equal(digest(a), digest(b));
+  assert.equal(merge(a, { room: { n: 99, by: 'x', id: '<b>' } }), false);
   assert.equal(merge(a, { items: [{ key: 'dddd', o: 1, song: {} }], play: { n: 'x' } }), false);
 });
 test('часы сверяются, а небольшой сдвиг догоняется скоростью', () => {
