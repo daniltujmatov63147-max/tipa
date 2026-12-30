@@ -1,4 +1,4 @@
-import { parseBlob } from 'music-metadata';
+import { readTags } from './tags.js';
 import { fileCredits } from './import.js';
 import { looksAudio } from './audio-file.js';
 import { indexLocal, localCopy } from './playlist-model.js';
@@ -9,9 +9,8 @@ async function describe(file) {
   if (!(file instanceof File) || !file.size || !looksAudio(file)) return null;
   let common={}, duration=0;
   try {
-    const m=await parseBlob(file,{skipCovers:true,duration:false});
-    common=m.common;
-    if (Number.isFinite(m.format.duration) && m.format.duration>0) duration=m.format.duration;
+    common=await readTags(file,{skipCovers:true});
+    if (Number.isFinite(common.duration) && common.duration>0) duration=common.duration;
   } catch { /* браузер может проиграть файл даже без распознанных тегов */ }
   const {artist,title}=fileCredits(file.name,common);
   if (!artist || !title) return null;

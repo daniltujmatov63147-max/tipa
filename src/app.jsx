@@ -57,6 +57,7 @@ import { Friends } from './friends.jsx';
 import { LetterPage, TapeMaker } from './letter-page.jsx';
 import { PartyPage, peopleWord } from './party-page.jsx';
 import { addSongs } from './party.js';
+import { rereadTags } from './tags.js';
 import { hideAway, startHandoff, takeAway } from './handoff.js';
 import { readLink } from './letter.js';
 import { songOf } from './share-songs.js';
@@ -1165,7 +1166,7 @@ addEventListener('keydown', (e) => {
 render(<App />, document.getElementById('app'));
 load()
   .then(() => loadYou().catch(() => {}))
-  .then(() => { watchDevices(); followTabs(); takeLink(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); startHandoff(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
+  .then(() => { watchDevices(); followTabs(); takeLink(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); startHandoff(); rereadTags(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {

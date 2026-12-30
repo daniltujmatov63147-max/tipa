@@ -1,15 +1,13 @@
-import { parseBlob } from 'music-metadata';
 import * as db from './db.js';
 import { looksAudio, typeOf } from './audio-file.js';
 import { fileTarget } from './catalog-tools.js';
-import { fixCyrillic, fromFileName, norm } from './text.js';
-
-const tag = s => typeof s === 'string' ? fixCyrillic(s).replace(/\0/g, '').trim() : '';
+import { fromFileName, norm } from './text.js';
+import { readTags, tag, V } from './tags.js';
 
 // Используем одинаковые поля при предварительном поиске в папке и при
 // сохранении. Заполненный тег имеет приоритет над догадкой по имени файла.
 export function fileCredits(name, common, sourceTrack) {
-  const title=tag(common.title), artist=tag(common.artist) || tag(common.albumartist);
+  const title=tag(common.title), artist=tag(common.artist);
   if (title && artist) return {title,artist};
   const guess=fromFileName(name);
   if (sourceTrack && sourceTrack.source!=='local') return {
@@ -80,12 +78,12 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
     try {
       let common = {}, duration = 0;
       try {
-        const m = await parseBlob(file, { duration: false });
-        common = m.common; duration = m.format.duration || 0;
+        common = await readTags(file);
+        duration = common.duration;
       } catch { /* теги не читаются: берём название из имени файла */ }
       duration ||= await probeDuration(file);
       if (!duration) { result.failed.push(file.name); continue; }
-      const pic = common.picture?.[0];
+      const pic = common.picture;
       let cover = null;
       if (pic) cover = await squareImage(new Blob([pic.data], { type: pic.format })).catch(() => null);
       const track = {
@@ -94,11 +92,12 @@ export async function importFiles(files, existing, { onTrack, onProgress, source
         ...(online && { onlineId: sourceTrack.id, sourcePage: sourceTrack.page,
           onlineFile: ['openverse','commons'].includes(sourceTrack.source) ? sourceTrack.stream : '',
           license: sourceTrack.license, licenseUrl: sourceTrack.licenseUrl, sourceArtist: sourceTrack.artist, sourceTitle: sourceTrack.title }),
-        album: tag(common.album) || sourceTrack?.album || '',
-        genre: tag(common.genre?.[0]) || sourceTrack?.genre || '',
-        no: common.track?.no || 0,
-        disc: common.disk?.no || 0,
-        year: common.originalyear || common.year || sourceTrack?.year || 0,
+        album: common.album || sourceTrack?.album || '',
+        genre: common.genre || sourceTrack?.genre || '',
+        no: common.no || 0,
+        disc: common.disc || 0,
+        tags: V,
+        year: common.year || sourceTrack?.year || 0,
         duration, size: file.size, fileName: file.name,
         cover: !!cover, color: cover?.color || '',
         added: Date.now(), plays: 0, skips: 0, lastPlayed: 0, liked: false,
