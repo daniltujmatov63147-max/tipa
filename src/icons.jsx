@@ -40,3 +40,6 @@ export const Gramophone = I(<path d="M5 20.500h14M7 20.500v-4h10v4M9 14.500h7M15
 export const Cassette = I(<><rect x="3" y="5.500" width="18" height="13" rx="2" /><circle cx="8.500" cy="11" r="1.700" /><circle cx="15.500" cy="11" r="1.700" /><path d="M10.200 11h3.600M7.500 18.500l1.300-3h6.400l1.300 3" /></>);
 export const Pixels = I(<path d="M5 19.500h.01M5 15.500h.01M9.700 19.500h.01M9.700 15.500h.01M9.700 11.500h.01M9.700 7.500h.01M14.300 19.500h.01M14.300 15.500h.01M14.300 11.500h.01M19 19.500h.01M19 15.500h.01M19 11.500h.01M19 7.500h.01M19 3.500h.01" stroke-width="3" stroke-linecap="square" />);
 export const WaveLine = I(<path d="M2.500 13h3l2-4 3 9 3.500-13 3 11 1.500-3h3" />);
+export const Lock = I(<><rect x="5" y="11" width="14" height="9.500" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>);
+export const ShelfIcon = I(<path d="M3 20h18M5 20V6h4v14M9 20V9h4v11M14.500 9.600l3.700-1L21 19.500" />);
+export const Room = I(<path d="M4 20V5.500h16V20M2.500 20h19M8 9h8v6H8zM12 9v6M8 12h8" />);

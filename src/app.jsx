@@ -40,6 +40,9 @@ import { usePager } from './pager.js';
 import { createSpring, tracker } from './motion.js';
 import { hand } from './morph.js';
 import * as I from './icons.jsx';
+import { RoomPicker, RoomScene } from './rooms.jsx';
+import { roomNow } from './room-list.js';
+import { ShelfButton, ShelfOver, ShelfView, shelfSheet } from './shelf.jsx';
 import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
 import { TransferTab } from './transfer-ui.jsx';
 import { T, showSaved, reset, openLink, resumeSpotify, listenToHelper } from './transfer-state.js';
@@ -179,15 +182,18 @@ function Listen() {
   const fresh = all.filter((t) => !t.plays && !t.skips);
   const liked = all.filter((t) => t.liked);
   const often = all.filter((t) => t.plays > 1).sort((a, b) => b.plays - a.plays);
+  const room = roomNow();
   return (
     <>
       <h1 class="sr">Слушать</h1>
-      <Backdrop online={online?.track} />
+      {!room && <Backdrop online={online?.track} />}
       <section class="hero">
-        {online ? <div class="now-scene"><OnlineVisual p={online} idle={ui.now || web()?.expanded} />{web() && <Poke />}</div> : <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) === 'wave') && <Ghost />}<Poke /></div>}
+        {room ? <div class="stage room-stage"><RoomScene room={room.id} online={online || null} idle={ui.now || web()?.expanded}><Poke /></RoomScene></div>
+          : online ? <div class="now-scene"><OnlineVisual p={online} idle={ui.now || web()?.expanded} />{web() && <Poke />}</div> : <div class="stage"><Wave idle={ui.now} ghost />{(S.still || lookOf(current()) === 'wave') && <Ghost />}<Poke /></div>}
         {online ? <><h2>{online.track.title}</h2><p class="dim">{online.track.artist || 'Сейчас в плеере'}</p></>
           : <><h2>Вся музыка</h2><p class="dim">{onlineSongs().length ? `${all.length} на устройстве, ещё ${onlineSongs().length} онлайн` : tracksWord(all.length)}</p></>}
         {web() ? <button class="btn main open-now" onClick={()=>expand(true)}><I.Disc size={20}/>Открыть плеер</button> : <PlayBar tracks={all} title="Вся музыка" />}
+        <button class="search find" onClick={() => openPage({ type: 'room' })}><I.Room size={20} />Комната и полка</button>
         <button class="search find" onClick={() => findMusic()}><I.Search size={20} />Найти музыку в сети</button>
         <button class="search find" onClick={() => openTransfer()}><I.Migrate size={20} />Перенести плейлист</button>
         <FileButton class="search find"><I.Plus size={20} />Добавить файлы с устройства</FileButton>
@@ -453,6 +459,7 @@ function Profile({ page }) {
 function Page({ page }) {
   const all = library();
   if (page.type === 'profile') return <Profile page={page} />;
+  if (page.type === 'room') return <><BackBar /><Rooms /></>;
   if (page.type === 'transfer') return <><BackBar /><TransferTab onList={openTransfer} onFiles={findFile} onSaved={openOnline} /></>;
   if (page.type === 'search') return <><BackBar back={hasSearch() ? ()=>findMusic() : goBack} /><SearchTab onTransfer={link=>openTransfer(null,link)} localList={list => <TrackList tracks={list} title="На устройстве" />} onArtist={openArtist} onFiles={findFile} onSaved={openOnline} /></>;
   let title, tracks, cover, sub, menu, mine;
@@ -476,9 +483,23 @@ function Page({ page }) {
       <PlayBar tracks={tracks} title={title} />
       {mine && <div class="playbar"><button class="btn" onClick={() => show({ fill: mine.id })}><I.Plus size={20} />Из медиатеки</button>
         <FileButton class="btn" albumId={mine.id}><I.Plus size={20} />Из файлов</FileButton></div>}
+      <ShelfButton id={page.type === 'liked' ? 'liked' : `${page.type}:${page.id}`} />
       {page.type === 'liked' && !tracks.length && <p class="none">Нажми на сердечко у трека, и он появится здесь. Умный шаффл будет ставить такие треки чаще.</p>}
       <TrackList tracks={tracks} title={title} menu={menu} />
     </>
+  );
+}
+// Комната вокруг плеера и полка в ней.
+function Rooms() {
+  const room = roomNow(), online = web() || (S.preview?.state === 'on' && S.preview) || null;
+  return (
+    <div class="room-page">
+      {room && <div class="stage room-stage"><RoomScene room={room.id} online={online} idle={ui.now || web()?.expanded}><Poke /></RoomScene></div>}
+      <h1>{room ? room.name : 'Комната'}</h1>
+      <p class="plain dim">{room ? 'Эта комната будет на главной и в плеере. Всё в ней движется под музыку.' : 'Выбери, где слушать музыку. Комната появится на главной и в плеере, и всё в ней будет двигаться под музыку.'}</p>
+      <RoomPicker />
+      <ShelfView />
+    </div>
   );
 }
 const BackBar = ({ children, back=goBack }) => <div class="backbar"><button class="icon" aria-label="Назад" onClick={back}><I.Back /></button>{children}</div>;
@@ -504,6 +525,8 @@ function Settings() {
       <h2>{WIDE.matches ? 'Порядок кнопок слева' : 'Порядок кнопок внизу'}</h2>
       <TabOrder tabs={S.tabs} names={TABS} onChange={A.setTabs} />
       <p class="plain dim">{WIDE.matches ? 'Перетащи кнопку на новое место. Слева они встанут в том же порядке.' : 'Перетащи кнопку пальцем на новое место.'} DJ всегда посередине.</p>
+      <h2>Комната</h2>
+      <button class="btn" onClick={() => openPage({ type: 'room' })}><I.Room size={20} />{roomNow()?.name || 'Выбрать комнату'}</button>
       <h2>Анимация музыки</h2>
       <div class="looks" role="group" aria-label="Анимация музыки">{LOOKS.map(([id, label, Icon]) => (
         <button key={id} aria-pressed={S.look === id} onClick={() => A.setLook(id)}><Icon size={26} /><span>{label}{id === 'auto' && <small>Приложение само подбирает эпоху песни</small>}</span></button>))}</div>
@@ -741,17 +764,17 @@ function Scrubber() {
 }
 
 function Now() {
-  const t = current();
+  const t = current(), room = !ui.words && roomNow();
   if (!t) return null;
   return (
     <div class="now">
-      <Backdrop class="whole" />
+      {!room && <Backdrop class="whole" />}
       <div class="now-top"><button class="icon" aria-label="Свернуть" onClick={() => show({ now: false })}><I.Down /></button>
         <span>{S.ctx?.title}</span>
         <button class="icon" aria-label="Действия с треком" onClick={() => show({ menu: { id: t.id } })}><I.More /></button></div>
-      {ui.words ? <Lyrics onEdit={() => show({ edit: t.id })} />
+      {room ? <div class="now-cover now-room"><RoomScene room={room.id} idle={ui.eq || ui.queue}><Poke /></RoomScene></div> : ui.words ? <Lyrics onEdit={() => show({ edit: t.id })} />
         : <div class={`now-cover ${S.playing ? '' : 'paused'}`}>{t.cover ? <TrackCover t={t} class="big" /> : <span class="cover big"><Ghost /><Poke /></span>}</div>}
-      <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette'].includes(lookOf(current())) && <Poke />}</div>
+      {!room && <div class="now-scene"><Wave idle={ui.eq || ui.queue} />{!S.still && ['gramophone', 'cassette'].includes(lookOf(current())) && <Poke />}</div>}
       <div class="now-title"><div><h2>{t.title}</h2><p>{t.artist || 'Неизвестный исполнитель'}</p></div>
         <button class={`icon ${t.liked ? 'lit' : ''}`} aria-pressed={t.liked} aria-label="Нравится" onClick={() => A.like(t)}>{t.liked ? <I.HeartOn size={28} /> : <I.Heart size={28} />}</button></div>
       {S.shuffle || S.dj ? <button class="why dj-line" aria-label={`Настроение: ${player.djLine() || 'выбирает диджей'}. Выбрать`} data-nodrag onClick={() => show({ mood: true })}><span>{player.djLine() || 'Диджей выбирает'}</span><i>Выбрать<I.Down size={16} /></i></button>
@@ -1031,7 +1054,7 @@ function Shell({ last }) {
   };
   const p = web();
   const yt=!!p?.youtube;
-  const ytCovered=yt && !!(ui.menu || ui.song || ui.albumMenu || ui.pair || ui.fill || ui.pick || ui.edit || ui.name || ui.queue || ui.eq || ui.mood);
+  const ytCovered=yt && !!(ui.menu || ui.song || ui.albumMenu || ui.pair || ui.fill || ui.pick || ui.edit || ui.name || ui.queue || ui.eq || ui.mood || shelfSheet());
   const find=(t,files)=>files ? findFile(t) : findMusic(nameFor(t));
   const nav = <Nav tab={r.tab} onTab={onTab} api={drop} wide={wide} />;
   // Соседняя вкладка нарисована, только пока она видна на экране.
@@ -1073,6 +1096,7 @@ function Shell({ last }) {
       <Sheet open={!!ui.edit} onClose={close('edit')} title="Изменить трек"><div class="sheet-body" data-scroll><EditTrack key={last.edit} id={last.edit} /></div></Sheet>
       <Sheet open={!!ui.name} onClose={close('name')} title={last.name?.title}><div class="sheet-body" data-scroll>{last.name && <NameForm key={last.name} n={last.name} />}</div></Sheet>
       <Sheet open={!!ui.pair} onClose={() => show({ pair: false })} title="Подключить устройство"><div class="sheet-body" data-scroll><Pair onClose={() => show({ pair: false })} /></div></Sheet>
+      <ShelfOver />
       <DropFiles />
       {S.toast && <div class={`toast ${ui.now || S.onlinePlayer ? '' : 'low'}`} role="status">{S.toast.text}</div>}
     </>

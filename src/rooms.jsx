@@ -1,0 +1,140 @@
+import { useEffect, useRef } from 'preact/hooks';
+import { S, coverUrl, current } from './store.js';
+import { artwork } from './catalog-tools.js';
+import { BASS, HIGH, KICK, MID, onPulse } from './pulse.js';
+import { brush, createLayers, fit, flowOf, quiet } from './room-kit.js';
+import { ART } from './room-art.js';
+import { ROOMS, isOpen } from './room-list.js';
+import { setRoom } from './actions.js';
+import { Ghost } from './ui.jsx';
+import { Lock, WaveLine } from './icons.jsx';
+
+const FONTS = ['700 20px Unbounded', 'КОМПЫ HOLLOW'];
+const fonts = () => document.fonts?.load(...FONTS).catch(() => {});
+
+/* Комната: задний холст, дьяволёнок (и друзья рядом), передний холст. guests: [{ id, name }].
+   Крутится от музыки (s.t), а дождь, снег и пар идут всегда (s.clock). */
+export function RoomScene({ room, idle, online, guests = [], class: cls = '', children }) {
+  const box = useRef(), state = useRef(quiet({ clock: 40 })), stage = useRef(null);
+  const t = online ? online.track : current(), local = online ? S.tracks.get(t?.deviceId) : t;
+  const key = local?.cover ? `${local.id}:${local.coverAt || 0}` : online ? artwork(t?.art) : '';
+  state.current.title = t?.title || '';
+
+  useEffect(() => {
+    const el = box.current, [back, front] = el.querySelectorAll(':scope > canvas'), art = ART[room], s = state.current;
+    s.memo = {};
+    const layers = createLayers(art, back, front);
+    const draw = () => {
+      const p = layers.place;
+      if (!p) return;
+      layers.draw(s);
+      const [sx, sy] = art.sway?.(s) || [0, 0], f = art.float?.(s) || { x: sx, y: sy, turn: 0 }, { seat } = art;
+      el.querySelectorAll(':scope > .room-ghost').forEach((g, i) => {
+        // Друзья покачиваются вразнобой, а не хором.
+        const [dx, dy, k] = i ? art.guests[(i - 1) % art.guests.length] : [0, 0, 1], calm = Math.sin(s.clock * 1.4 + i * 1.7) * 2.4;
+        const size = seat.size * k * p.s, x = p.x + (seat.x + dx + f.x) * p.s, y = p.y + (seat.y + dy + f.y + calm - s.kick * 5) * p.s;
+        g.style.width = `${size.toFixed(1)}px`;
+        g.style.transform = `translate(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px) rotate(${(f.turn + Math.sin(s.clock * 1.1 + i) * 1.6).toFixed(2)}deg)`;
+      });
+    };
+    const size = () => {
+      if (!el.clientWidth || !el.clientHeight) return;
+      layers.size(el.clientWidth, el.clientHeight);
+      const p = layers.place, { seat } = art, r = seat.size * p.s;
+      for (const [k, v] of [['--gx', p.x + seat.x * p.s - r * 0.4], ['--gy', p.y + seat.y * p.s - r * 0.34], ['--gw', r * 0.8]]) el.style.setProperty(k, `${v.toFixed(0)}px`);
+      draw();
+    };
+    stage.current = { draw, s };
+    const watch = new ResizeObserver(size);
+    watch.observe(el);
+    let live = true;
+    fonts()?.then(() => live && size()); // вывески написаны шрифтом приложения
+    return () => { live = false; watch.disconnect(); stage.current = null; };
+  }, [room]);
+
+  useEffect(() => {
+    let live = true;
+    const s = state.current, show = (img) => { if (live) { s.cover = img; stage.current?.draw(); } };
+    (async () => {
+      const url = local?.cover ? await coverUrl(local.id) : key;
+      if (!url) return show(null);
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.src = url;
+      await img.decode();
+      show(img);
+    })().catch(() => show(null));
+    return () => { live = false; };
+  }, [key]);
+
+  useEffect(() => {
+    if (idle || S.still) { const s = state.current; Object.assign(s, { kick: 0 }); stage.current?.draw(); return; }
+    const speed = () => (!online ? Number(S.playing) : online.track.kind === 'embed' && !online.native ? 0.6
+      : Number(!online.audio?.paused && !online.audio?.ended && !online.problem && online.audio?.readyState >= 2));
+    const tick = (level, dt, band) => {
+      const s = state.current;
+      s.run += (speed() - s.run) * Math.min(1, dt * 2.5);
+      s.dt = dt; s.t += dt * s.run; s.clock += dt;
+      s.kick = level(KICK); s.bass = level(BASS); s.mid = level(MID); s.high = level(HIGH);
+      s.band = band; s.flow = flowOf(band);
+      s.progress = online ? (online.audio?.currentTime || 0) / (online.duration || 1) : S.position / (S.duration || 1);
+      stage.current?.draw();
+    };
+    // За краем экрана комната не рисуется, чтобы телефон не грелся.
+    let off = null;
+    const see = new IntersectionObserver(([e]) => { if (e.isIntersecting) off ||= onPulse(tick, true, online); else { off?.(); off = null; } });
+    see.observe(box.current);
+    return () => { see.disconnect(); off?.(); };
+  }, [idle, S.still, online, room]);
+
+  return (
+    <div class={`room ${cls}`} ref={box}>
+      <canvas aria-hidden="true" />
+      <span class="room-ghost" aria-hidden="true"><Ghost online={online} /></span>
+      {guests.map((g) => <span key={g.id} class="room-ghost guest"><Ghost online={online} /><b>{g.name}</b></span>)}
+      <canvas aria-hidden="true" />
+      {children}
+    </div>
+  );
+}
+
+/* ---------- Выбор комнаты ---------- */
+
+// Миниатюра это та же комната, нарисованная один раз.
+let ghost;
+const loadGhost = () => (ghost ||= (async () => { const i = new Image(); i.src = 'ghost.webp'; await i.decode(); return i; })());
+let turn = Promise.resolve();
+function Thumb({ id }) {
+  const ref = useRef();
+  useEffect(() => {
+    let live = true;
+    // По одной за кадр: девять комнат сразу задержали бы открытие страницы.
+    turn = turn.then(() => new Promise(requestAnimationFrame)).then(async () => {
+      if (!live) return;
+      const [img] = await Promise.all([loadGhost(), fonts()]), c = ref.current;
+      if (!live || !c) return;
+      const g = c.getContext('2d'), art = ART[id], p = fit(c.width, c.height), k = brush(g, p.s), s = quiet({ t: 2, clock: 3, kick: 0.4, bass: 0.6 });
+      const layer = (f) => f && (g.setTransform(p.s, 0, 0, p.s, p.x, p.y), f(k, s));
+      layer(art.back); layer(art.behind); layer(art.mid); layer(art.near);
+      const { x, y, size } = art.seat;
+      k.glow(x, y, size * 0.7, '#b26bff', 0.7);
+      g.drawImage(img, x - size / 2, y - size / 2, size, size);
+      layer(art.front); layer(art.before);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [id]);
+  return <canvas ref={ref} width="330" height="230" aria-hidden="true" />;
+}
+
+export function RoomPicker() {
+  return (
+    <ul class="room-picks">
+      <li><button aria-pressed={!S.room} onClick={() => setRoom('')}><span class="room-pic none-pic"><WaveLine size={34} /></span><b>Без комнаты</b></button></li>
+      {ROOMS.map((r) => {
+        const open = isOpen(r);
+        return <li key={r.id}><button aria-pressed={S.room === r.id} disabled={!open} onClick={() => setRoom(r.id)}>
+          <span class="room-pic"><Thumb id={r.id} />{!open && <i><Lock size={26} /></i>}</span><b>{r.name}</b>{!open && <small>{r.hint}</small>}</button></li>;
+      })}
+    </ul>
+  );
+}

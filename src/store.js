@@ -15,6 +15,8 @@ export const S = {
   tint: 'cover', // цвет приложения: 'cover' по обложке трека, 'own' всегда свой
   still: false, // без анимаций
   look: 'auto', // анимация музыки: gramophone, cassette, pixels, wave или auto (по году трека)
+  room: '', // комната вокруг плеера: src/room-list.js
+  shelf: [], // альбомы на полке: src/shelf.js
   tabs: ['listen', 'library', 'news', 'settings'], // порядок вкладок, диджей всегда посередине
   volume: 1,
   news: { follow: [], muted: [], unseen: [] }, // на кого подписан и что ещё не видел
@@ -61,9 +63,11 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists, room, shelf] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists', 'room', 'shelf'].map((k) => db.get('kv', k)),
   ]);
+  if (typeof room === 'string') S.room = room;
+  if (Array.isArray(shelf)) S.shelf = shelf.filter((x) => x?.id && x.kind);
   if (onlineStats && typeof onlineStats === 'object') S.onlineStats = onlineStats;
   if (sortOrders && typeof sortOrders === 'object') S.sortOrders = sortOrders;
   if (Array.isArray(genrePlaylists)) S.genrePlaylists=genrePlaylists.filter(x=>x?.id && Array.isArray(x.tracks) && Array.isArray(x.device)).slice(0,32);

@@ -1,5 +1,6 @@
 import { S, current, subscribe } from './store.js';
 import { matchStatusBar } from './statusbar.js';
+import { roomNow } from './room-list.js';
 
 /* Всё приложение красится одним тоном: --h (оттенок) и --k (насыщенность). Остальные цвета из них считает CSS. */
 const OWN = { dark: 302, light: 340 }; // фиолетовый и розовый
@@ -26,7 +27,9 @@ export function applyTheme() {
   root.toggleAttribute('data-still', S.still);
   const dark = S.theme === 'dark' || (S.theme === 'system' && systemDark.matches);
   const t = current();
-  const { h, k } = (S.tint === 'cover' && t?.cover && toneOf(t.color)) || { h: OWN[dark ? 'dark' : 'light'], k: 1 };
+  // В комнате приложение берёт её цвет, чтобы кнопки и сцена были одного тона.
+  const [rh, rk] = roomNow()?.tone || [];
+  const { h, k } = (rk && { h: rh, k: rk }) || (S.tint === 'cover' && t?.cover && toneOf(t.color)) || { h: OWN[dark ? 'dark' : 'light'], k: 1 };
   // Поворачиваем по короткой дуге, чтобы при смене трека не мелькала вся радуга.
   const from = now.h, turn = ((((h - from) % 360) + 540) % 360) - 180;
   if (Math.abs(turn) > 0.01 || k !== now.k || dark !== now.dark || !root.style.getPropertyValue('--h')) {
