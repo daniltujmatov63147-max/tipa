@@ -48,6 +48,12 @@ import { ShelfButton, ShelfOver, ShelfView, shelfSheet } from './shelf.jsx';
 import { SearchTab, OnlineLibrary, OnlinePlayer, Transfer, CatalogTracks } from './discovery.jsx';
 import { TransferTab } from './transfer-ui.jsx';
 import { T, showSaved, reset, openLink, resumeSpotify, listenToHelper } from './transfer-state.js';
+import { Friends } from './friends.jsx';
+import { LetterPage, TapeMaker } from './letter-page.jsx';
+import { PartyPage, peopleWord } from './party-page.jsx';
+import { addSongs } from './party.js';
+import { readLink } from './letter.js';
+import { songOf } from './share-songs.js';
 import { nameFor, search, results, savedOnline, listen, resetSearch, hasSearch } from './discovery.js';
 
 const { tracksWord } = A;
@@ -94,6 +100,18 @@ function Panel({ id, on, tab, children }) {
     </div>
   );
 }
+// Ссылка от друга: кассета или приглашение в комнату. Гостю на iPhone не показываем просьбу сначала поставить приложение.
+let guest = false;
+const followLink = (l) => openPage(l.kind === 'party' ? { type: 'party', id: l.key } : { type: 'letter', id: (l.key || l.data).slice(0, 40), link: l });
+function takeLink() {
+  const l = readLink(location.hash);
+  if (!l) return;
+  guest = true;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  followLink(l);
+}
+addEventListener('hashchange', takeLink);
+const openTape = (tracks, title) => { if (tracks) S.tapeSongs = { songs: tracks.slice(0, 60).map((t) => ({ id: t.id, song: songOf(t) })).filter((x) => x.song), title }; openPage({ type: 'tape' }); };
 const openPage = (page) => go({ tab: route().tab, page });
 const goBack = () => (history.length > 1 ? history.back() : go({ tab: 'library' }, true));
 
@@ -204,6 +222,7 @@ function Listen() {
         {all.length > 5 && <button class={`btn dj ${S.dj ? 'lit' : ''}`} onClick={() => (S.dj ? show({ mood: true }) : player.startDj())}><I.Disc size={26} /><span><b>Диджей</b><small>{S.dj && player.djLine() ? player.djLine() : 'Сам выбирает музыку и меняет настроение'}</small></span></button>}
         {S.listening && <p class="dim fine" role="status">Узнаю настроение треков: {S.listening.done} из {S.listening.total}</p>}
       </section>
+      <Friends onTape={() => openTape()} onParty={() => openPage({ type: 'party' })} onLink={followLink} />
       <ComputerHint onPair={() => show({ pair: true })} />
       <YouHome openPage={openPage} onMemo={openMemo} />
       <Shelf title="Любимое" tracks={liked} />
@@ -245,6 +264,7 @@ function Empty() {
       <button class="btn" onClick={() => findMusic()}><I.Search size={20} />Найти музыку онлайн</button>
       <button class="link" onClick={() => openTransfer()}>Перенести плейлист</button>
       {!!(S.onlineTracks.length || S.playlists.length || S.genrePlaylists.length) && <button class="link" onClick={openOnline}>Мои онлайн-треки</button>}
+      <Friends onTape={() => openTape()} onParty={() => openPage({ type: 'party' })} onLink={followLink} />
       <p class="fine">Подходят MP3, M4A, FLAC, WAV и AAC. Можно отметить сразу много файлов.{PHONE && ' Потом эту же музыку можно слушать и на компьютере: он подключается в «Настройках».'}</p>
     </div>
   );
@@ -361,6 +381,12 @@ function SongList({ list, title, order }) {
   );
 }
 
+// Свой файл для песни из комнаты. Теги могут не совпасть с названием, поэтому связываем напрямую.
+async function ownFile(files, t) {
+  const r = await A.addFiles(files.slice(0, 1));
+  if (r.ids?.[0]) updateTrack(r.ids[0], { song: songId(t), at: Date.now() });
+}
+
 function SongMenu({ t }) {
   if (!t) return null;
   const act = (f) => () => { show({ song: null }); f(); };
@@ -377,6 +403,7 @@ function SongMenu({ t }) {
     <>
       <div class="menu-head"><Cover /><span class="row-text"><b>{t.title}</b><span>{t.artist || 'Неизвестный исполнитель'}</span></span></div>
       <div class="menu">
+        {S.jam && <button onClick={act(() => addSongs([t]))}>Добавить в общую комнату</button>}
         <button onClick={act(() => playSong(t, [t], t.title))}>Слушать онлайн</button>
         <label>Загрузить свой файл<input type="file" accept={ACCEPT} class="hidden-input" onChange={own} /></label>
         <button onClick={act(() => openMemo(t))}>Записать воспоминание</button>
@@ -468,6 +495,9 @@ function Page({ page }) {
   if (page.type === 'match') return <><BackBar /><MatchPage id={page.id} goBack={goBack} /></>;
   if (page.type === 'memories') return <><BackBar /><MemoriesPage onMemo={openMemo} /></>;
   if (page.type === 'awards') return <><BackBar /><AwardsPage openPage={openPage} /></>;
+  if (page.type === 'tape') return <><BackBar /><TapeMaker onOpen={followLink} /></>;
+  if (page.type === 'letter') return <><BackBar back={guest ? () => go({ tab: 'listen' }) : goBack} /><LetterPage link={page.link} onOwn={() => openTape()} onInstall={IOS && !STANDALONE ? () => { guest = false; emit(); } : null} onFind={(t) => findMusic(nameFor(t))} /></>;
+  if (page.type === 'party') return <><BackBar back={guest ? () => go({ tab: 'listen' }) : goBack} /><PartyPage link={page.id} onLeave={() => go({ tab: 'listen' })} onFind={(t) => findMusic(nameFor(t))} onFiles={ownFile} /></>;
   if (page.type === 'profile') return <Profile page={page} />;
   if (page.type === 'room') return <><BackBar /><Rooms /></>;
   if (page.type === 'transfer') return <><BackBar /><TransferTab onList={openTransfer} onFiles={findFile} onSaved={openOnline} /></>;
@@ -494,6 +524,7 @@ function Page({ page }) {
       {mine && <div class="playbar"><button class="btn" onClick={() => show({ fill: mine.id })}><I.Plus size={20} />Из медиатеки</button>
         <FileButton class="btn" albumId={mine.id}><I.Plus size={20} />Из файлов</FileButton></div>}
       <ShelfButton id={page.type === 'liked' ? 'liked' : `${page.type}:${page.id}`} />
+      {tracks.length > 0 && <div class="playbar"><button class="btn" onClick={() => openTape(tracks, title)}><I.Cassette size={20} />Отправить кассетой</button>{S.jam && <button class="btn" onClick={() => addSongs(tracks)}><I.Friends size={20} />В комнату</button>}</div>}
       {page.type === 'liked' && !tracks.length && <p class="none">Нажми на сердечко у трека, и он появится здесь. Умный шаффл будет ставить такие треки чаще.</p>}
       <TrackList tracks={tracks} title={title} menu={menu} />
     </>
@@ -883,6 +914,7 @@ function TrackMenu({ m }) {
         {t.onlineId && /^https:\/\/creativecommons\.org\//.test(t.licenseUrl) &&
           <a class="source-credit" href={t.licenseUrl} target="_blank" rel="noopener noreferrer">Лицензия {t.license}<I.External size={16} /></a>}
         <button onClick={act(()=>exportCopy(t))}>Сохранить копию в файлы</button>
+        {S.jam && <button onClick={act(() => addSongs([t]))}>Добавить в общую комнату</button>}
         <button onClick={act(() => player.enqueue(t.id, true))}>Играть следующим</button>
         <button onClick={act(() => player.enqueue(t.id))}>Добавить в очередь</button>
         <button onClick={act(() => A.like(t))}>{t.liked ? 'Убрать из любимых' : 'В любимое'}</button>
@@ -1021,7 +1053,7 @@ function App() {
   useStore();
   const [skip, setSkip] = useState(false);
   const last = { menu: useLast(ui.menu), song: useLast(ui.song), pick: useLast(ui.pick), edit: useLast(ui.edit), name: useLast(ui.name), fill: useLast(ui.fill), albumMenu: useLast(ui.albumMenu), memo: useLast(ui.memo) };
-  if (IOS && !STANDALONE && !skip && !S.friendOpened) return <Install onSkip={() => setSkip(true)} />;
+  if (IOS && !STANDALONE && !skip && !S.friendOpened && !guest) return <Install onSkip={() => setSkip(true)} />;
   if (!S.ready) return null;
   return <Shell last={last} />;
 }
@@ -1085,6 +1117,7 @@ function Shell({ last }) {
       <div class="dock" inert={yt && p.expanded}>
         {wide && nav}
         {S.update && !S.playlistBusy && <button class="glass update" onClick={applyUpdate}><span>Вышла новая версия</span><b>Обновить</b></button>}
+        {S.jam && r.page?.type !== 'party' && <button class="glass update" onClick={() => openPage({ type: 'party' })}><span>{S.jam.unread ? `Новых сообщений: ${S.jam.unread}` : `Слушаем вместе, ${peopleWord(S.jam.people.length)}`}</span><b>Комната</b></button>}
         <Transfer />
         <OnlinePlayer onFiles={findFile} />
         <Bar tab={r.tab} wide={wide} pages={pages}>{!wide && nav}</Bar>
@@ -1092,7 +1125,7 @@ function Shell({ last }) {
       {yt && <YouTubeNow p={p} expand={expand} covered={ytCovered} find={find} PlayButton={PlayButton}/>}
       </div>
       {!yt && <Sheet open={p ? p.expanded : ui.now && !!current()} onClose={()=>expand(false)} title="Сейчас играет" full>
-        {p ? <WebNow p={p} collapse={()=>expand(false)} queue={()=>show({queue:true})}
+        {p ? <WebNow p={p} collapse={()=>expand(false)} queue={()=>{ if (p.session.guide) { expand(false);if (r.page?.type!=='party') openPage({type:'party'}); } else show({queue:true}); }}
           find={find}
           settings={openMusicSettings} artist={openArtist} PlayButton={PlayButton} Scrubber={Scrubber} Volume={Volume} showVolume={!PHONE || player.LIVE_VOLUME} /> : <Now/>}
       </Sheet>}
@@ -1133,7 +1166,7 @@ addEventListener('keydown', (e) => {
 render(<App />, document.getElementById('app'));
 load()
   .then(() => loadYou().catch(() => {}))
-  .then(() => { followTabs(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
+  .then(() => { followTabs(); takeLink(); listenToHelper(() => openTransfer()); resumeSpotify(() => go({ tab: 'library', page: { type: 'transfer' } }, true)); refreshFeed(); startLink(); learnMoods(); player.applyVolume(); resumeAfterUpdate(); })
   .catch(() => { document.getElementById('app').textContent = 'Не удалось открыть хранилище. Закрой приложение и открой снова.'; });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname))) {

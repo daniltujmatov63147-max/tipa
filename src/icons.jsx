@@ -15,6 +15,10 @@ export const More = I(<><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12"
 export const Plus = I(<path d="M12 5v14M5 12h14" />);
 export const Back = I(<path d="M15 5l-7 7 7 7" />);
 export const Down = I(<path d="M5 9l7 7 7-7" />);
+export const Up = I(<path d="M12 19V5M6 11l6-6 6 6" />);
+export const Mic = I(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.500a6.500 6.500 0 0 0 13 0M12 18v3" /></>);
+export const Send = I(<path d="M4 12h15M13 6l6 6-6 6" />);
+export const Friends = I(<><circle cx="9" cy="8.500" r="3.500" /><path d="M2.500 19.500c.6-3.600 3-5.500 6.500-5.500s5.900 1.900 6.500 5.500M15.500 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c1.900.8 3.100 2.500 3.500 5" /></>);
 export const Close = I(<path d="M6 6l12 12M18 6 6 18" />);
 export const Search = I(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.3-4.3" /></>);
 export const Migrate = I(<path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4" />);

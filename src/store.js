@@ -34,6 +34,9 @@ export const S = {
   pair: null,
   listening: null, // сколько треков уже прослушано ради настроения
   side: { pinned: false, width: 208 }, // разделы слева на компьютере: src/rail.jsx
+  hue: 302, // цвет моего призрака у друзей: src/party.js
+  letters: [], // отправленные и полученные кассеты: src/letter-page.jsx
+  jam: null, taping: false, tapeSongs: null, // комната и кассета, которую сейчас собирают
   hintOff: false, // подсказку про компьютер закрыли
 };
 
@@ -63,8 +66,8 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists, room, shelf] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists', 'room', 'shelf'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists, room, shelf, hue, letters] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists', 'room', 'shelf', 'hue', 'letters'].map((k) => db.get('kv', k)),
   ]);
   if (typeof room === 'string') S.room = room;
   if (Array.isArray(shelf)) S.shelf = shelf.filter((x) => x?.id && x.kind);
@@ -82,6 +85,8 @@ export async function load() {
   if (link) S.link = link;
   if (gone) S.gone = gone;
   if (side?.width >= 170 && side.width <= 380) S.side = { pinned: !!side.pinned, width: side.width };
+  if (Number(hue)) S.hue = Number(hue);
+  if (Array.isArray(letters)) S.letters = letters.filter((x) => x?.link && x.letter);
   S.hintOff = !!hintOff;
   if (volume >= 0) S.volume = volume;
   if (['wave', 'pixels', 'cassette', 'gramophone', 'retro', 'auto'].includes(look)) S.look = look;
