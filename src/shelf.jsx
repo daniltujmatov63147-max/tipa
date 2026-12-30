@@ -23,7 +23,7 @@ const Art = ({ x }) => {
 function Box({ x, kind = x.kind }) {
   return (
     <span class={`box-of ${kind}`}>
-      {kind === 'vinyl' && <i class="peek" />}
+      {kind === 'vinyl' && <i class="disc-edge" />}
       {kind === 'usb' ? <Medium x={x} kind="usb" /> : <Art x={x} />}
       {kind === 'cassette' && <b>{x.title}</b>}
     </span>
@@ -135,11 +135,11 @@ function Device({ kind }) {
 
 // Сцена поверх экрана: коробка прилетает с полки, дьяволёнок достаёт носитель, вставляет, начинается музыка.
 function Show({ x, play, from }) {
-  const root = useRef();
+  const root = useRef(), act = useRef({ hold: true, t: 0 });
   useLayoutEffect(() => {
     const el = root.current, q = (n) => el.querySelector(n), part = {}, kind = x.kind;
     el.querySelectorAll('[data-p]').forEach((n) => { (part[n.dataset.p] ||= []).push(n); });
-    const stage = q('.show-in'), box = q('.show-box'), disc = q('.show-disc'), ghost = q('.show-ghost'), device = q('.device');
+    const stage = q('.show-in'), box = q('.show-box'), disc = q('.show-disc'), ghosts = el.querySelectorAll('.show-ghost'), device = q('.device');
     const frame = stage.getBoundingClientRect(), k = frame.width / 360, big = kind === 'usb' ? 118 : 150;
     // Место коробки на полке в единицах сцены: оттуда она и вылетает.
     const home = { x: (from.left + from.width / 2 - frame.left) / k, y: (from.top + from.height / 2 - frame.top) / k, h: from.height / k };
@@ -147,7 +147,7 @@ function Show({ x, play, from }) {
     const begin = () => { if (!started) { started = true; play(); } };
     const draw = (now) => {
       start ||= now; const t = (now - start) / 1000, dt = (now - (last || now)) / 1000, p = pose(t, kind), d = p.device;
-      last = now;
+      last = now; act.current.t = t;
       if (t >= START) begin();
       if (t >= LONG) { set({ show: null }); return; }
       el.style.setProperty('--shade', p.shade.toFixed(3));
@@ -157,7 +157,7 @@ function Show({ x, play, from }) {
       box.toggleAttribute('data-empty', p.disc.shown);
       disc.style.opacity = p.disc.shown ? 1 : 0;
       disc.style.transform = `translate(${p.disc.x}px, ${p.disc.y}px) translate(-50%, -50%) scale(${p.disc.w / SIZE[kind]}, ${(p.disc.w / SIZE[kind]) * p.disc.flat}) rotate(${p.disc.turn}deg)`;
-      ghost.style.transform = `translate(${p.ghost.x}px, ${p.ghost.y}px) translate(-50%, -50%) rotate(${p.ghost.turn}deg)`;
+      ghosts.forEach((g) => { g.style.transform = `translate(${p.ghost.x}px, ${p.ghost.y}px) translate(-50%, -50%) rotate(${p.ghost.turn}deg)`; });
       device.style.transform = `translateY(${d.rise * 230}px)`;
       device.style.opacity = 1 - d.rise;
       spin += dt * d.on * 300;
@@ -179,8 +179,9 @@ function Show({ x, play, from }) {
   return (
     <div class="show" ref={root} role="status" aria-label={`Ставлю «${x.title}»`} onClick={() => set({ show: null })}>
       <div class="show-in">
-        <span class="show-ghost"><Ghost /></span>
+        <span class="show-ghost"><Ghost act={act.current} /></span>
         <span class="show-disc" style={{ zIndex: x.kind === 'usb' ? 1 : 3 }}><Medium x={x} kind={x.kind} /></span>
+        <span class="show-ghost paws"><Ghost act={act.current} front /></span>
         <Device kind={x.kind} />
         <span class="show-box"><Box x={x} /></span>
       </div>

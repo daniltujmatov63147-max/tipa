@@ -8,7 +8,7 @@ const ROAD = 322, FLOOR = 372, WHEELS = [[296, 361], [540, 361]];
 const bounce = (s) => Math.sin(s.t * 9) * 0.7 * s.run - s.kick * 3;
 
 export default {
-  seat: { x: 424, y: 236, size: 178 }, guests: [[-92, 2, 0.66], [86, 4, 0.55], [-152, -46, 0.45], [134, -50, 0.42]],
+  act: { drive: true }, seat: { x: 424, y: 236, size: 178 }, guests: [[-92, 2, 0.66], [86, 4, 0.55], [-152, -46, 0.45], [134, -50, 0.42]],
   sway: (s) => [0, bounce(s)], lift: bounce,
   back(k) {
     k.box(-20, -20, 840, 360, k.down(0, 290, '#0a0524', [0.42, '#2c0d50'], [0.72, '#8c1f6c'], [0.9, '#ff5e6c'], '#ffb45e'));

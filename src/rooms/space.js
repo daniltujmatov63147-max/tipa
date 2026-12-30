@@ -9,7 +9,7 @@ const LEDS = Array.from({ length: 72 }, (_, i) => ({ x: 176 + (i % 18) * 26, y: 
 const PX = 470, PY = 268, PR = 128;
 
 export default {
-  seat: { x: 480, y: 186, size: 200 }, guests: [[-118, -56, 0.52], [92, 62, 0.52], [-222, -14, 0.48], [102, -84, 0.45]],
+  act: { float: true }, seat: { x: 480, y: 186, size: 200 }, guests: [[-118, -56, 0.52], [92, 62, 0.52], [-222, -14, 0.48], [102, -84, 0.45]],
   float: (s) => ({ x: Math.sin(s.clock * 0.42) * 15, y: Math.sin(s.clock * 0.61) * 12, turn: Math.sin(s.clock * 0.33) * 13 }),
   back(k) { k.box(-20, -20, 840, 460, '#03040d'); k.glow(300, 120, 260, '#5b2bd6', 0.5, 140); k.glow(560, 90, 200, '#d63f9a', 0.32, 120); k.glow(240, 240, 180, '#1b7fd6', 0.3); },
   behind(k, s) {

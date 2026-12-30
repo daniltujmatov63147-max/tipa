@@ -7,6 +7,8 @@ import { ART } from './room-art.js';
 import { ROOMS, isOpen } from './room-list.js';
 import { setRoom } from './actions.js';
 import { Ghost } from './ui.jsx';
+import { drawImp } from './imp-draw.js';
+import { pose } from './imp-pose.js';
 import { Lock, WaveLine } from './icons.jsx';
 
 const FONTS = ['700 20px Unbounded', 'КОМПЫ HOLLOW'];
@@ -34,10 +36,11 @@ export function RoomScene({ room, idle, online, guests = [], self, class: cls = 
       el.querySelectorAll(':scope > .room-ghost').forEach((g, i) => {
         // Друзья покачиваются вразнобой, а не хором.
         const n = art.guests.length, far = i > n ? Math.floor((i - 1) / n) : 0, [gx, gy, gk] = i ? art.guests[(i - 1) % n] : [0, 0, 1];
-        const dx = gx + far * 34, dy = gy - far * 44, k = gk * 0.86 ** far, calm = Math.sin(s.clock * 1.4 + i * 1.7) * 2.4;
+        const walk = art.roam ? Math.sin(s.clock * 0.5 + i * 2.3) * art.roam * (i ? 0.5 : 1) : 0;
+        const dx = gx + far * 34 + walk, dy = gy - far * 44, k = gk * 0.86 ** far, calm = Math.sin(s.clock * 1.4 + i * 1.7) * 2.4;
         const size = seat.size * k * p.s, x = p.x + (seat.x + dx + f.x) * p.s, y = p.y + (seat.y + dy + f.y + calm - s.kick * 5) * p.s;
         g.style.width = `${size.toFixed(1)}px`;
-        g.style.transform = `translate(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px) rotate(${(f.turn + Math.sin(s.clock * 1.1 + i) * 1.6).toFixed(2)}deg)`;
+        g.style.transform = `translate(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px) rotate(${(f.turn + (art.roam ? Math.cos(s.clock * 0.5 + i * 2.3) * 2.6 : 0) + Math.sin(s.clock * 1.1 + i) * 1.6).toFixed(2)}deg)`;
         if (over[i]) { over[i].style.width = over[i].style.height = g.style.width; over[i].style.transform = g.style.transform.replace(/ rotate.*/, ''); over[i].style.setProperty('--slide', `${(Math.max(82, Math.min(el.clientWidth - 82, x)) - x).toFixed(0)}px`); over[i].style.setProperty('--drop', `${Math.max(0, 74 - (y - size * 0.38)).toFixed(0)}px`); }
       });
     };
@@ -94,8 +97,8 @@ export function RoomScene({ room, idle, online, guests = [], self, class: cls = 
   return (
     <div class={`room ${cls}`} ref={box}>
       <canvas aria-hidden="true" />
-      <span class="room-ghost" aria-hidden="true"><Ghost online={online} /></span>
-      {guests.map((g) => <span key={g.id} class={`room-ghost guest ${g.dim ? 'dim-ghost' : ''}`} aria-hidden="true"><Ghost online={online} wear={g.wear} /></span>)}
+      <span class="room-ghost" aria-hidden="true"><Ghost online={online} idle={idle} act={ART[room].act} /></span>
+      {guests.map((g, i) => <span key={g.id} class={`room-ghost guest ${g.dim ? 'dim-ghost' : ''}`} aria-hidden="true"><Ghost online={online} idle={idle} wear={g.wear} seed={i + 1} act={ART[room].act?.float && ART[room].act} /></span>)}
       <canvas aria-hidden="true" />
       {(self || guests.length > 0) && <span class="room-over">{self}</span>}
       {guests.map((g) => <span key={g.id} class="room-over">{g.over}<b>{g.name}</b>{g.dim && <small>{g.dim}</small>}</span>)}
@@ -107,8 +110,6 @@ export function RoomScene({ room, idle, online, guests = [], self, class: cls = 
 /* ---------- Выбор комнаты ---------- */
 
 // Миниатюра это та же комната, нарисованная один раз.
-let ghost;
-const loadGhost = () => (ghost ||= (async () => { const i = new Image(); i.src = 'ghost.webp'; await i.decode(); return i; })());
 let turn = Promise.resolve();
 function Thumb({ id }) {
   const ref = useRef();
@@ -117,14 +118,16 @@ function Thumb({ id }) {
     // По одной за кадр: девять комнат сразу задержали бы открытие страницы.
     turn = turn.then(() => new Promise(requestAnimationFrame)).then(async () => {
       if (!live) return;
-      const [img] = await Promise.all([loadGhost(), fonts()]), c = ref.current;
+      await fonts();
+      const c = ref.current;
       if (!live || !c) return;
       const g = c.getContext('2d'), art = ART[id], p = fit(c.width, c.height), k = brush(g, p.s), s = quiet({ t: 2, clock: 3, kick: 0.4, bass: 0.6 });
       const layer = (f) => f && (g.setTransform(p.s, 0, 0, p.s, p.x, p.y), f(k, s));
       layer(art.back); layer(art.behind); layer(art.mid); layer(art.near);
       const { x, y, size } = art.seat;
       k.glow(x, y, size * 0.7, '#b26bff', 0.7);
-      g.drawImage(img, x - size / 2, y - size / 2, size, size);
+      g.save(); g.translate(x - size / 2, y - size / 2); g.scale(size / 640, size / 640);
+      drawImp(g, (p.s * size) / 640, pose({ time: 1, kick: 0.2 }, art.act), { time: 1 }); g.restore();
       layer(art.front); layer(art.before);
     }).catch(() => {});
     return () => { live = false; };

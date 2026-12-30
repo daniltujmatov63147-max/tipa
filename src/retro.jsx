@@ -59,7 +59,7 @@ export function Retro({ idle, online }) {
         {Array.from({ length: LAMPS }, (_, i) => <rect key={i} data-p="lamp" x={217 + i * 9.500} y="172" width="6" height="11" rx="2" fill={i > 6 ? '#ff7a5c' : i > 4 ? '#ffd25c' : '#8dfab0'} opacity=".16" />)}
         <circle cx="298" cy="146" r="9" fill="url(#r-metal)" /><path d="M298 146v-7" stroke="#333" stroke-width="2" /><circle data-p="eye" cx="226" cy="156" r="3.500" fill="#ff5a4a" />
       </svg>
-      <span class="ghost"><GhostArt /></span>
+      <span class="ghost"><GhostArt online={online} idle={idle} /></span>
     </span>
   );
 }

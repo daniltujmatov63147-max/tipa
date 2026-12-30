@@ -1,6 +1,7 @@
+import { Imp } from './imp.jsx';
 import { S } from './store.js';
 
-/* Картинка Данилы и то, что на неё надето. Сам призрак не меняется, вещи рисуются поверх. Координаты по картинке 640 на 640. */
+/* Дьяволёнок Данилы и то, что на него надето. Вещи рисуются поверх и ходят вместе с головой. Координаты по картинке 640 на 640. */
 const Gold = () => (
   <>
     <defs>
@@ -36,13 +37,16 @@ const Hat = () => (
 export const WEAR = { gold: Gold, birthday: Hat };
 
 // wear: примерить вещь, не надевая. Без него на призраке то, что выбрано в наградах.
-export function GhostArt({ wear = S.wear }) {
+// act: чем он занят (src/imp-pose.js), front: отдельный слой с лапами поверх того, что он держит.
+export function GhostArt({ wear = S.wear, online, act, idle, seed, front }) {
+  if (front) return <Imp {...{ online, act, idle, seed }} layer="front" />;
   const Thing = WEAR[wear];
   return (
     <>
-      <img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} />
-      <img class="ghost-body" src="ghost.webp" alt="" draggable={false} />
-      {Thing && <svg class="ghost-body ghost-wear" viewBox="0 0 640 640" overflow="visible"><Thing /></svg>}
+      <img class="ghost-glow" src="imp-glow.webp" alt="" draggable={false} />
+      <Imp {...{ online, act, idle, seed }} layer={act?.hold ? 'back' : 'all'}>
+        {Thing && <svg class="ghost-wear" viewBox="0 0 640 640" overflow="visible"><g><Thing /></g></svg>}
+      </Imp>
     </>
   );
 }

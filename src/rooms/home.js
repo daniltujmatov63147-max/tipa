@@ -7,7 +7,7 @@ const TOYS = Array.from({ length: 34 }, (_, i) => { const p = Math.sqrt((i + 1) 
 const FAIRY = Array.from({ length: 19 }, (_, i) => { const u = i / 18; return u < 0.3 ? [214, 60 + (0.3 - u) * 480] : u < 0.7 ? [214 + ((u - 0.3) / 0.4) * 176, 50 + Math.sin(((u - 0.3) / 0.4) * Math.PI * 2) ** 2 * 8] : [390, 60 + (u - 0.7) * 480]; });
 
 export default {
-  seat: { x: 500, y: 240, size: 206 }, guests: [[-255, 58, 0.55], [-188, -44, 0.48], [84, -112, 0.44], [-104, -66, 0.44]],
+  act: { calm: true }, seat: { x: 500, y: 240, size: 206 }, guests: [[-255, 58, 0.55], [-188, -44, 0.48], [84, -112, 0.44], [-104, -66, 0.44]],
   back(k) {
     k.box(-20, -20, 840, 460, k.down(0, 330, '#5a2f22', [0.5, '#7a4430'], '#3f2119')); for (let i = 0; i < 27; i++) for (let j = 0; j < 9; j++) k.at(16 + i * 30 + (j % 2) * 15, 20 + j * 36, () => k.shape('M0-7Q5 0 0 7-5 0 0-7z', '#ffcf9a0f'));
     k.glow(610, 150, 330, '#ffb052', 0.5); k.glow(130, 220, 200, '#ff7a3c', 0.22);

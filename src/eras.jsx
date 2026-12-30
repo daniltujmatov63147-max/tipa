@@ -33,6 +33,7 @@ export function useScene(draw, idle, needBars, online) {
 
 /* ---------- Граммофон ---------- */
 
+const CRANK = { crank: true };
 const NOTES = 11, MOUTH = [104, 84], HUB = [276, 186];
 // Восьмая, две восьмые под ребром и шестнадцатая.
 const NOTE = [
@@ -119,7 +120,7 @@ export function Gramophone({ idle, online }) {
         <g data-p="crank"><rect x={HUB[0] + 10} y={HUB[1] - 5} width="17" height="10" rx="5" fill="url(#g-metal)" class="rim" /></g>
         {range(NOTES).map((i) => <path key={i} data-p="note" d={NOTE[i % 3]} class="note" style={{ opacity: 0 }} />)}
       </svg>
-      <span class="ghost" data-p="ghost"><GhostArt /></span>
+      <span class="ghost" data-p="ghost"><GhostArt online={online} idle={idle} act={CRANK} /></span>
     </span>
   );
 }
@@ -175,7 +176,7 @@ export function Cassette({ idle, online }) {
         <path d="M72 206l9-34h168l9 34z" class="f1 rim thin" /><circle data-p="led" cx="165" cy="183" r="3" class="f6" />
         {[[104, 5.500], [130, 4.500], [200, 4.500], [226, 5.500]].map(([x, r]) => <circle key={x} cx={x} cy="194" r={r} class="f0 rim thin" />)}
       </svg>
-      <span class="ghost"><GhostArt /></span>
+      <span class="ghost"><GhostArt online={online} idle={idle} /></span>
       <b class="tape-title">{t ? t.title : 'Hollow Music'}</b>
     </span>
   );

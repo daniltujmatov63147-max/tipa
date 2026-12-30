@@ -22,7 +22,7 @@ export function useStore() {
 }
 
 // Призрак, свечение которого подпрыгивает от баса.
-export function Ghost({ class: cls = '', online, wear }) {
+export function Ghost({ class: cls = '', online, wear, act, idle, seed, front }) {
   const ref = useRef();
   useEffect(() => {
     if (S.still) { ref.current.style.removeProperty('--b'); return; }
@@ -30,7 +30,7 @@ export function Ghost({ class: cls = '', online, wear }) {
   }, [S.still, online]);
   return (
     <span class={`ghost ${cls}`} ref={ref} aria-hidden="true">
-      <GhostArt wear={wear} />
+      <GhostArt {...{ wear, online, act, idle, seed, front }} />
     </span>
   );
 }

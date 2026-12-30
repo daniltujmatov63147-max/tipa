@@ -15,7 +15,7 @@ const types=new Map([
   ['app.css','text/css; charset=utf-8'],
   ['manifest.webmanifest','application/manifest+json'],
   ...['app.js','sw.js','mood-worker.js'].map(name=>[name,'text/javascript; charset=utf-8']),
-  ...['ghost.webp','ghost-cover.webp','ghost-glow.webp'].map(name=>[name,'image/webp']),
+  ...['ghost.webp','ghost-cover.webp','ghost-glow.webp','imp-glow.webp'].map(name=>[name,'image/webp']),
   ...['hollow-180.png','hollow-192.png','hollow-512.png'].map(name=>[name,'image/png']),
   ...['unbounded-cyrillic.woff2','unbounded-latin.woff2'].map(name=>[name,'font/woff2']),
 ]);
