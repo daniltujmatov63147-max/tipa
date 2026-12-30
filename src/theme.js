@@ -1,8 +1,10 @@
 import { S, current, subscribe } from './store.js';
 import { matchStatusBar } from './statusbar.js';
+import { roomNow } from './room-list.js';
 
 /* Всё приложение красится одним тоном: --h (оттенок) и --k (насыщенность). Остальные цвета из них считает CSS. */
 const OWN = { dark: 302, light: 340 }; // фиолетовый и розовый
+const MOON = { h: 268, k: 0.42 }; // лунная тема, награда: src/award-rules.js
 const root = document.documentElement;
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 // index.html уже поставил тон прошлого запуска, чтобы приложение не открывалось фиолетовым.
@@ -24,9 +26,14 @@ export function toneOf(color) {
 export function applyTheme() {
   if (!S.ready) return;
   root.toggleAttribute('data-still', S.still);
-  const dark = S.theme === 'dark' || (S.theme === 'system' && systemDark.matches);
+  const moon = S.tint === 'moon';
+  root.toggleAttribute('data-moon', moon);
+  try { if (moon) localStorage.setItem('moon', '1'); else localStorage.removeItem('moon'); } catch { /* приватное окно */ }
+  const dark = moon || S.theme === 'dark' || (S.theme === 'system' && systemDark.matches);
   const t = current();
-  const { h, k } = (S.tint === 'cover' && t?.cover && toneOf(t.color)) || { h: OWN[dark ? 'dark' : 'light'], k: 1 };
+  // В комнате приложение берёт её цвет, чтобы кнопки и сцена были одного тона.
+  const [rh, rk] = roomNow()?.tone || [];
+  const { h, k } = (rk && { h: rh, k: rk }) || (moon && MOON) || (S.tint === 'cover' && t?.cover && toneOf(t.color)) || { h: OWN[dark ? 'dark' : 'light'], k: 1 };
   // Поворачиваем по короткой дуге, чтобы при смене трека не мелькала вся радуга.
   const from = now.h, turn = ((((h - from) % 360) + 540) % 360) - 180;
   if (Math.abs(turn) > 0.01 || k !== now.k || dark !== now.dark || !root.style.getPropertyValue('--h')) {

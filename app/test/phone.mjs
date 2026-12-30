@@ -100,6 +100,17 @@ await click(p, 'Настройки'); await sleep(1500); shot('8-settings');
 check('нет кнопки «Обновить»', !(await p.js(`[...document.querySelectorAll('.version button')].length`)));
 await click(p, 'Тёмная'); await sleep(1500); shot('9-dark');
 
+// Ссылка другу и голос для кассеты
+await p.js(`navigator.share({text:'Проба',url:'https://example.com/'})`);
+check('«Поделиться» открывается', await until(() => /ChooserActivity|intentresolver/i.test(focus())), focus());
+shot('11-share');
+sh('input keyevent 4');
+await until(() => focus().includes(APP)); await sleep(2000);
+sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);
+const mic = await p.js(`navigator.mediaDevices.getUserMedia({audio:true}).then(async(s)=>{const r=new MediaRecorder(s),c=[];r.ondataavailable=(e)=>c.push(e.data);r.start();await new Promise((k)=>setTimeout(k,1500));await new Promise((k)=>{r.onstop=k;r.stop()});s.getTracks().forEach((t)=>t.stop());return 'записано '+new Blob(c).size},(e)=>e.name+': '+e.message)`);
+check('микрофон пишет', /^записано [1-9]/.test(mic), mic);
+check('раздел «С друзьями»', await p.js(`document.body.textContent.includes('Мне прислали ссылку')`));
+
 p.close();
 sh(`am force-stop ${APP}`);
 p = await open();

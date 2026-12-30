@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { current, S } from './store.js';
 import { BASS, HIGH, KICK, MID, onPulse } from './pulse.js';
 import { BARS } from './spectrum.js';
+import { GhostArt } from './ghost.jsx';
 
 /* Сцены старых песен: граммофон, у которого призрак крутит ручку, и кассета с призраком на наклейке.
    Рисунок в SVG, цвет общий с приложением (--h и --k). Каждый кадр меняются только transform и opacity. */
@@ -10,7 +11,7 @@ const range = (n) => Array.from({ length: n }, (_, i) => i);
 const put = (el, v) => el?.setAttribute('transform', v);
 
 // Скорость набирается и гаснет плавно, как у настоящего мотора.
-function useScene(draw, idle, needBars, online) {
+export function useScene(draw, idle, needBars, online) {
   const ref = useRef(), latest = useRef(draw);
   latest.current = draw;
   useEffect(() => {
@@ -118,7 +119,7 @@ export function Gramophone({ idle, online }) {
         <g data-p="crank"><rect x={HUB[0] + 10} y={HUB[1] - 5} width="17" height="10" rx="5" fill="url(#g-metal)" class="rim" /></g>
         {range(NOTES).map((i) => <path key={i} data-p="note" d={NOTE[i % 3]} class="note" style={{ opacity: 0 }} />)}
       </svg>
-      <span class="ghost" data-p="ghost"><img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} /><img class="ghost-body" src="ghost.webp" alt="" draggable={false} /></span>
+      <span class="ghost" data-p="ghost"><GhostArt /></span>
     </span>
   );
 }
@@ -174,7 +175,7 @@ export function Cassette({ idle, online }) {
         <path d="M72 206l9-34h168l9 34z" class="f1 rim thin" /><circle data-p="led" cx="165" cy="183" r="3" class="f6" />
         {[[104, 5.500], [130, 4.500], [200, 4.500], [226, 5.500]].map(([x, r]) => <circle key={x} cx={x} cy="194" r={r} class="f0 rim thin" />)}
       </svg>
-      <span class="ghost"><img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} /><img class="ghost-body" src="ghost.webp" alt="" draggable={false} /></span>
+      <span class="ghost"><GhostArt /></span>
       <b class="tape-title">{t ? t.title : 'Hollow Music'}</b>
     </span>
   );

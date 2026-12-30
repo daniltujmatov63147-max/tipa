@@ -2,7 +2,7 @@ import { S, current, emit, toast } from './store.js';
 import * as player from './player.js';
 
 /* Новая версия включается сама, если ничего не прервёт. Иначе ждёт: показываем кнопку и пробуем ещё раз, когда приложение свернули. */
-const busy = () => S.playing || S.playlistBusy || S.onlinePlayer || S.transfer || S.importing || S.sync.get || S.sync.give || S.pair;
+const busy = () => S.playing || S.playlistBusy || S.onlinePlayer || S.transfer || S.importing || S.sync.get || S.sync.give || S.pair || S.jam || S.taping;
 
 /* global BUILD */
 export const built = BUILD; // время сборки, его подставляет build.mjs

@@ -2,6 +2,7 @@ package app.hollow.music;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -94,6 +95,15 @@ public class PlayerPlugin extends Plugin {
         getBridge().executeOnMainThread(() -> {
             getActivity().getWindow().getDecorView().setBackgroundColor(color);
             getBridge().getWebView().setBackgroundColor(color);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void share(PluginCall call) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+        getBridge().executeOnMainThread(() -> {
+            getActivity().startActivity(Intent.createChooser(send, null));
             call.resolve();
         });
     }

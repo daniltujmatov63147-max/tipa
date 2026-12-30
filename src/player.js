@@ -2,6 +2,7 @@ import * as db from './db.js';
 import { S, emit, toast, current, library, updateTrack, saveSession } from './store.js';
 import { plan, heldLimit, artistKey, DJ_MOODS } from './shuffle.js';
 import { energyOf, moodOf, near, whenMoods } from './mood.js';
+import { notePlayed } from './journal.js';
 import { loudness, mp3Gain, steps } from './gain.js';
 import { eqActive, eqKey, inTurn, renderEq, MAX_SECONDS } from './eq.js';
 
@@ -401,6 +402,7 @@ function notePlay() {
   counted = true;
   skipsInRow = 0;
   updateTrack(t.id, { plays: (t.plays || 0) + 1, lastPlayed: Date.now() });
+  notePlayed(t);
 }
 
 function noteSkip(rebuild = true) {

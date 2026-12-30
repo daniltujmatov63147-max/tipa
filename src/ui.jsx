@@ -5,6 +5,8 @@ import { Close } from './icons.jsx';
 import { createWave } from './wave.js';
 import { createPixels } from './pixels.js';
 import { Cassette, Gramophone } from './eras.jsx';
+import { Retro } from './retro.jsx';
+import { GhostArt } from './ghost.jsx';
 import { lookOf } from './years.js';
 import { tone } from './theme.js';
 import { createMorph, hand } from './morph.js';
@@ -20,7 +22,7 @@ export function useStore() {
 }
 
 // Призрак, свечение которого подпрыгивает от баса.
-export function Ghost({ class: cls = '', online }) {
+export function Ghost({ class: cls = '', online, wear }) {
   const ref = useRef();
   useEffect(() => {
     if (S.still) { ref.current.style.removeProperty('--b'); return; }
@@ -28,8 +30,7 @@ export function Ghost({ class: cls = '', online }) {
   }, [S.still, online]);
   return (
     <span class={`ghost ${cls}`} ref={ref} aria-hidden="true">
-      <img class="ghost-glow" src="ghost-glow.webp" alt="" draggable={false} />
-      <img class="ghost-body" src="ghost.webp" alt="" draggable={false} />
+      <GhostArt wear={wear} />
     </span>
   );
 }
@@ -37,18 +38,18 @@ export function Ghost({ class: cls = '', online }) {
 
 // Волна, нарисованная из звука трека. idle: её сейчас закрывает другой экран.
 // Для старых треков или по выбору вместо неё граммофон, кассета или точечный экран.
+const SCENES = { gramophone: Gramophone, cassette: Cassette, retro: Retro };
 export function Wave({ class: cls = '', idle, ghost, online }) {
-  const ref = useRef(), look = lookOf(online?.track || current());
+  const ref = useRef(), look = lookOf(online?.track || current()), Scene = SCENES[look];
   useEffect(() => {
-    if (idle || S.still || !ref.current || look === 'gramophone' || look === 'cassette') return;
+    if (idle || S.still || !ref.current || Scene) return;
     const make = look === 'pixels' ? createPixels : createWave;
     const wave = make(ref.current.lastChild, ref.current.firstChild, tone, { ghost });
     const off = onPulse(wave.draw, look === 'pixels', online);
     return () => { off(); wave.stop(); };
   }, [idle, S.still, look, online, ghost]);
   if (S.still) return null;
-  if (look === 'gramophone' || look === 'cassette') {
-    const Scene = look === 'cassette' ? Cassette : Gramophone;
+  if (Scene) {
     return <span key={look} class={`wave era ${cls}`} aria-hidden="true"><Scene idle={idle} online={online} /></span>;
   }
   return <span key={look} class={`wave ${look} ${cls}`} ref={ref} aria-hidden="true"><canvas class="halo" /><canvas /></span>;

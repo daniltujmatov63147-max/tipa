@@ -15,6 +15,8 @@ export const S = {
   tint: 'cover', // цвет приложения: 'cover' по обложке трека, 'own' всегда свой
   still: false, // без анимаций
   look: 'auto', // анимация музыки: gramophone, cassette, pixels, wave или auto (по году трека)
+  room: '', // комната вокруг плеера: src/room-list.js
+  shelf: [], // альбомы на полке: src/shelf.js
   tabs: ['listen', 'library', 'news', 'settings'], // порядок вкладок, диджей всегда посередине
   volume: 1,
   news: { follow: [], muted: [], unseen: [] }, // на кого подписан и что ещё не видел
@@ -32,6 +34,9 @@ export const S = {
   pair: null,
   listening: null, // сколько треков уже прослушано ради настроения
   side: { pinned: false, width: 208 }, // разделы слева на компьютере: src/rail.jsx
+  hue: 302, // цвет моего призрака у друзей: src/party.js
+  letters: [], // отправленные и полученные кассеты: src/letter-page.jsx
+  jam: null, taping: false, tapeSongs: null, // комната и кассета, которую сейчас собирают
   hintOff: false, // подсказку про компьютер закрыли
 };
 
@@ -61,9 +66,11 @@ export const library = () => [...S.tracks.values()];
 export const current = () => S.tracks.get(S.queue[S.qi]?.id);
 
 export async function load() {
-  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists] = await Promise.all([
-    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists'].map((k) => db.get('kv', k)),
+  const [tracks, albums, eq, theme, tint, still, news, feed, session, link, gone, hintOff, volume, tabs, look, online, onlineStats, sortOrders, side, playlists, checked, genrePlaylists, room, shelf, hue, letters] = await Promise.all([
+    db.all('tracks'), db.all('albums'), ...['eq', 'theme', 'tint', 'still', 'news', 'feed', 'session', 'link', 'gone', 'hintOff', 'volume', 'tabs', 'look', 'onlineTracks', 'onlineStats', 'sortOrders', 'side', 'playlists', 'checked', 'genrePlaylists', 'room', 'shelf', 'hue', 'letters'].map((k) => db.get('kv', k)),
   ]);
+  if (typeof room === 'string') S.room = room;
+  if (Array.isArray(shelf)) S.shelf = shelf.filter((x) => x?.id && x.kind);
   if (onlineStats && typeof onlineStats === 'object') S.onlineStats = onlineStats;
   if (sortOrders && typeof sortOrders === 'object') S.sortOrders = sortOrders;
   if (Array.isArray(genrePlaylists)) S.genrePlaylists=genrePlaylists.filter(x=>x?.id && Array.isArray(x.tracks) && Array.isArray(x.device)).slice(0,32);
@@ -78,9 +85,11 @@ export async function load() {
   if (link) S.link = link;
   if (gone) S.gone = gone;
   if (side?.width >= 170 && side.width <= 380) S.side = { pinned: !!side.pinned, width: side.width };
+  if (Number(hue)) S.hue = Number(hue);
+  if (Array.isArray(letters)) S.letters = letters.filter((x) => x?.link && x.letter);
   S.hintOff = !!hintOff;
   if (volume >= 0) S.volume = volume;
-  if (['wave', 'pixels', 'cassette', 'gramophone', 'auto'].includes(look)) S.look = look;
+  if (['wave', 'pixels', 'cassette', 'gramophone', 'retro', 'auto'].includes(look)) S.look = look;
   if (tabs?.length === 4 && S.tabs.every((x) => tabs.includes(x))) S.tabs = tabs;
   // Системную «уменьшить движение» не слушаем: Данила просил анимации и там, где она включена. Выключатель в настройках.
   S.still = still ?? false;

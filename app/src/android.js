@@ -63,6 +63,11 @@ export function setup() {
     },
   };
 
+  // Ссылку другу отдаём через системное «Поделиться», в WebView его тоже нет.
+  if (!navigator.share) {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: ({ text = '', url = '' }) => Phone.share({ text: `${text}\n${url}`.trim() }) });
+  }
+
   if (!navigator.wakeLock) {
     Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { async request() {
       await Phone.awake({ on: true });
