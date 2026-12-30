@@ -26,9 +26,12 @@ export default {
     for (const [x, i] of BACK) {
       const c = ['#4fd8ff', '#7dff9a', '#ffbe5c', '#ff6f91', '#8f9bff', '#7dff9a', '#4fd8ff', '#ffbe5c'][i], v = 0.35 + s.band(i * 2 + 2) * 0.65;
       k.box(x - 21, 180, 42, 31, '#041016', 3); k.box(x - 20, 181, 40, 29, alpha(c, 0.22 + v * 0.3), 3);
-      const kind = i % 3;
+      // Всё, что движется на мониторе, обрезаем по его экрану.
+      const kind = i % 3, screen = new Path2D(); screen.roundRect(x - 20, 181, 40, 29, 3);
+      k.clip(screen, () => {
       if (kind === 0) { k.box(x - 20, 197, 40, 13, '#0b2a1acc'); for (let j = 0; j < 3; j++) k.box(wrap(j * 17 - s.clock * 13, 46) + x - 23, 190 + j * 2, 6, 11, alpha(c, 0.8)); k.line([[x - 3, 196], [x + 3, 196]], '#fff', 1); k.line([[x, 193], [x, 199]], '#fff', 1); }
       else if (kind === 1) k.levels(s, x - 17, 208, 34, 23, 7, alpha(c, 0.9)); else for (let j = 0; j < 5; j++) k.box(x - 16, 185 + j * 5, 10 + wrap(j * 7 + Math.floor(s.clock * 2) * 5, 22), 2, alpha(c, 0.75));
+      });
       k.glow(x, 196, 56, c, v * 0.32);
       // Спинки кресел
       k.stamp('chair', x - 24, 214, 48, 74, (b) => { b.shape('M8 14Q24-2 40 14l3 42H5z', b.down(6, 60, '#0e1a20', '#04090c'), '#3e6d7055', 1); b.box(20, 54, 8, 20, '#04090c'); });
