@@ -184,3 +184,74 @@ html:not([data-simple]) .fpAva .initial{font:740 46cqi/1 Unbounded,system-ui,san
 .now-scene>.era{container-type:size}
 .now-scene>.era>.scene{width:min(100% - 16px,136cqh)}
 .now-scene>.era>.gramophone{width:min(100% - 16px,148cqh)}
+
+/* Settings & profile devices */
+.cfg{padding-bottom:6px}
+.cfg .head.top{margin-bottom:20px}
+.cfg-section{margin:0 0 21px}
+.cfg-section h2{margin:0 0 11px}
+.cfg-section .pref-box{margin-bottom:0}
+.cfg-section .pref-row{min-height:53px;gap:12px}
+.cfg-section .pref-row>svg:first-child{width:21px;height:21px;flex-shrink:0}
+.cfg-section button.pref-row:not(.cfg-eq){min-height:59px}
+.cfg-section .pref-row>span>b{font-weight:680}
+.cfg-section .pref-row>span:not(.cfg-value){font-weight:620;letter-spacing:-.13px}
+.cfg-section .pref-row>.cfg-value{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:6px;flex:0 0 auto;min-height:35px;max-width:51%}
+.cfg-section .cfg-value>b,.cfg-section .pref-row>b{color:var(--lit);font-size:.89rem;font-weight:600;letter-spacing:0}
+.cfg-section .cfg-value>svg{transform:rotate(-90deg)}
+.cfg-section .pref-row select{position:absolute;inset:0;width:100%;height:100%;max-width:none;appearance:none;opacity:0;cursor:pointer}
+.cfg-section .cfg-value:focus-within{outline:2px solid var(--lit);outline-offset:3px;border-radius:6px}
+.cfg-section .cfg-eq{gap:7px}
+.cfg-section .cfg-eq>svg:first-child{margin-right:5px}
+.cfg-section .cfg-eq>svg:last-child{color:var(--lit)}
+.cfg-section .cfg-eq[aria-expanded=true]>svg:last-child{transform:rotate(-90deg)}
+.cfg-bands{padding-bottom:10px;border-bottom:1px solid var(--stroke)}
+.cfg-bands .eq{margin:0}
+.cfg-section .cfg-fade{display:grid;grid-template-columns:21px 1fr minmax(100px,32%) 41px;gap:0 12px}
+.cfg-section .cfg-fade>b{text-align:right;font-variant-numeric:tabular-nums;grid-area:1/4}
+.cfg-section .scrub{grid-area:1/3;min-width:0}
+.cfg-section .scrub input{margin:0;--ink:var(--lit)}
+.cfg-section .scrub input::-webkit-slider-runnable-track{height:5px}
+.cfg-section .scrub input::-webkit-slider-thumb{height:15px;width:15px;margin-top:-5px;background:#fff0fa}
+.cfg-section .pref-row [role=switch]{zoom:.8;margin:0}
+@media (max-width:540px){
+ .cfg-section .cfg-fade{grid-template-columns:21px 1fr auto;padding-top:13px;padding-bottom:3px}
+ .cfg-section .cfg-fade>b{grid-area:1/3}
+ .cfg-section .scrub{grid-area:2/2 / 3/4}
+}
+@media(max-width:385px){
+ .cfg-section .pref-row{gap:8px;font-size:.88rem}
+ .cfg-section .pref-row>.cfg-value>b,.cfg-section .pref-row>b{font-size:.82rem}
+ .cfg-section .cfg-eq>svg:first-child{margin-right:0}
+ .cfg-section .cfg-eq{gap:8px}
+ .cfg-section .pref-row>.cfg-value{gap:3px}
+}
+:root:not([data-simple]) .cfg-section .pref-row [role=switch]:checked{background:linear-gradient(154deg,color-mix(in srgb,var(--lit) 70%,#71234f),var(--lit));box-shadow:inset 0 1px 0 #ffffff35,inset 0 0 0 1px #ffffff18}
+.cfg-section .pref-row [role=switch]:after{background:white}
+@media(max-width:355px){
+.cfg-section .pref-row{font-size:.84rem;gap:7px}
+.cfg-section .pref-row>.cfg-value>b,.cfg-section .pref-row>b{font-size:.8rem}
+.cfg-section .pref-row [role=switch]{zoom:.74}
+}
+.cfg-section .pref-row select option{background:var(--bg);color:var(--ink)}
+.cfg .cfg-value>b{min-width:0;overflow-wrap:anywhere}
+:root[data-simple] .cfg-section .pref-row {min-height:62px;font-weight:450}
+:root[data-simple] .cfg-section .pref-row>span:not(.cfg-value),:root[data-simple] .cfg-section .pref-row>span>b{font-weight:500;letter-spacing:normal}
+:root[data-simple] .cfg-section .pref-row [role=switch]{zoom:.92}
+:root[data-simple] .cfg-section .pref-row [role=switch]:checked:after{background:var(--on-sun)}
+:root[data-simple] .cfg-section .pref-row>svg:first-child{display:none}
+:root[data-simple] .cfg-section .cfg-fade{grid-template-columns:1fr auto;gap:4px;padding-block:12px}
+:root[data-simple] .cfg-section .cfg-fade>b{grid-area:1/2}
+:root[data-simple] .cfg-section .cfg-fade .scrub{grid-area:2/1/3/3}
+:root[data-simple] .cfg-section .cfg-value>b,:root[data-simple] .cfg-section .pref-row>b{font-size:.96em}
+#myProfile .fpDevices{margin:0}
+#myProfile .fpDevices button{border:0}
+.cfg-devices h1{margin-top:0}
+.cfg-devices .version{gap:12px;flex-wrap:wrap;border-top:1px solid var(--stroke);margin-top:24px;padding-top:16px}
+.cfg-devices .version p{font-size:.9em;color:var(--dim)}
+:root:not([data-theme=dark]) .cfg-section .scrub input::-webkit-slider-thumb{background:var(--lit);box-shadow:0 0 0 2px var(--bg)}
+:root[data-simple] .cfg-section .scrub input::-webkit-slider-thumb{width:20px;height:20px;margin-top:-7px}
+.cfg-section .cfg-bands .sp-eq summary{list-style:none}
+.cfg-section .cfg-bands .sp-eq summary::-webkit-details-marker{display:none}
+.cfg-section .cfg-bands .sp-eq summary svg{rotate:180deg}
+.cfg-section .cfg-bands .sp-eq details[open] summary svg{rotate:90deg}
