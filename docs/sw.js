@@ -1,4 +1,4 @@
-const VERSION = "7a36afb8cf", FILES = ["./","app.css","app.js","hollow-180.png","hollow-192.png","hollow-512.png","hollow-import.zip","hollow-mixes.webp","manifest.webmanifest","mood-worker.js","moods.bin","unbounded-cyrillic.woff2","unbounded-latin.woff2","wave.svg"];
+const VERSION = "b52224b92b", FILES = ["./","app.css","app.js","hollow-180.png","hollow-192.png","hollow-512.png","hollow-import.zip","hollow-mixes.webp","manifest.webmanifest","mood-worker.js","moods.bin","unbounded-cyrillic.woff2","unbounded-latin.woff2","wave.svg"];
 // Приложение целиком лежит в кэше и открывается без интернета. FILES и VERSION подставляет build.mjs.
 const CACHE = `tipa-${VERSION}`;
 
