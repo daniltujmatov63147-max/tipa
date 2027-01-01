@@ -518,3 +518,472 @@ html:not([data-simple]) .fpAva .initial{font:740 46cqi/1 Unbounded,system-ui,san
 .hue-actions .btn{flex:1;padding:0 7px;text-align:center;border-radius:17px}
 .hue-actions .btn.main{flex:1.75}
 .hue-actions .btn:disabled{opacity:.5}
+
+/* Hollow | Простое оформление */
+:root[data-simple][data-theme] {
+ --bg:#f7f7fc;--top:#f0edff;--float:#fefdff;--card:#fff;--line:#e1dfea;
+ --press:#e9e3ff;--ink:#1d1930;--dim:#625e73;--sun:#6440bf;--sun2:#7852d1;--on-sun:#fff;
+ --sl-field:#fff;--sl-pop:#ede8ff;--sl-wave:#6741c9;
+ --glow:linear-gradient(170deg,var(--top),var(--bg) 380px);--sl-tint:linear-gradient(115deg,var(--sun),var(--sun2));
+ --sl-edge:clamp(14px,4.9vw,26px);--sl-panel:color-mix(in srgb,var(--float) 55%,var(--card));
+}
+:root[data-simple][data-theme=dark] {
+ --bg:#101015;--top:#211c32;--float:#18181f;--card:#1c1c25;--line:#2c2b36;
+ --press:#322a49;--ink:#f8f7fd;--dim:#b3b0c1;--sun:#c1a8ff;--sun2:#d5c3ff;--on-sun:#22153c;
+ --sl-field:#252430;--sl-pop:#302941;--sl-wave:#c3a9ff;
+}
+:root[data-simple] main .head.top {min-height:44px;align-items:center;margin-top:0}
+:root[data-simple] main :is(h1,.head.top h1) {font-size:clamp(1.25rem,6.6vw,1.56rem);letter-spacing:-.04em;font-weight:650}
+:root[data-simple] main .fpOpen {height:44px;min-width:44px;border-radius:24px;color:var(--lit);background:var(--sl-pop);font-size:.83rem;padding:0 13px;gap:6px;line-height:1;font-weight:600}
+:root[data-simple] main .fpOpen svg {width:20px;height:20px}
+:root[data-simple] main .fpOpen.fpCompact {padding:0}
+:root[data-simple] .btn.main {background:var(--sl-tint)}
+:root[data-simple] :is(.sl-overview,.sl-library,.sl-search) {--sl-gap:13px;--sl-art:40px;--sl-menu:44px}
+:root[data-simple] .sl-heading {margin-bottom:13px;border:none;padding:0}
+:root[data-simple] .sl-heading .search {margin:17px 0 0;background:var(--sl-field);border:1px solid var(--line);border-radius:15px;min-height:50px;box-shadow:none;padding-inline:15px;gap:11px;color:var(--dim)}
+:root[data-simple] .sl-heading .search input {height:48px;color:var(--ink);font-size:max(16px,.93rem)}
+:root[data-simple] .sl-heading .search:focus-within {border-color:var(--sun)}
+:root[data-simple] .sl-heading .search svg {flex:none}
+:root[data-simple] .sl-heading .search:has(.sl-clear) {padding-right:5px}
+:root[data-simple] .sl-tabs {display:flex;align-items:stretch;justify-content:space-between;font-size:min(.87rem,3.8vw);column-gap:5px;border-bottom:1px solid var(--line);margin:0 0 18px;font-weight:550;color:var(--dim)}
+:root[data-simple] .sl-tabs button {display:flex;align-items:center;min-height:46px;position:relative;white-space:nowrap;letter-spacing:-.012em}
+:root[data-simple] .sl-tabs [aria-pressed=true] {color:var(--lit);font-weight:690}
+:root[data-simple] .sl-tabs [aria-pressed=true]::after {content:"";position:absolute;inset:auto 0 -1px;height:3px;border-radius:4px;background:var(--lit)}
+:root[data-simple] .sl-filter{position:relative;display:flex;align-items:center;gap:4px;min-height:44px;min-width:0}
+:root[data-simple] .sl-filter>svg{flex:none}
+:root[data-simple] .sl-filter span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;display:block}
+:root[data-simple] .sl-filter>.hp-trigger{position:absolute;inset:0;opacity:0;width:100%;height:100%;overflow:hidden;min-height:0}
+:root[data-simple] .sl-filter:focus-within{outline:2px solid var(--lit);outline-offset:2px;border-radius:10px}
+:root[data-simple] .sl-filter:has(.hp-trigger:not([value=tracks])),:root[data-simple] .sl-filter:hover{color:var(--lit)}
+:root[data-simple] .sl-commands {display:flex;align-items:stretch;gap:10px}
+:root[data-simple] .sl-commands:empty {display:none}
+:root[data-simple] .sl-commands :is(.sl-files,.sl-play) {display:flex;justify-content:center;align-items:center;width:auto;height:auto;min-height:49px;flex:1 1 0;padding:0 8px;gap:7px;line-height:1.2;font-size:.92rem;font-weight:660;border-radius:15px;letter-spacing:-.015em}
+:root[data-simple] .sl-commands .sl-play {flex-grow:1.13}
+:root[data-simple] .sl-commands .sl-files {background:var(--sl-field);color:var(--ink);border:1px solid var(--line)}
+:root[data-simple] .sl-commands .sl-files svg {color:var(--lit)}
+:root[data-simple] .sl-count {font-size:.85rem;min-height:44px;margin:9px 0 4px;gap:6px;border:0;font-weight:500;line-height:1.25}
+:root[data-simple] .sl-count .catalog-sort {gap:5px;max-width:70%;color:var(--dim);font-weight:500}
+:root[data-simple] .sl-count .catalog-sort>svg {width:17px;height:17px}
+:root[data-simple] .sl-count [role=status] {flex:none}
+:root[data-simple] .sl-rows {border:0}
+:root[data-simple] .sl-rows>li:not(.lazy-end) {align-items:center;padding:0 2px 0 12px;border-radius:15px;margin-inline:-10px}
+:root[data-simple] .sl-rows>li:not(.sl-active):not(.lazy-end)+li:not(.sl-active):not(.lazy-end):before {left:calc(12px + var(--sl-art) + var(--sl-gap));right:10px}
+:root[data-simple] .sl-rows>li.sl-active:before,:root[data-simple] .sl-rows>.sl-active+li:before {display:none}
+:root[data-simple] .sl-rows .sl-active {background:linear-gradient(100deg,var(--press),color-mix(in srgb,var(--sun) 7%,var(--bg)))}
+:root[data-simple] .sl-track {min-height:72px;padding:10px 0}
+:root[data-simple] .sl-track .sl-puck {color:var(--ink);background:var(--sl-field)}
+:root[data-simple] .sl-track .sl-puck svg {width:18px;height:18px}
+:root[data-simple] .sl-active .sl-track .sl-puck {background:var(--sl-tint);color:var(--on-sun)}
+:root[data-simple] .sl-track .sl-meta {gap:3px}
+:root[data-simple] .sl-track .sl-meta b {font-weight:630;letter-spacing:-.015em;font-size:1rem}
+:root[data-simple] .sl-track .sl-meta span {font-size:.88rem}
+:root[data-simple] .sl-duration {font-size:.83rem}
+:root[data-simple] .sl-more {justify-content:center;min-height:48px;margin-left:4px}
+:root[data-simple] .sl-shelf .sl-track .sl-duration {padding-right:10px}
+:root[data-simple] :is(.sl-shelf,.sl-search,.cfg-section) h2,:root[data-simple] main[data-tab=settings] .cfg-section h2{font:650 1.05rem/1.35 Unbounded,system-ui,sans-serif;letter-spacing:-.03em}
+:root[data-simple] .sl-shelf {margin-top:19px}
+:root[data-simple] .sl-shelf .sl-expand {font-weight:580;font-size:.91rem}
+:root[data-simple] .sl-shelf .sl-toolbar {margin-bottom:5px;min-height:44px}
+:root[data-simple] .sl-links {background:var(--sl-panel);margin-top:18px;border:1px solid var(--line);border-radius:20px;padding:0 16px}
+:root[data-simple] .sl-links>button,:root[data-simple] .sl-links .friend-cards button {min-height:63px;font-size:.96rem;font-weight:510;gap:13px;padding:9px 0}
+:root[data-simple] .sl-links .friend-cards b {font-weight:inherit}
+:root[data-simple] .sl-links:not(.sl-actions)>button:last-child,:root[data-simple] .sl-actions>button:not(:first-child):last-child,:root[data-simple] .sl-actions:not(:has(>button:not(:first-child))) .friend-cards button:first-child {border-bottom:none}
+:root[data-simple] .sl-search .sl-count {padding:0;margin:20px 0 4px}
+:root[data-simple] .sl-search .sl-links{margin-top:4px}
+:root[data-simple] .sl-personal-shelf .head {margin:0 0 10px}
+:root[data-simple] .sl-personal-shelf .sl-shelf-row {min-height:60px;font-size:.94rem}
+:root[data-simple] .sl-personal-shelf .sl-shelf-row small {font-size:.8rem}
+:root[data-simple] main[data-tab=settings] .cfg-section h2{margin:24px 0 12px}
+:root[data-simple] .cfg .pref-box {padding:0 16px;border-radius:18px;background:var(--sl-panel);border:1px solid var(--line)}
+:root[data-simple] .cfg .pref-row {gap:12px;min-height:60px;font-size:.94rem;padding:13px 0}
+:root[data-simple] .cfg .pref-row>svg:first-child {display:block;color:var(--lit)}
+:root[data-simple] .cfg .pref-row span small {font-size:.82rem;margin-top:4px}
+:root[data-simple] .cfg .pref-row span b,:root[data-simple] .cfg .pref-row>span:not(.cfg-value) {font-weight:560}
+:root[data-simple] .cfg .cfg-fade {grid-template-columns:21px minmax(0,1fr) auto}
+:root[data-simple] .cfg .cfg-fade>b {grid-area:1/3}
+:root[data-simple] .cfg .cfg-fade .scrub {grid-area:2/2/3/4}
+:root[data-simple] .cfg .cfg-level {align-items:start}
+:root[data-simple] .cfg .cfg-level>svg:first-child {margin-top:2px}
+:root[data-simple] .cfg .cfg-level input {align-self:center}
+:root[data-simple] .cfg .pref-row b {font-size:inherit}
+:root[data-simple] :is(.cfg,.simple-sound) input[role=switch]:checked {background:var(--sl-tint)}
+:root[data-simple] .dock .bar {border:0}
+:root[data-simple] .dock .bar:has(.mini) {background:var(--float)}
+:root[data-simple] .mini {height:74px;padding:0 14px 0 var(--sl-edge);background:linear-gradient(105deg,var(--sl-pop),var(--sl-panel));border-top:1px solid color-mix(in srgb,var(--lit) 22%,var(--bg))}
+:root[data-simple] .mini.compact-player {height:50px}
+:root[data-simple] .mini-main .sl-mark {width:32px;flex:none;color:var(--lit)}
+:root[data-simple] .mini .row-text {gap:1px}
+:root[data-simple] .mini .row-text b {font-weight:650;font-size:.96rem}
+:root[data-simple] .mini .row-text span {font-size:.83rem}
+:root[data-simple] .mini .mini-acts {gap:4px}
+:root[data-simple] .mini-acts>button {width:44px;height:44px;color:var(--ink)}
+:root[data-simple] .mini-acts>button:nth-last-child(2) {border-radius:50%;background:var(--sl-tint);color:var(--on-sun)}
+:root[data-simple] .mini-line {inset:0 0 auto;height:3px;background:var(--line)}
+:root[data-simple] .mini-line i {background:var(--sl-tint)}
+:root[data-simple] .simple-nav button[aria-current] {color:var(--lit)}
+@media(max-width:899px){
+ :root[data-simple] main{padding-inline:var(--sl-edge)}
+ :root[data-simple] .simple-nav {grid-template-columns:1.25fr 1fr 1fr 1fr;padding:6px 6px 7px;border-top:1px solid var(--line)}
+ :root[data-simple] .simple-nav button {font-size:min(.78rem,3.46vw);gap:4px;padding-block:6px 5px;min-height:62px;border-radius:14px}
+ :root[data-simple] .simple-nav [aria-current] {background:var(--sl-pop)}
+ :root[data-simple] .simple-nav [aria-current]:before {display:none}
+ :root[data-simple] .simple-nav svg {width:23px;height:23px}
+ :root[data-simple] .bar-in:has(.mini) .simple-nav {border:0}
+ :root[data-simple] .mini {max-width:640px}
+}
+@media(min-width:900px){
+ :root[data-simple] main {padding-top:calc(32px + env(safe-area-inset-top))}
+ :root[data-simple] main :is(h1,.head.top h1) {font-size:1.77rem}
+ :root[data-simple] .sl-heading {margin:0 0 19px}
+ :root[data-simple] .sl-heading .search {margin:0;width:clamp(300px,44%,460px)}
+ :root[data-simple] .sl-tabs {justify-content:flex-start;column-gap:34px;margin-bottom:22px;font-size:.98rem}
+ :root[data-simple] .sl-tabs button {min-height:54px}
+ :root[data-simple] .sl-commands :is(.sl-play,.sl-files) {flex:none;min-height:48px;padding-inline:20px;gap:9px}
+ :root[data-simple] .sl-tools {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px}
+ :root[data-simple] .sl-tools .sl-count {margin:0 0 0 auto;gap:18px;font-size:.89rem}
+ :root[data-simple] .sl-tools .sl-count .catalog-sort {color:var(--ink);min-height:44px;max-width:none;gap:9px}
+ :root[data-simple] .sl-tools .sl-count .catalog-sort:before {content:"";width:1px;height:20px;margin-right:8px;background:var(--line)}
+ :root[data-simple] :is(.sl-library,.sl-search,.sl-overview) {--sl-gap:18px;--sl-art:38px;--sl-time:4.4rem}
+ :root[data-simple] .sl-cols {font-weight:550;font-size:.84rem;margin:0;padding:15px 50px 12px 12px;border-bottom:1px solid var(--line)}
+ :root[data-simple] .sl-songs {padding-bottom:10px}
+ :root[data-simple] .sl-track {min-height:65px}
+ :root[data-simple] .sl-rows>li:not(.lazy-end) {margin:0;padding-right:2px}
+ :root[data-simple] .sl-shelf .sl-track .sl-duration {padding:0}
+ :root[data-simple] .simple-nav {padding-inline:16px;gap:4px}
+ :root[data-simple] .simple-brand {padding:14px 13px 30px;display:flex;align-items:center;gap:10px}
+ :root[data-simple] .simple-brand svg {color:var(--lit);width:32px}
+ :root[data-simple] .simple-nav button {font-size:.95rem;font-weight:530;gap:13px;padding-inline:14px;min-height:52px;color:color-mix(in srgb,var(--ink) 76%,var(--dim))}
+ :root[data-simple] .simple-nav button svg {width:22px;height:22px;color:var(--dim)}
+ :root[data-simple] .simple-nav button[aria-current] {font-weight:670;background:var(--press)}
+ :root[data-simple] .simple-nav button[aria-current] svg{color:inherit}
+ :root[data-simple] .simple-nav .slot-charts:before,:root[data-simple] .simple-nav .slot-settings:before {margin:17px 13px}
+ :root[data-simple] .mini {max-width:none;padding-inline:max(26px,calc((100vw - var(--rail) - 966px) / 2));height:80px}
+ :root[data-simple] .mini .mini-acts {gap:9px}
+ :root[data-simple] .mini .volume {margin-right:12px}
+ :root[data-simple] .sl-links {padding:12px 0}
+ :root[data-simple] .sl-links>button,:root[data-simple] .sl-links .friend-cards button {min-height:48px;justify-content:center;padding-inline:12px;flex:1 1 auto}
+ :root[data-simple] .sl-links:has(.friends) .friend-cards button:first-child {border-right:none}
+ :root[data-simple] .sl-links .friends>.link {margin:0 16px}
+}
+@media(min-width:900px) and (max-width:1099px){
+ :root[data-simple] {--rail:220px}
+ :root[data-simple] .simple-nav {padding-inline:10px}
+ :root[data-simple] .sl-tools .sl-count {gap:9px;font-size:.82rem}
+ :root[data-simple] .sl-commands :is(.sl-play,.sl-files) {padding-inline:11px;font-size:.86rem}
+}
+@media(max-width:385px){
+ :root[data-simple] main .fpOpen{padding:0}
+ :root[data-simple] main .fpOpen .fpLabel{display:none}
+ :root[data-simple] :is(.sl-library,.sl-overview,.sl-search) {--sl-art:35px;--sl-gap:10px}
+ :root[data-simple] .sl-commands :is(.sl-files,.sl-play) {gap:5px;font-size:min(.9rem,4.2vw)}
+ :root[data-simple] .mini {padding-right:6px}
+ :root[data-simple] .mini .mini-acts {gap:1px}
+ :root[data-simple] .cfg .pref-box {padding-inline:12px}
+ :root[data-simple] .cfg .pref-row {gap:9px}
+}
+@media(max-width:355px){
+ :root[data-simple] .cfg .pref-row>svg:first-child,:root[data-simple] .mini-main .sl-mark {display:none}
+ :root[data-simple] .cfg .cfg-fade {grid-template-columns:1fr auto}
+ :root[data-simple] .cfg .cfg-fade>b {grid-area:1/2}
+ :root[data-simple] .cfg .cfg-fade .scrub {grid-area:2/1/3/3}
+ :root[data-simple] .sl-tabs {display:grid;grid-template-columns:1fr 1fr;gap:2px;font-size:.86rem;padding:4px;border-radius:15px;background:var(--card);border:none}
+ :root[data-simple] .sl-tabs button {width:100%;justify-content:center;border-radius:11px;min-height:44px}
+ :root[data-simple] .sl-tabs [aria-pressed=true]{background:var(--press)}
+ :root[data-simple] .sl-tabs [aria-pressed=true]::after {display:none}
+}
+@media(hover:hover){
+ :root[data-simple] .sl-tabs button:hover,:root[data-simple] .sl-count .catalog-sort:hover {color:var(--lit)}
+ :root[data-simple] .sl-rows li:not(.sl-active):hover,:root[data-simple] .simple-nav button:not([aria-current]):hover {background:var(--sl-field)}
+ :root[data-simple] .sl-rows li:hover .sl-puck {color:var(--on-sun);background:var(--sun)}
+ :root[data-simple] .sl-commands :is(.sl-play,.sl-files):hover {filter:brightness(1.08)}
+}
+/* Списки без обложек */
+:root[data-simple] .sl-library>.plus-create {margin:0;min-height:50px;border-radius:15px;font-size:.95rem}
+:root[data-simple] .sl-library>.head:has(h2) {margin:20px 0 4px;align-items:center}
+:root[data-simple] .sl-library>.head h2 {margin-top:0;font:650 1.03rem/1.35 Unbounded,system-ui,sans-serif;letter-spacing:-.03em}
+:root[data-simple] .sl-noart :is(.grid,.artist-grid ul) li>button:first-child {position:relative;padding-left:55px;gap:3px;justify-content:center}
+:root[data-simple] .sl-noart :is(.grid,.artist-grid ul) li>button:first-child:before,
+:root[data-simple][data-no-art] .dj-page .shelf li>button:before {content:"";position:absolute;left:1px;top:50%;translate:0 -50%;width:40px;height:40px;border-radius:13px;background:var(--sl-pop)}
+:root[data-simple] .sl-noart :is(.grid,.artist-grid ul) li>button:first-child:after,
+:root[data-simple][data-no-art] .dj-page .shelf li>button:after {content:"";position:absolute;left:10px;top:50%;translate:0 -50%;width:22px;height:22px;background:var(--lit);mask:var(--sl-symbol) center/contain no-repeat}
+:root[data-simple] .sl-noart .grid {--sl-symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 5h14M3 10h8M3 15h5M17 17V9l4-1'/%3E%3Cellipse cx='14' cy='17' rx='3' ry='2.5'/%3E%3C/svg%3E")}
+:root[data-simple] .sl-noart .artist-grid {--sl-symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10a7 7 0 0 0 14 0M12 17v5'/%3E%3C/svg%3E")}
+:root[data-simple] .sl-noart .artist-grid li>button:first-child:before {border-radius:50%}
+:root[data-simple] .sl-noart :is(.grid,.artist-grid ul) li>button:first-child b {font-weight:620;font-size:1rem}
+:root[data-simple] .sl-noart :is(.grid,.artist-grid ul) li>button:first-child :is(span,small){font-size:.87rem}
+:root[data-simple] .sl-actions .friends>.link {font-size:.88rem;margin-block:0;min-height:52px;font-weight:560}
+:root[data-simple] .sl-actions .friends>.link::before {content:"";display:inline-block;width:22px;height:22px;vertical-align:middle;background:var(--lit);margin-right:14px;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m10 14 4-4M7.5 10 5 12.5a4.6 4.6 0 0 0 6.5 6.5l3-3M16.5 14l2.5-2.5A4.6 4.6 0 0 0 12.5 5l-3 3'/%3E%3C/svg%3E") center/contain no-repeat}
+:root[data-simple] .sl-actions:has(.friends)>button:not(:first-child):last-child{border-bottom:1px solid var(--line)}
+:root[data-simple] .sl-actions .friends>.paste-in {margin-block:10px}
+:root[data-simple] .sl-personal-shelf .head .link {font-size:.9rem}
+:root[data-simple] .dj-page .dj-banner {padding:20px 78px 20px 18px;text-align:left;background:linear-gradient(115deg,var(--press),var(--card));border:1px solid var(--line);border-radius:19px;margin-top:16px}
+:root[data-simple] .dj-page .dj-banner h2 {font-size:1.13rem;margin-bottom:6px}
+:root[data-simple] .dj-tap>span {top:50%;bottom:auto;translate:0 -50%;height:46px;width:46px;background:var(--sl-tint)}
+:root[data-simple] .dj-page .pref-box {padding:2px 16px;background:var(--sl-panel);border:1px solid var(--line);border-radius:18px}
+:root[data-simple] .dj-page .pref-row {font-size:.95rem}
+:root[data-simple] .dj-page .src-pick button {font-size:min(.94rem,4vw)}
+:root[data-simple] .dj-page .src-notice {font-size:.87rem}
+:root[data-simple] .dj-page .pref-chips {gap:8px;margin-bottom:18px}
+:root[data-simple] .dj-page .pref-chips button {font-size:.85rem;min-height:44px;padding-inline:14px}
+:root[data-simple] :is(.dj-page>h2,.dj-page>.head h2,.charts .hm-heading h2) {font-size:1rem;letter-spacing:-.025em}
+:root[data-simple] .dj-page>.head:has(h2) {margin:0;align-items:center}
+:root[data-simple] .dj-page>.head h2 {margin-top:0}
+:root[data-simple][data-no-art] .dj-page .shelf {display:block}
+:root[data-simple][data-no-art] .dj-page .shelf li {width:100%;border-bottom:1px solid var(--line)}
+:root[data-simple][data-no-art] .dj-page .shelf li>button {position:relative;width:100%;min-height:70px;text-align:left;padding-left:54px;display:grid;align-content:center;gap:2px;--sl-symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4L20 12 7 20Z'/%3E%3C/svg%3E")}
+:root[data-simple][data-no-art] .dj-page .shelf li>button:before {border-radius:50%;background:var(--sl-field)}
+:root[data-simple][data-no-art] .dj-page .shelf li>button:after {background:var(--ink);width:19px;left:11px}
+:root[data-simple][data-no-art] .dj-page .shelf li>button b {font-size:1rem;margin:0}
+:root[data-simple][data-no-art] .dj-page .shelf li>button span {font-size:.88rem}
+:root[data-simple][data-no-art] .dj-page .shelf .cover {display:none}
+:root[data-simple] .hm .hm-tabs {margin:16px 0;background:var(--sl-field);border:none;gap:2px}
+:root[data-simple] .hm .hm-tabs button {font-size:min(.9rem,3.8vw);padding-inline:6px}
+:root[data-simple] .hm .chart-hero,:root[data-simple] .feed-hero {background:linear-gradient(120deg,var(--press),var(--card));border:1px solid var(--line);border-radius:18px}
+:root[data-simple] .hm .chart-hero h2 {font-size:1.3rem}
+:root[data-simple] .hm .hm-about {font-size:.86rem}
+:root[data-simple] .hm :is(.chart-play,.hm-tabs button[aria-pressed=true]) {background:var(--sl-tint)}
+:root[data-simple] .hm .chart-row {min-height:68px}
+:root[data-simple] .hm .chart-row .row-text b{font-size:.96rem}
+@media(min-width:900px) {
+ :root[data-simple] .sl-actions .friends>.link {margin:6px 16px 0;border-top:1px solid var(--line);padding:16px 0 3px;text-align:center}
+ :root[data-simple] .sl-actions:has(.friends)>button:not(:first-child):last-child {border-bottom:none}
+ :root[data-simple] .sl-library>.plus-create {width:auto;padding-inline:22px}
+ :root[data-simple] .dj-page .pref-chips {flex-wrap:wrap}
+}
+/* Развёрнутый плеер */
+:root[data-simple] .now.simple-now {--play-size:clamp(64px,9.7dvh,88px);--side:clamp(17px,5.1vw,36px);background:radial-gradient(ellipse at 50% 10%,var(--press),transparent 42%),var(--bg);gap:clamp(7px,1.3dvh,14px)}
+:root[data-simple] .sp-header button {font-size:.93rem;font-weight:560;color:var(--ink);gap:7px}
+:root[data-simple] .sp-header svg {color:var(--lit);width:22px}
+:root[data-simple] .sp-song .sp-from {font-size:.86rem;margin:0 0 clamp(12px,2.4dvh,24px)}
+:root[data-simple] .sp-from .sl-mark {display:block;margin:0 auto 10px;color:var(--lit);width:42px;height:42px}
+:root[data-simple] .sp-song h2 {font-size:clamp(1.45rem,min(8.7vw,4.2dvh),2.1rem);letter-spacing:-.04em}
+:root[data-simple] .sp-artist {font-size:1.18rem;margin-top:7px}
+:root[data-simple] .sp-actions {gap:9px}
+:root[data-simple] .sp-actions button {font-size:min(3.95vw,.9rem);background:var(--sl-pop);min-height:46px;justify-content:center;border-radius:14px;padding:0 12px;gap:7px;min-width:0}
+:root[data-simple] .sp-actions button+button:before{display:none}
+:root[data-simple] .sp-actions svg {width:20px;height:20px;flex:none}
+:root[data-simple] .simple-now .scrub div {font-size:.85rem;margin-top:-3px;font-variant-numeric:tabular-nums}
+:root[data-simple] .simple-now .scrub div span:first-child {color:var(--lit)}
+:root[data-simple] .sp-controls {margin-inline:-.5rem}
+:root[data-simple] .sp-controls button {font-size:min(3.64vw,.88rem);font-weight:540;gap:8px}
+:root[data-simple] .sp-controls .sp-play {font-weight:630}
+:root[data-simple] .sp-controls .sp-play span {background:var(--sl-tint);box-shadow:0 6px 32px -10px color-mix(in srgb,var(--sun) 36%,transparent)}
+:root[data-simple] .sp-controls button:not(.sp-play) svg {width:32px}
+:root[data-simple] .simple-now .volume {color:var(--dim);gap:10px}
+:root[data-simple] .simple-now .volume span {font-size:.84rem}
+:root[data-simple] .sp-tools .btn {min-height:52px;border-radius:15px;border:1px solid var(--line);font-size:.94rem;font-weight:610;background:var(--sl-field)}
+:root[data-simple] .sp-tools .btn svg {color:var(--lit)}
+:root[data-simple] .sp-nextup {padding:14px 16px;border:1px solid var(--line);background:var(--sl-panel);border-radius:17px;font-size:.88rem;gap:1rem}
+:root[data-simple] .sp-nextup b {line-height:1.36;font-weight:610}
+@media(max-height:790px) {
+ :root[data-simple] .sp-from .sl-mark {display:inline-block;vertical-align:middle;width:22px;height:22px;margin:0 8px 0 0}
+ :root[data-simple] .sp-song .sp-from {margin-bottom:10px}
+ :root[data-simple] .sp-nextup {padding:10px 12px}
+ :root[data-simple] .now.simple-now {padding-block:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-bottom) + 16px)}
+}
+@media(max-height:690px) {
+ :root[data-simple] .now.simple-now {gap:4px;--play-size:60px}
+ :root[data-simple] .sp-controls button {gap:4px}
+ :root[data-simple] .sp-tools .btn {min-height:46px}
+ :root[data-simple] .sp-actions button {min-height:44px}
+}
+@media(max-width:370px){
+ :root[data-simple] .sp-actions button {gap:5px;padding:0 9px;font-size:.78rem}
+ :root[data-simple] .sl-tabs button {letter-spacing:-.025em}
+ :root[data-simple] .hm .hm-tabs button {padding-inline:2px;letter-spacing:-.012em}
+}
+/* Область прокрутки заканчивается над плеером и навигацией, в том числе с нижним отступом iOS. */
+:root[data-simple] .screen {display:flex;flex-direction:column}
+:root[data-simple] .screen>.pages {position:relative;flex:1;min-height:0}
+:root[data-simple] .screen>.dock {position:relative;inset:auto;flex:none}
+:root[data-simple] .pages main,:root[data-simple] .pages main.with-mini {padding-bottom:32px}
+:root[data-simple] .sl-heading .search {box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 2%,transparent)}
+:root[data-simple] .sl-links .friends>.link {white-space:normal;text-align:left}
+:root[data-simple] .sp-controls .sp-play span {width:var(--play-size)}
+@media(min-width:900px){
+ :root[data-simple] .screen>.dock {margin-left:var(--rail)}
+ :root[data-simple] .sl-actions:has(>button:not(:first-child)) .friend-cards button:first-child {border-right:1px solid var(--line)}
+ :root[data-simple] .sl-actions .friends>.link {text-align:center}
+}
+@media(min-width:900px) and (max-width:1079px){
+ :root[data-simple] .sl-actions .friend-cards button,:root[data-simple] .sl-actions>button{padding-inline:7px;gap:8px;font-size:.86rem}
+}
+/* Остальные разделы простого вида */
+:root[data-simple] main[data-tab=news] .news-head {margin:0 0 16px}
+:root[data-simple] .news-head .link {min-height:44px;font-size:.88rem}
+:root[data-simple] .circles {--gap:12px;gap:var(--gap);margin:0;padding:0 0 4px;scroll-padding-inline:1px;scroll-snap-type:x proximity;flex-wrap:nowrap}
+:root[data-simple] .circles li {flex:none;width:calc((100% - var(--gap) * 3) / 4);min-width:0;scroll-snap-align:start}
+:root[data-simple] .circles button {width:100%;grid-template-columns:100%;gap:7px;letter-spacing:-.01em;font-size:.77rem}
+:root[data-simple] .circles .avatar {background:var(--sl-pop);border:1px solid color-mix(in srgb,var(--lit) 16%,transparent);box-shadow:none;width:clamp(48px,14vw,60px);font-size:1.04rem;letter-spacing:-.035em;font-weight:650}
+:root[data-simple] .circles .avatar.add {border:1.5px dashed var(--dim);background:var(--sl-field)}
+:root[data-simple] .circles [aria-pressed=true] .avatar {background:var(--sun);color:var(--on-sun)}
+:root[data-simple] main .news-filter {margin:16px 0 17px;gap:5px;flex-wrap:nowrap;display:grid;grid-template-columns:.73fr 1.05fr 1.13fr 1.23fr}
+:root[data-simple] main .news-filter button {height:auto;padding:0 3px;border-radius:13px;font-size:min(.85rem,3.8vw);font-weight:550;min-height:44px;color:var(--dim);border:1px solid var(--line);background:var(--sl-field);box-shadow:none}
+:root[data-simple] main .news-filter button[aria-pressed=true] {background:var(--sl-tint);color:var(--on-sun);font-weight:650;border-color:transparent}
+:root[data-simple] .feed-hero .btn {background:var(--sl-tint);font-size:.89rem}
+:root[data-simple] .feed-hero small {font-size:.7rem;letter-spacing:.065em;color:var(--dim)}
+:root[data-simple] .feed-hero h2 {margin-top:9px;font-size:1.22rem}
+:root[data-simple] .feed-hero p {color:var(--dim);font-size:.86rem}
+:root[data-simple] .local-feed h2{margin:24px 0 10px;font-size:1.02rem}
+:root[data-simple] .feed-track {gap:0;min-height:71px;margin:0;padding:0;border:none;border-bottom:1px solid var(--line);border-radius:0;background:none}
+:root[data-simple] .feed-track .row-main {min-height:64px}
+:root[data-simple] .feed-track .feed-play {order:-1;background:var(--sl-field);color:var(--ink);height:40px;width:40px;min-height:40px;border-radius:50%;margin-right:12px}
+:root[data-simple] .feed-track .feed-play[aria-label^="Пауза"] {background:var(--sl-tint);color:var(--on-sun)}
+:root[data-simple] .feed-track .icon {color:var(--dim);width:44px;height:44px}
+:root[data-simple] .feed-track .icon[aria-pressed=true] {color:var(--lit)}
+:root[data-simple] .hm .chart-song {gap:12px}
+:root[data-simple] .hm .chart-row .icon {width:41px;height:46px}
+:root[data-simple] .hm .chart-row .icon:last-child {margin-right:-8px}
+:root[data-simple] .hm .chart-row .sl-puck,:root[data-simple] .hm .chart-row .sl-voice {display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--sl-field);color:var(--ink)}
+:root[data-simple] .hm .chart-row .sl-voice {color:var(--lit);background:var(--sl-pop)}
+:root[data-simple] .hm .is-playing .sl-puck {background:var(--sl-tint);color:var(--on-sun)}
+:root[data-simple] .hm .hm-about {line-height:1.4;margin-bottom:16px}
+:root[data-simple] .hm .hm-heading {margin:16px 0 9px}
+:root[data-simple] .hm .chart-hero .chart-caption {width:100%;max-width:100%}
+:root[data-simple] .hm .chart-hero p {font-size:.9rem}
+:root[data-simple] .hm .hm-genre {min-height:44px;background:var(--sl-field)}
+:root[data-simple] .hm .hm-seed {background:var(--sl-panel);border-radius:16px;padding:12px 14px;min-height:68px}
+:root[data-simple] .hm .hm-tabs {grid-template-columns:.92fr 1.06fr 1.63fr}
+:root[data-simple] .hm .hm-tabs button {padding:0 4px}
+:root[data-simple] .hm .hm-tabs button[aria-pressed=true] {font-weight:680}
+:root[data-simple] .hm :is(.chart-row,.hm-seed) .row-text>b,:root[data-simple] .local-feed .row-text>b {font-size:.98rem;font-weight:620;letter-spacing:-.015em}
+:root[data-simple] .hm .chart-row .row-text,:root[data-simple] .feed-track .row-text {gap:3px}
+:root[data-simple] .hm .chart-row .row-text>span,:root[data-simple] .feed-track .row-text>span {font-size:.86rem}
+:root[data-simple] .playlists .pl-intro {padding:18px 16px;margin:16px 0 14px;background:linear-gradient(115deg,var(--press),var(--card));border:1px solid var(--line);border-radius:18px}
+:root[data-simple] .playlists .pl-intro h2,:root[data-simple] .pl-history h2 {font:640 1.04rem/1.35 Unbounded,system-ui,sans-serif;letter-spacing:-.03em}
+:root[data-simple] .playlists .pl-intro p {max-width:50ch;font-size:.91rem;line-height:1.44}
+:root[data-simple] .pl-setup {min-height:44px;gap:6px;padding:8px 11px;background:var(--sl-pop);color:var(--lit);border-radius:24px;font-size:.83rem}
+:root[data-simple] .pl-address .search {font-size:.91rem;border:1px solid var(--line);border-radius:15px;background:var(--sl-field);box-shadow:none;gap:10px;min-height:50px}
+:root[data-simple] .pl-address .search:focus-within {border-color:var(--lit)}
+:root[data-simple] .pl-address .search input {min-width:0;font-size:max(.91rem,16px)}
+:root[data-simple] .pl-address .btn {min-height:49px;box-shadow:none}
+:root[data-simple] .pl-manual {gap:6px;margin:6px 0 12px}
+:root[data-simple] .pl-manual .link {font-size:min(.88rem,3.83vw);min-height:44px;gap:5px}
+:root[data-simple] .pl-helper {padding:13px 15px;border-radius:15px;background:var(--sl-panel);font-size:.87rem}
+:root[data-simple] .pl-helper summary {font-weight:560}
+:root[data-simple] .pl-history h2 {margin:23px 0 7px}
+:root[data-simple] .pl-history .pl-open {min-height:70px}
+:root[data-simple] .pl-history .pl-mark.pl-text {color:var(--lit);background:var(--sl-pop);font-size:0;width:40px;height:40px}
+:root[data-simple] .pl-history .pl-mark.pl-text:after {content:"";position:absolute;background:var(--lit);display:block;width:22px;height:22px;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 5h14M3 10h8M3 15h5M17 17V9l4-1'/%3E%3Cellipse cx='14' cy='17' rx='3' ry='2.5'/%3E%3C/svg%3E") center/contain no-repeat}
+:root[data-simple] .pl-history .row-text {gap:3px}
+:root[data-simple] .sheet:has(.more-title){background:var(--bg);box-shadow:none;backdrop-filter:none;border:1px solid var(--line)}
+:root[data-simple] .sheet-body .head.more-title {align-items:center;margin-bottom:12px;gap:6px}
+:root[data-simple] .more-title h2 {margin:0;font:650 1.26rem/1.25 Unbounded,sans-serif;letter-spacing:-.03em}
+:root[data-simple] .head.more-title .link {min-height:44px;padding-inline:5px}
+:root[data-simple] .more-title+.menu {border:1px solid var(--line);border-radius:19px;background:var(--sl-panel);padding-inline:15px}
+:root[data-simple] .more-title+.menu button {border-radius:0;min-height:60px;padding:0;gap:13px;font-size:1rem;font-weight:530}
+:root[data-simple] .more-title+.menu button+button {border-top:1px solid var(--line)}
+:root[data-simple] .more-title+.menu button>svg {color:var(--lit);width:22px;height:22px}
+:root[data-simple] .more-title+.menu button:after {content:"";width:8px;height:8px;border:solid var(--dim);border-width:1.8px 1.8px 0 0;transform:rotate(45deg);margin:0 6px 0 auto}
+:root[data-simple] #myProfile .fpHead{gap:9px;padding-bottom:16px}
+:root[data-simple] #myProfile .fpHead h1{font-size:clamp(1.2rem,6.6vw,1.56rem)}
+:root[data-simple] #myProfile .fpPerson{padding:16px 0 14px;border:0;gap:15px;background:none}
+:root[data-simple] #myProfile .fpPortrait .fpAva {background:var(--sl-pop);color:var(--lit);width:60px;aspect-ratio:1}
+:root[data-simple] #myProfile .fpWeek {background:linear-gradient(110deg,var(--press),var(--card));border:1px solid var(--line);border-radius:18px;padding:16px;margin:4px 0 19px}
+:root[data-simple] #myProfile .fpWeek h2 {font-size:.9rem;font-weight:510;margin:0 0 6px}
+:root[data-simple] #myProfile .fpWeek b {font-weight:660;font-size:1.14rem}
+:root[data-simple] #myProfile .fpLinks {background:var(--sl-panel);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding-inline:15px}
+:root[data-simple] #myProfile .fpLinks button {min-height:60px;font-size:.96rem;font-weight:550;gap:13px}
+:root[data-simple] #myProfile .fpDevices {background:var(--sl-panel);border:1px solid var(--line);border-top:0;border-radius:0 0 18px 18px;padding-inline:15px;margin:0}
+:root[data-simple] #myProfile .fpDevices .pref-row {min-height:73px;padding-block:12px;gap:13px;font-size:.96rem}
+:root[data-simple] #myProfile .fpLinks svg:first-child,:root[data-simple] #myProfile .fpDevices svg:first-child {width:22px;height:22px}
+:root[data-simple] #myProfile .fpDevices b{font-weight:550}
+:root[data-simple] #myProfile .fpHistory {padding-top:26px}
+:root[data-simple] #myProfile .fpHistory h2 {font-size:1.04rem}
+:root[data-simple] #myProfile .fpHistory .fpSection {margin-bottom:13px}
+:root[data-simple] #myProfile .fpDay h3{font-weight:550;font-size:.89rem}
+:root[data-simple] #myProfile .fpSong{min-height:68px;gap:12px}
+:root[data-simple] #myProfile .fpPlay {background:var(--sl-field);color:var(--ink)}
+:root[data-simple] #myProfile .fpTrack b {font-size:1rem;font-weight:620}
+:root[data-simple] #myProfile .fpTrack>span {font-size:.86rem}
+:root[data-simple] #myProfile .fpWhen {font-size:.83rem;font-variant-numeric:tabular-nums}
+:root[data-simple] #myProfile .fpExpand {font-size:.9rem;background:var(--sl-panel);border-radius:14px}
+@media(min-width:590px){
+ :root[data-simple] .circles li {width:calc((100% - var(--gap) * 5) / 6)}
+ :root[data-simple] .hm .chart-caption,:root[data-simple] .feed-hero {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:13px}
+ :root[data-simple] .hm .chart-caption>:not(button),:root[data-simple] .feed-hero>:not(button){grid-column:1}
+ :root[data-simple] .hm .chart-play,:root[data-simple] .feed-hero .btn {grid-area:1/2/4/3;margin:0;align-self:center}
+ :root[data-simple] .feed-hero p {margin-bottom:0}
+}
+@media(min-width:821px){
+ :root[data-simple] #myProfile .fpHistory{padding-top:16px}
+}
+@media(max-width:385px) {
+ :root[data-simple] main .head:has(.pl-setup) h1 {font-size:min(6.6vw,1.28rem)}
+ :root[data-simple] .pl-setup {font-size:.77rem;gap:4px;padding-inline:9px}
+ :root[data-simple] .hm .chart-song {gap:9px}
+ :root[data-simple] .hm .chart-row .sl-puck,:root[data-simple] .hm .chart-row .sl-voice {width:34px;height:34px}
+ :root[data-simple] .hm .chart-row .icon {width:37px}
+ :root[data-simple] .circles {--gap:6px}
+ :root[data-simple] .circles button {font-size:.71rem}
+}
+:root[data-simple] .sl-heading .sl-clear {margin-right:0}
+:root[data-simple] main .news-filter button {display:flex;align-items:center;justify-content:center;text-align:center}
+:root[data-simple] .sheet:has(.more-title)>.sheet-x {top:26px;width:44px;height:44px}
+:root[data-simple] .pl-helper summary {list-style:none;display:flex;align-items:center;justify-content:space-between;gap:14px}
+:root[data-simple] .pl-helper summary::-webkit-details-marker {display:none}
+:root[data-simple] .pl-helper summary:after {content:"";flex:none;display:block;width:8px;height:8px;margin-right:4px;transform:rotate(135deg);border:solid var(--lit);border-width:1.75px 1.75px 0 0}
+:root[data-simple] .pl-helper[open] summary:after {transform:rotate(-45deg)}
+:root[data-simple] .pl-history .pl-mark.pl-text {position:relative}
+:root[data-simple] .pl-history .pl-mark.pl-text:after {inset:9px}
+:root[data-simple] .fpHistory .fpDay .fpPlay svg {height:18px;width:18px}
+@media(min-width:900px){
+ :root[data-simple] .hm .chart-row .icon {width:46px}
+ :root[data-simple] .hm .chart-row .icon:last-child {margin:0}
+ :root[data-simple] .hm .chart-song {gap:16px}
+ :root[data-simple] .hm .chart-row .row-text {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:12px}
+ :root[data-simple] .sl-search .sl-links>button+button {border-left:1px solid var(--line)}
+}
+
+/* Небольшие обложки меняют только иллюстрацию, размер области нажатия прежний. */
+:root[data-simple]{--simple-art:42px}
+:root[data-simple]:not([data-no-art]) :is(.sl-overview,.sl-library,.sl-search){--sl-art:var(--simple-art)}
+:root[data-simple]:not([data-no-art]) :is(.sl-track,.row-main,.chart-song,.pl-song,.hm-seed)>:is(.cover,.chart-art,.partner-art):not(.artist,.friend),
+:root[data-simple]:not([data-no-art]) #myProfile .fpSong .chart-art{
+ width:var(--simple-art);height:var(--simple-art);border-radius:9px;overflow:hidden;flex:none
+}
+:root[data-simple] .sl-track .cover i{background:rgb(8 5 19 / 45%);color:white;pointer-events:none}
+:root[data-simple] .sl-track .cover i svg{width:21px;height:21px}
+:root[data-simple] .mini .mini-main .cover{border-radius:8px;width:38px;flex:none}
+:root[data-simple] .sp-song .sp-art{width:clamp(72px,13.4dvh,118px);border-radius:16px;margin-bottom:clamp(10px,1.9dvh,18px)}
+:root[data-simple] .sp-song:has(.sp-art) .sp-from{margin-bottom:12px}
+:root[data-simple] #myProfile .fpSong:has(.chart-art) .fpPlay{display:none}
+:root[data-simple] #myProfile .fpSong:has(.chart-art) .fpGone{position:absolute;left:0;top:50%;translate:0 -50%;width:var(--simple-art);height:var(--simple-art);border-radius:9px;background:#15112288;color:white}
+:root[data-simple]:not([data-no-art]) .fpDay li+li .fpSong:before {left:calc(var(--simple-art) + 12px)}
+:root[data-simple]:not([data-no-art]) .feed-track .feed-play {order:1;margin:0 0 0 4px;color:var(--ink);width:38px;min-height:38px;height:38px}
+:root[data-simple]:not([data-no-art]) .feed-track .row-main {gap:12px}
+:root[data-simple]:not([data-no-art]) .hm .chart-row .chart-song {min-height:70px;padding-block:9px}
+:root[data-simple] :is(.hm-era,.hm-people) button{width:auto;padding:12px 16px;background:var(--card);border-radius:12px;max-width:80%}
+:root[data-simple] .hm-rail button>.chart-art{display:none}
+:root[data-simple] .dj-page .shelf {display:block}
+:root[data-simple] .dj-page .shelf li {width:100%;padding:0;border-bottom:1px solid var(--line)}
+:root[data-simple]:not([data-no-art]) .dj-page .shelf li>button {position:relative;display:grid;align-content:center;align-items:center;text-align:left;width:100%;min-height:71px;grid-template-columns:var(--simple-art) minmax(0,1fr);gap:2px 12px;padding:8px 0}
+:root[data-simple]:not([data-no-art]) .dj-page .shelf li>button .cover {width:var(--simple-art);height:var(--simple-art);grid-row:1/3;grid-column:1;border-radius:9px;margin:0}
+:root[data-simple]:not([data-no-art]) .dj-page .shelf li>button b {font-weight:620;font-size:1rem;margin:0;grid-column:2}
+:root[data-simple]:not([data-no-art]) .dj-page .shelf li>button span:last-child{font-size:.87rem;grid-column:2}
+:root[data-simple] .sl-actions .friends>.link {border-top:1px solid var(--line)}
+:root[data-simple] .sl-actions .friends>.link {align-self:stretch}
+:root[data-simple] .sl-actions .friend-cards button:first-child {border-bottom:none}
+:root[data-simple] .sl-settings {margin:14px auto;justify-content:center;min-height:48px;font-weight:570;font-size:.9rem}
+:root[data-simple] .queue-view .chart-art {width:40px;height:40px;border-radius:9px}
+:root[data-simple] .simple-options .pref-row {min-height:60px}
+@media(max-width:385px) {
+ :root[data-simple]{--simple-art:38px}
+ :root[data-simple] .mini .mini-main .cover{width:35px}
+ :root[data-simple]:not([data-no-art]) .feed-track .icon {width:36px}
+ :root[data-simple]:not([data-no-art]) .feed-track .row-main {gap:9px}
+ :root[data-simple] .simple-now .sp-song h2{font-size:clamp(1.38rem,8vw,1.9rem)}
+ :root[data-simple] .queue-view .chart-art {width:36px;height:36px}
+}
+@media(max-height:760px){
+ :root[data-simple] .sp-song .sp-art{width:76px;margin-bottom:8px;border-radius:11px}
+ :root[data-simple] .sp-song:has(.sp-art) .sp-from{margin-bottom:8px}
+}
+@media(max-height:680px){
+ :root[data-simple] .sp-song:has(.sp-art){display:grid;text-align:left;align-items:center;grid-template-columns:64px minmax(0,1fr);column-gap:13px}
+ :root[data-simple] .sp-song:has(.sp-art) .sp-from{grid-column:2;margin:0;font-size:.8rem}
+ :root[data-simple] .sp-song .sp-art{grid-column:1;grid-row:1 / 4;width:64px;margin:0}
+ :root[data-simple] .sp-song:has(.sp-art) h2{font-size:1.15rem;grid-column:2}
+ :root[data-simple] .sp-song:has(.sp-art) .sp-artist {font-size:.98rem;grid-column:2;margin:0}
+ :root[data-simple] .sp-song:has(.sp-art) :is(.sp-mood,.sp-status){grid-column:1/-1}
+}
