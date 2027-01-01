@@ -246,6 +246,8 @@ function useHollowCatalog(enabled, mood, personal) {
   return {queue,loading:!loaded,failed:loaded&&batch.failed,retry:()=>refresh(n=>n+1)};
 }
 
+// Растёт по кнопке «Обновить микс»: следующее нажатие на волну начнёт новый микс.
+let hollowMixSerial=0;
 function uR({browse,active}) {
   const prefs=p.layout,ready=on(),catalogue=ready&&prefs.djSource==="catalogue";
   const local=rt(),saved=sc(),pool=sb(local,saved,p.onlineStats,prefs);
@@ -253,18 +255,22 @@ function uR({browse,active}) {
     [catalogue,p.tracks,p.albums,p.playlists,p.onlineTracks,p.onlineStats,prefs,p.listening===null,pool.length]);
   const catalog=useHollowCatalog(active&&catalogue,prefs.mood,prefs.djTaste);
   const queue=catalogue?catalog.queue:localQueue;
+  const setup=[catalogue,prefs.mood,catalogue?prefs.djTaste:[prefs.saved,prefs.local],hollowMixSerial].join();
   const start=(index=0)=>{
     if(!queue.length||catalogue&&!on())return;
     const tracks=queue.slice(index).concat(queue.slice(0,index)).map(ab);
     xe()?.close();
     is(tracks[0],tracks,"Диджей",true);
-    if(xe()){xe().session.repeat="all";xe().session.personalDJ=true;H()}
+    if(xe()){xe().session.repeat="all";xe().session.personalDJ=true;xe().session.djSetup=setup;H()}
   };
+  // Волна ставит на паузу и продолжает свой микс. После смены источника или настроения начинает новый.
+  const mix=xe()?.session.personalDJ&&xe().session.djSetup===setup?xe():null;
+  const sounding=!!mix&&(mix.playing||mix.loading);
+  const remix=()=>{hollowMixSerial++;catalogue?catalog.retry():Yn({})};
   const title=catalogue?(prefs.djTaste?"Микс для тебя":"Весь каталог"):"Моя музыка";
   const subtitle=catalogue?(prefs.djTaste?"Знакомые треки и новые имена":"Музыка всех жанров и исполнителей"):[gn(pool.length)," из медиатеки"];
   const launch=queue.length ? o($,{children:[
-    o("button",{class:"btn main wide dj-launch",onClick:()=>start(),children:[o(Ht,{size:18}),xe()?.session.personalDJ?"Начать новый микс":"Запустить диджея"]}),
-    o("div",{class:"head",children:[o("h2",{children:"В миксе"}),o("button",{class:"icon","aria-label":"Обновить микс",onClick:catalogue?catalog.retry:()=>Yn({}),children:o(ri,{size:21})})]}),
+    o("div",{class:"head",children:[o("h2",{children:"В миксе"}),o("button",{class:"icon","aria-label":"Обновить микс",onClick:remix,children:o(ri,{size:21})})]}),
     o("ul",{class:"shelf",children:queue.slice(0,20).map((t,index)=>o("li",{children:o("button",{onClick:()=>start(index),children:[o(Ot,{t}),o("b",{children:t.title}),o("span",{children:t.artist})]})},t.id))})
   ]}):catalogue?o("div",{class:"dj-empty",children:[
     o("p",{class:"plain dim",role:"status",children:catalog.loading?"Собираем микс…":catalog.failed?"Каталог не ответил. Попробуй ещё раз или выбери медиатеку.":"В этом настроении пока нет доступных треков. Попробуй другое."}),
@@ -277,7 +283,9 @@ function uR({browse,active}) {
     o("div",{class:"head top",children:[o("h1",{children:"Диджей"}),o(wr,{})]}),
     o("div",{class:"dj-banner",children:[
       !prefs.simple&&o(HollowSignal,{}),
-o("h2",{children:title}),o("p",{children:subtitle})
+o("h2",{children:title}),o("p",{children:subtitle}),
+      queue.length>0&&o("button",{type:"button",class:"dj-tap","aria-label":(sounding?"Пауза: ":"Включить: ")+title,onClick:()=>mix?mix.toggle():start(),
+        children:o("span",{children:sounding?o(Ar,{size:20}):o(Ht,{size:20})})})
     ]}),
     o(hollowSourcePicker,{catalogue,ready,choose:value=>{if(value!==prefs.djSource)Yn({djSource:value})}}),
     catalogue?o("div",{class:"pref-box catalog-taste",children:o(ol,{title:"Учитывать мой вкус",note:"По любимым трекам и жанрам",on:prefs.djTaste,change:djTaste=>Yn({djTaste})})}):
