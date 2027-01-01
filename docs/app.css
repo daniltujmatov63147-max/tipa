@@ -375,3 +375,7 @@ html:not([data-simple]) .fpAva .initial{font:740 46cqi/1 Unbounded,system-ui,san
 .award-flame{width:170px;margin:14px auto 22px}
 .award-new>.award-flame{width:200px;margin:30px 0}
 .party-in>.award-flame{width:150px;margin:0 auto 26px}
+/* Своей обложки нет: на большой танцует живой огонёк, и второй под ней не нужен */
+.cover.big>.flame{display:none;position:absolute;inset:0;margin:auto;width:66%}
+.cover.big:has(>img[src^="data:image/svg"])>.flame{display:block}
+.now-cover:has(>.big>img[src^="data:image/svg"])~.now-scene>.flame{display:none}
