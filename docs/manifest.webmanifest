@@ -9,7 +9,7 @@
   "background_color": "#120820",
   "theme_color": "#120820",
   "icons": [
-    { "src": "hollow-192.png?wave", "sizes": "192x192", "type": "image/png" },
-    { "src": "hollow-512.png?wave", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "hollow-192.png?flame", "sizes": "192x192", "type": "image/png" },
+    { "src": "hollow-512.png?flame", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }
